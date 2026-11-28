@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import hmac
+import io
 import re
 import secrets
 import sqlite3
@@ -1024,6 +1026,16 @@ def init_db() -> None:
             );
 
             CREATE INDEX IF NOT EXISTS idx_messages_student_user ON messages(student_user_id, is_read);
+
+            CREATE TABLE IF NOT EXISTS contact_inquiries (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                student_id TEXT DEFAULT '',
+                subject TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -1857,11 +1869,11 @@ def get_book(book_id: str) -> dict[str, Any] | None:
 def create_book(payload: dict[str, Any]) -> dict[str, Any]:
     title = str(payload.get("title", "")).strip()
     author = str(payload.get("author", "")).strip()
-    isbn = str(payload.get("isbn", "")).strip()
+    isbn = str(payload.get("isbn", "")).strip() or f"KIU-{secrets.token_hex(4).upper()}"
     category = str(payload.get("category", "")).strip()
     resource_type = str(payload.get("resourceType") or "Book").strip()
-    if not title or not author or not isbn or category not in CATEGORIES:
-        raise ValueError("Valid title, author, isbn, and category are required")
+    if not title or not author or category not in CATEGORIES:
+        raise ValueError("Valid title, author, and category are required")
     if resource_type not in RESOURCE_TYPES:
         raise ValueError("Invalid resourceType")
     status = payload.get("status") or "Available"
@@ -1884,8 +1896,15 @@ def update_book(book_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
     params: list[Any] = []
     for field in allowed:
         if field in payload:
+            val = str(payload[field] or "").strip()
+            if field == "category" and val not in CATEGORIES:
+                raise ValueError("Invalid category")
+            if field == "resourceType" and val not in RESOURCE_TYPES:
+                raise ValueError("Invalid resourceType")
+            if field == "status" and val not in ("Available", "Borrowed"):
+                raise ValueError("Invalid book status")
             updates.append(f"{field} = ?")
-            params.append(payload[field])
+            params.append(val)
     if not updates:
         return get_book(book_id)
     params.append(book_id)
@@ -1898,6 +1917,14 @@ def update_book(book_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
 
 def delete_book(book_id: str) -> bool:
     with get_connection() as conn:
+        active_loan = conn.execute(
+            "SELECT id, status FROM borrowings WHERE bookId = ? AND status IN ('Active', 'Due Soon', 'Overdue', 'Pending Approval') LIMIT 1",
+            (book_id,),
+        ).fetchone()
+        if active_loan:
+            raise ValueError(
+                f"Cannot delete resource {book_id}: it currently has a {active_loan['status']} circulation record ({active_loan['id']})."
+            )
         cur = conn.execute("DELETE FROM books WHERE id = ?", (book_id,))
         return cur.rowcount > 0
 
@@ -3259,3 +3286,288 @@ def get_admin_summary_counts() -> dict[str, int]:
         "totalStudents": total_students,
         "sentMessages": sent_messages,
     }
+
+
+# --- Public Contact Inquiries, Management Analytics & CSV Exports ---
+
+
+def create_contact_inquiry(payload: dict[str, Any]) -> dict[str, Any]:
+    name = str(payload.get("name") or "").strip()
+    email = str(payload.get("email") or "").strip().lower()
+    student_id_raw = str(payload.get("studentId") or "").strip()
+    subject = str(payload.get("subject") or "").strip()
+    message = str(payload.get("message") or "").strip()
+
+    if not name or not email or "@" not in email or "." not in email.split("@")[-1]:
+        raise ValueError("Please provide your full name and a valid email address.")
+    if not subject or not message:
+        raise ValueError("Please provide both a subject and message.")
+
+    student_id = normalize_student_id(student_id_raw) if student_id_raw else ""
+    inq_id = f"INQ-{secrets.token_hex(4).upper()}"
+    created_at = _utc_iso()
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO contact_inquiries (id, name, email, student_id, subject, message, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (inq_id, name, email, student_id, subject, message, created_at),
+        )
+        row = conn.execute("SELECT * FROM contact_inquiries WHERE id = ?", (inq_id,)).fetchone()
+        return dict(row)
+
+
+def get_management_analytics() -> dict[str, Any]:
+    today_str = _utc_today()
+    with get_connection() as conn:
+        total_catalog = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
+        physical_books = conn.execute("SELECT COUNT(*) FROM books WHERE resourceType = 'Book'").fetchone()[0]
+        digital_resources = conn.execute("SELECT COUNT(*) FROM books WHERE resourceType != 'Book'").fetchone()[0]
+        available_physical = conn.execute(
+            "SELECT COUNT(*) FROM books WHERE resourceType = 'Book' AND status = 'Available'"
+        ).fetchone()[0]
+        borrowed_physical = conn.execute(
+            "SELECT COUNT(*) FROM books WHERE resourceType = 'Book' AND status = 'Borrowed'"
+        ).fetchone()[0]
+
+        total_students = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'student'").fetchone()[0]
+        active_students = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'student' AND status = 'Active'"
+        ).fetchone()[0]
+
+        active_borrow_rows = conn.execute(
+            "SELECT id, status, dueDate, fine_amount FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')"
+        ).fetchall()
+        active_borrowings = len(active_borrow_rows)
+        pending_online_bookings = conn.execute(
+            "SELECT COUNT(*) FROM borrowings WHERE status = 'Pending Approval'"
+        ).fetchone()[0]
+
+        overdue_borrowings = 0
+        total_overdue_fines = 0.0
+        for r in active_borrow_rows:
+            st = str(r["status"] or "")
+            days_rem = _compute_days_remaining(r["dueDate"])
+            is_over = st == "Overdue" or (days_rem is not None and days_rem < 0)
+            if is_over:
+                overdue_borrowings += 1
+                over_days = abs(days_rem) if (days_rem is not None and days_rem < 0) else 1
+                stored_fine = float(r["fine_amount"] or 0)
+                total_overdue_fines += max(stored_fine, float(over_days * 50))
+
+        pending_book_requests = conn.execute(
+            "SELECT COUNT(*) FROM book_requests WHERE status IN ('Received', 'Under Processing')"
+        ).fetchone()[0]
+        unread_messages = conn.execute("SELECT COUNT(*) FROM messages WHERE is_read = 0").fetchone()[0]
+        sent_messages = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        notifications_count = conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0]
+        inquiries_count = conn.execute("SELECT COUNT(*) FROM contact_inquiries").fetchone()[0]
+
+        cat_rows = conn.execute(
+            """
+            SELECT category,
+                   COUNT(*) AS total,
+                   SUM(CASE WHEN resourceType = 'Book' THEN 1 ELSE 0 END) AS physical,
+                   SUM(CASE WHEN resourceType != 'Book' THEN 1 ELSE 0 END) AS digital,
+                   SUM(CASE WHEN resourceType = 'Book' AND status = 'Available' THEN 1 ELSE 0 END) AS available,
+                   SUM(CASE WHEN resourceType = 'Book' AND status = 'Borrowed' THEN 1 ELSE 0 END) AS borrowed
+            FROM books
+            GROUP BY category
+            """
+        ).fetchall()
+        cat_map = {str(r["category"]): dict(r) for r in cat_rows}
+        category_breakdown = []
+        for cat in CATEGORIES:
+            row = cat_map.get(cat, {})
+            category_breakdown.append(
+                {
+                    "category": cat,
+                    "total": int(row.get("total") or 0),
+                    "physical": int(row.get("physical") or 0),
+                    "digital": int(row.get("digital") or 0),
+                    "available": int(row.get("available") or 0),
+                    "borrowed": int(row.get("borrowed") or 0),
+                }
+            )
+
+        activity: list[dict[str, Any]] = []
+        recent_br = conn.execute(
+            """
+            SELECT b.id, b.status, b.issueDate, b.returnDate, b.pickup_status,
+                   bk.title AS bookTitle, u.fullName AS studentName, b.studentId
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            ORDER BY b.rowid DESC
+            LIMIT 8
+            """
+        ).fetchall()
+        for r in recent_br:
+            st = str(r["status"] or "")
+            ts = str(r["returnDate"] or r["issueDate"] or today_str)
+            kind = "Return" if st == "Returned" else "Online Booking" if st == "Pending Approval" else "Borrowing"
+            activity.append(
+                {
+                    "id": r["id"],
+                    "kind": kind,
+                    "title": f"{kind}: {r['bookTitle'] or r['id']}",
+                    "subtitle": f"{r['studentName'] or r['studentId']} ({r['studentId']}) · Status: {st}",
+                    "timestamp": ts,
+                    "badge": st,
+                }
+            )
+
+        recent_reqs = conn.execute(
+            "SELECT id, studentName, studentId, bookTitle, status, createdAt FROM book_requests ORDER BY rowid DESC LIMIT 5"
+        ).fetchall()
+        for req in recent_reqs:
+            activity.append(
+                {
+                    "id": req["id"],
+                    "kind": "Book Request",
+                    "title": f"Book Request: {req['bookTitle']}",
+                    "subtitle": f"{req['studentName']} ({req['studentId'] or 'Student'})",
+                    "timestamp": str(req["createdAt"] or today_str),
+                    "badge": req["status"],
+                }
+            )
+
+        recent_stu = conn.execute(
+            "SELECT id, fullName, studentId, program, createdAt FROM users WHERE role = 'student' ORDER BY rowid DESC LIMIT 5"
+        ).fetchall()
+        for stu in recent_stu:
+            activity.append(
+                {
+                    "id": stu["id"],
+                    "kind": "Student Signup",
+                    "title": f"Student Account: {stu['fullName']}",
+                    "subtitle": f"{stu['studentId'] or 'KIU Student'} · {stu['program'] or 'KIU Program'}",
+                    "timestamp": str(stu["createdAt"] or today_str),
+                    "badge": "Student",
+                }
+            )
+
+        recent_msgs = conn.execute(
+            "SELECT id, student_id_code, category, subject, created_at FROM messages ORDER BY rowid DESC LIMIT 5"
+        ).fetchall()
+        for m in recent_msgs:
+            activity.append(
+                {
+                    "id": m["id"],
+                    "kind": "Message Sent",
+                    "title": f"Notice ({m['category']}): {m['subject']}",
+                    "subtitle": f"Sent to {m['student_id_code'] or 'Student'}",
+                    "timestamp": str(m["created_at"] or today_str),
+                    "badge": m["category"],
+                }
+            )
+
+        activity.sort(key=lambda item: str(item.get("timestamp") or ""), reverse=True)
+
+    return {
+        "summary": {
+            "totalCatalog": total_catalog,
+            "physicalBooks": physical_books,
+            "digitalResources": digital_resources,
+            "availablePhysical": available_physical,
+            "borrowedPhysical": borrowed_physical,
+            "totalStudents": total_students,
+            "activeStudents": active_students,
+            "activeBorrowings": active_borrowings,
+            "pendingOnlineBookings": pending_online_bookings,
+            "overdueBorrowings": overdue_borrowings,
+            "totalOverdueFines": round(total_overdue_fines, 2),
+            "pendingBookRequests": pending_book_requests,
+            "unreadMessages": unread_messages,
+            "sentMessages": sent_messages,
+            "notificationsCount": notifications_count,
+            "inquiriesCount": inquiries_count,
+        },
+        "categoryBreakdown": category_breakdown,
+        "recentActivity": activity[:14],
+    }
+
+
+def export_report_csv(report_type: str) -> tuple[str, str]:
+    rtype = str(report_type or "inventory").strip().lower()
+    today_str = _utc_today()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+
+    with get_connection() as conn:
+        if rtype == "inventory":
+            writer.writerow(["ID", "Title", "Author", "ISBN", "Category", "Resource Type", "Status", "Added Date"])
+            rows = conn.execute(
+                "SELECT id, title, author, isbn, category, resourceType, status, addedAt FROM books ORDER BY id ASC"
+            ).fetchall()
+            for r in rows:
+                writer.writerow([r["id"], r["title"], r["author"], r["isbn"], r["category"], r["resourceType"], r["status"], r["addedAt"]])
+            filename = f"kiu-library-inventory-{today_str}.csv"
+
+        elif rtype == "borrowings":
+            writer.writerow(["Borrowing ID", "Student ID", "Student Name", "Book ID", "Book Title", "Issue Date", "Due Date", "Return Date", "Status", "Pickup Status"])
+            rows = conn.execute(
+                """
+                SELECT b.*, u.fullName AS studentName, bk.title AS bookTitle
+                FROM borrowings b
+                LEFT JOIN users u ON b.studentId = u.studentId
+                LEFT JOIN books bk ON b.bookId = bk.id
+                ORDER BY b.issueDate DESC, b.id DESC
+                """
+            ).fetchall()
+            for r in rows:
+                writer.writerow([
+                    r["id"], r["studentId"], r["studentName"] or "", r["bookId"], r["bookTitle"] or "",
+                    r["issueDate"], r["dueDate"], r["returnDate"] or "", r["status"], r["pickup_status"] or "",
+                ])
+            filename = f"kiu-library-borrowings-{today_str}.csv"
+
+        elif rtype == "overdue_fines":
+            writer.writerow(["Borrowing ID", "Student ID", "Student Name", "Student Email", "Book ID", "Book Title", "Due Date", "Days Overdue", "Estimated Fine (PKR)"])
+            rows = conn.execute(
+                """
+                SELECT b.*, u.fullName AS studentName, u.email AS studentEmail, bk.title AS bookTitle
+                FROM borrowings b
+                LEFT JOIN users u ON b.studentId = u.studentId
+                LEFT JOIN books bk ON b.bookId = bk.id
+                WHERE b.status IN ('Active', 'Due Soon', 'Overdue')
+                ORDER BY b.dueDate ASC
+                """
+            ).fetchall()
+            for r in rows:
+                days_rem = _compute_days_remaining(r["dueDate"])
+                is_over = r["status"] == "Overdue" or (days_rem is not None and days_rem < 0)
+                if not is_over:
+                    continue
+                over_days = abs(days_rem) if (days_rem is not None and days_rem < 0) else 1
+                fine_val = max(float(r["fine_amount"] or 0), float(over_days * 50))
+                writer.writerow([
+                    r["id"], r["studentId"], r["studentName"] or "", r["studentEmail"] or "",
+                    r["bookId"], r["bookTitle"] or "", r["dueDate"], over_days, int(round(fine_val)),
+                ])
+            filename = f"kiu-library-overdue-fines-{today_str}.csv"
+
+        elif rtype == "students":
+            writer.writerow(["Student ID", "Full Name", "Email", "Program", "Department", "Semester", "Status", "Active Borrowings", "Created Date"])
+            rows = conn.execute(
+                """
+                SELECT u.*,
+                       (SELECT COUNT(*) FROM borrowings b WHERE b.studentId = u.studentId AND b.status IN ('Active', 'Due Soon', 'Overdue')) AS booksBorrowed
+                FROM users u
+                WHERE u.role = 'student'
+                ORDER BY u.studentId ASC
+                """
+            ).fetchall()
+            for r in rows:
+                writer.writerow([
+                    r["studentId"] or r["id"], r["fullName"], r["email"], r["program"] or "",
+                    r["department"] or "", r["semester"] or "", r["status"], r["booksBorrowed"], r["createdAt"],
+                ])
+            filename = f"kiu-library-students-{today_str}.csv"
+
+        else:
+            raise ValueError("Invalid report type. Expected inventory, borrowings, overdue_fines, or students.")
+
+    return filename, buf.getvalue()

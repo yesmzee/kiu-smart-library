@@ -5,6 +5,7 @@ import {
   SMART_MESSAGE_TEMPLATES,
   renderAdminSidebarShell,
 } from "../components/AdminSidebar.js";
+import { renderManagementDashboardView } from "./ManagementDashboard.js";
 
 function renderRequestBadge(status) {
   const s = String(status || "Received").trim();
@@ -57,144 +58,11 @@ export async function renderAdminManagementPage(mount, navigate) {
   });
 
   if (view === "overview") {
-    await renderOverviewView(bodyEl, shell, navigate);
+    await renderManagementDashboardView(mount, bodyEl, shell, navigate);
   } else if (view === "requests") {
     await renderBookRequestsQueueView(mount, bodyEl, shell);
   } else {
     await renderMessagesCenterView(bodyEl, shell);
-  }
-}
-
-async function renderOverviewView(bodyEl, shell, navigate) {
-  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading administration metrics...</p></div>`;
-
-  try {
-    const [counts, pendingData, reqData] = await Promise.all([
-      store.getAdminSummaryCounts(),
-      store.listBorrowingsAdmin({ tab: "pending", page: 1, limit: 5 }),
-      store.listAdminBookRequests({ status: "" }),
-    ]);
-    if (!document.body.contains(bodyEl)) return;
-
-    const pendingRows = pendingData.borrowings || [];
-    const recentReqs = (reqData.requests || []).slice(0, 5);
-
-    bodyEl.innerHTML = `
-      <div class="portal-kpi-grid">
-        <div class="portal-kpi-card portal-kpi-card--gold">
-          <div class="portal-kpi-label">Pending Online Borrowings</div>
-          <div class="portal-kpi-value">${counts.pendingBorrowings ?? 0}</div>
-          <div class="portal-kpi-sub">Awaiting staff shelf approval</div>
-        </div>
-        <div class="portal-kpi-card portal-kpi-card--navy">
-          <div class="portal-kpi-label">Active / Overdue Loans</div>
-          <div class="portal-kpi-value">${counts.activeBorrowings ?? 0}</div>
-          <div class="portal-kpi-sub">${counts.overdueBorrowings ?? 0} overdue (Rs. 50/day rule)</div>
-        </div>
-        <div class="portal-kpi-card portal-kpi-card--teal">
-          <div class="portal-kpi-label">Open Book Requests</div>
-          <div class="portal-kpi-value">${counts.pendingBookRequests ?? 0}</div>
-          <div class="portal-kpi-sub">Received or under processing</div>
-        </div>
-        <div class="portal-kpi-card portal-kpi-card--navy">
-          <div class="portal-kpi-label">Registered Students &amp; Notices</div>
-          <div class="portal-kpi-value">${counts.totalStudents ?? 0}</div>
-          <div class="portal-kpi-sub">${counts.sentMessages ?? 0} inbox messages dispatched</div>
-        </div>
-      </div>
-
-      <div class="portal-quick-grid">
-        <button type="button" class="portal-quick-card" data-ov-nav="/borrowing?tab=pending">
-          <strong>Approve Online Borrow Requests</strong>
-          <span>Confirm or decline student book reservations and send automatic pickup notifications.</span>
-        </button>
-        <button type="button" class="portal-quick-card" data-ov-nav="/students">
-          <strong>Manage Students &amp; Send Notice</strong>
-          <span>Inspect 2025-KIU-BS0000 student profiles and message students directly.</span>
-        </button>
-        <button type="button" class="portal-quick-card" data-ov-nav="/management?view=requests">
-          <strong>Process Book Requests Queue</strong>
-          <span>Update Received → Under Processing → Done statuses with student inbox alerts.</span>
-        </button>
-        <button type="button" class="portal-quick-card" data-ov-nav="/management?view=messages">
-          <strong>Broadcast &amp; Fine Alerts</strong>
-          <span>Use one-click smart templates for overdue fines, due reminders, and clearances.</span>
-        </button>
-      </div>
-
-      <div class="portal-overview-split">
-        <div class="portal-panel-box">
-          <div class="portal-panel-head">
-            <div>
-              <h3>Latest Online Borrow Requests</h3>
-              <p>Confirm shelf availability to notify students immediately.</p>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" data-ov-nav="/borrowing?tab=pending">Open Desk →</button>
-          </div>
-          ${
-            !pendingRows.length
-              ? `<p style="color:var(--text-muted); margin:10px 0 0;">No pending online borrow requests right now.</p>`
-              : `<div class="lms-table-wrap">
-                  <table class="lms-table">
-                    <thead><tr><th>Student</th><th>Book</th><th>Pickup</th></tr></thead>
-                    <tbody>
-                      ${pendingRows
-                        .map(
-                          (r) => `
-                          <tr>
-                            <td><strong>${escapeHtml(r.studentName || r.studentId)}</strong><br><code class="stu-id-badge">${escapeHtml(r.studentId)}</code></td>
-                            <td>${escapeHtml(r.bookTitle || r.bookId)}</td>
-                            <td>${escapeHtml(r.issueDate || "—")}</td>
-                          </tr>
-                        `
-                        )
-                        .join("")}
-                    </tbody>
-                  </table>
-                </div>`
-          }
-        </div>
-
-        <div class="portal-panel-box">
-          <div class="portal-panel-head">
-            <div>
-              <h3>Recent Student Book Requests</h3>
-              <p>Latest missing-book submissions from students.</p>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" data-ov-nav="/management?view=requests">Manage Queue →</button>
-          </div>
-          ${
-            !recentReqs.length
-              ? `<p style="color:var(--text-muted); margin:10px 0 0;">No book requests submitted yet.</p>`
-              : `<div class="lms-table-wrap">
-                  <table class="lms-table">
-                    <thead><tr><th>Title</th><th>Student</th><th>Status</th></tr></thead>
-                    <tbody>
-                      ${recentReqs
-                        .map(
-                          (req) => `
-                          <tr>
-                            <td><strong>${escapeHtml(req.bookTitle)}</strong><br><span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(req.author)}</span></td>
-                            <td>${escapeHtml(req.studentName || "KIU Student")}<br><code class="stu-id-badge">${escapeHtml(req.studentId || "—")}</code></td>
-                            <td>${renderRequestBadge(req.status)}</td>
-                          </tr>
-                        `
-                        )
-                        .join("")}
-                    </tbody>
-                  </table>
-                </div>`
-          }
-        </div>
-      </div>
-    `;
-
-    bodyEl.querySelectorAll("[data-ov-nav]").forEach((btn) => {
-      btn.addEventListener("click", () => navigate(btn.getAttribute("data-ov-nav")));
-    });
-    shell.refreshCounts();
-  } catch (err) {
-    bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load overview.")}</div></div>`;
   }
 }
 

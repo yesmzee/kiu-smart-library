@@ -314,6 +314,60 @@ class LibraryStore {
     return data.notifications || [];
   }
 
+  async createBookAdmin(payload) {
+    return this.request("/api/admin/books", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  async updateBookAdmin(id, payload) {
+    return this.request(`/api/admin/books/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(payload) });
+  }
+
+  async deleteBookAdmin(id) {
+    return this.request(`/api/admin/books/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  async createNotificationAdmin(payload) {
+    return this.request("/api/admin/notifications", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  async deleteNotificationAdmin(id) {
+    return this.request(`/api/admin/notifications/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  async getManagementAnalytics() {
+    return this.request("/api/management/analytics");
+  }
+
+  async downloadReportCsv(reportType) {
+    const headers = {};
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+    const res = await fetch(`/api/admin/reports/export?type=${encodeURIComponent(reportType)}`, { headers });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to export report (${res.status})`);
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get("Content-Disposition") || "";
+    const match = /filename="([^"]+)"/.exec(disp);
+    const filename = match ? match[1] : `kiu-${reportType}-report.csv`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return filename;
+  }
+
+  async submitContactInquiry(payload) {
+    return this.request("/api/contact", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
   async listUsers({ role = "", q = "", status = "" } = {}) {
     const params = new URLSearchParams();
     if (role) params.set("role", role);

@@ -385,6 +385,14 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"ok": True})
             return
 
+        if path == "/api/contact":
+            try:
+                created = db.create_contact_inquiry(body)
+                self._send_json(HTTPStatus.CREATED, {"inquiry": created})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
         if path == "/api/bookmarks":
             user = self._current_user()
             if not user:
@@ -446,7 +454,7 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            if path == "/api/books":
+            if path in ("/api/books", "/api/admin/books"):
                 self._send_json(HTTPStatus.CREATED, {"book": db.create_book(body)})
             elif path == "/api/users":
                 self._send_json(HTTPStatus.CREATED, {"user": db.create_user(body)})
@@ -531,7 +539,7 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
             elif path == "/api/messages/send":
                 sent = db.send_student_message(staff_user, body)
                 self._send_json(HTTPStatus.CREATED, {"message": sent})
-            elif path == "/api/notifications":
+            elif path in ("/api/notifications", "/api/admin/notifications"):
                 self._send_json(HTTPStatus.CREATED, {"notification": db.create_notification(body)})
             else:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
@@ -570,8 +578,9 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            if path.startswith("/api/books/"):
-                book = db.update_book(path.split("/", 3)[3], body)
+            if path.startswith("/api/books/") or path.startswith("/api/admin/books/"):
+                book_id = path.rsplit("/", 1)[-1]
+                book = db.update_book(book_id, body)
                 if not book:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Book not found"})
                     return
@@ -588,8 +597,9 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing not found"})
                     return
                 self._send_json(HTTPStatus.OK, {"borrowing": borrowing})
-            elif path.startswith("/api/notifications/"):
-                notif = db.update_notification(path.split("/", 3)[3], body)
+            elif path.startswith("/api/notifications/") or path.startswith("/api/admin/notifications/"):
+                notif_id = path.rsplit("/", 1)[-1]
+                notif = db.update_notification(notif_id, body)
                 if not notif:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Notification not found"})
                     return
@@ -615,16 +625,20 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
         if not self._require_staff():
             return
 
-        if path.startswith("/api/books/"):
-            ok = db.delete_book(path.split("/", 3)[3])
-        elif path.startswith("/api/users/"):
-            ok = db.delete_user(path.split("/", 3)[3])
-        elif path.startswith("/api/borrowings/"):
-            ok = db.delete_borrowing(path.split("/", 3)[3])
-        elif path.startswith("/api/notifications/"):
-            ok = db.delete_notification(path.split("/", 3)[3])
-        else:
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
+        try:
+            if path.startswith("/api/books/") or path.startswith("/api/admin/books/"):
+                ok = db.delete_book(path.rsplit("/", 1)[-1])
+            elif path.startswith("/api/users/"):
+                ok = db.delete_user(path.split("/", 3)[3])
+            elif path.startswith("/api/borrowings/"):
+                ok = db.delete_borrowing(path.split("/", 3)[3])
+            elif path.startswith("/api/notifications/") or path.startswith("/api/admin/notifications/"):
+                ok = db.delete_notification(path.rsplit("/", 1)[-1])
+            else:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
+                return
+        except ValueError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
 
         if not ok:
@@ -745,6 +759,31 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Student not found"})
                 return
             self._send_json(HTTPStatus.OK, detail)
+            return
+
+        if path == "/api/management/analytics":
+            if not self._require_staff():
+                return
+            self._send_json(HTTPStatus.OK, db.get_management_analytics())
+            return
+
+        if path == "/api/admin/reports/export":
+            if not self._require_staff():
+                return
+            report_type = (qs.get("type", ["inventory"])[0] or "inventory").strip()
+            try:
+                filename, csv_content = db.export_report_csv(report_type)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            data = csv_content.encode("utf-8-sig")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if path == "/api/admin/summary-counts":

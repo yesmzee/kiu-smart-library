@@ -7,9 +7,7 @@ import { renderStudentProfilePage } from "./pages/StudentProfilePage.js";
 import { renderStudentsAdminPage } from "./pages/StudentsAdminPage.js";
 import { renderBorrowingAdminPage } from "./pages/BorrowingAdminPage.js";
 import { renderAdminManagementPage } from "./pages/AdminPortalPages.js";
-import {
-  renderAboutScaffold,
-} from "./pages/ScaffoldPages.js";
+import { renderAboutPage } from "./pages/AboutPage.js";
 import {
   renderAdminLoginPage,
   renderAdminSignupPage,
@@ -104,7 +102,7 @@ async function renderCurrentRoute() {
   } else if (path === "/management") {
     await renderAdminManagementPage(pageMount, navigate);
   } else if (path === "/about") {
-    renderAboutScaffold(pageMount, navigate);
+    renderAboutPage(pageMount, navigate);
   } else if (path === "/login") {
     renderStudentLoginPage(pageMount, navigate);
   } else if (path === "/signup") {
