@@ -2,20 +2,28 @@
 
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 import hmac
 import io
+import json
+import os
 import re
 import secrets
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-DB_PATH = Path(__file__).resolve().parent / "kiu_library.db"
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+DB_PATH = Path("/tmp/library.db") if IS_VERCEL else (Path(__file__).resolve().parent / "kiu_library.db")
+SESSION_SECRET = os.environ.get("KIU_SESSION_SECRET", "kiu-smart-library-stateless-token-secret-2026").encode("utf-8")
 STAFF_AUTH_CODE = "KIU-STAFF-2026"
 STUDENT_ID_RE = re.compile(r"^\d{4}-KIU-[A-Z]{2}\d{4}$")
+_DB_INIT_LOCK = threading.Lock()
+_DB_INITIALIZED = False
 
 
 def normalize_student_id(raw: Any) -> str:
@@ -886,10 +894,22 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
 
 def get_connection() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
+
+
+def ensure_db_ready() -> None:
+    """Thread-safe lazy DB initializer & auto-seeder (creates /tmp/library.db on Vercel cold starts)."""
+    global _DB_INITIALIZED
+    if _DB_INITIALIZED and DB_PATH.exists():
+        return
+    with _DB_INIT_LOCK:
+        if not DB_PATH.exists() or not _DB_INITIALIZED:
+            init_db()
+            _DB_INITIALIZED = True
 
 
 def sanitize_user(row: sqlite3.Row | dict[str, Any] | None) -> dict[str, Any] | None:
@@ -1493,10 +1513,42 @@ def get_stats() -> dict[str, Any]:
 
 # --- Auth ---
 
-def _create_session(conn: sqlite3.Connection, user_id: str, remember_me: bool = False) -> str:
-    token = secrets.token_urlsafe(32)
+def _sign_session_token(user_id: str, remember_me: bool = False) -> tuple[str, str]:
     days = 30 if remember_me else 1
-    expires_at = _utc_iso(datetime.now(timezone.utc) + timedelta(days=days))
+    expires_dt = datetime.now(timezone.utc) + timedelta(days=days)
+    payload_obj = {
+        "uid": user_id,
+        "exp": int(expires_dt.timestamp()),
+        "jti": secrets.token_hex(8),
+    }
+    raw_json = json.dumps(payload_obj, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    b64_payload = base64.urlsafe_b64encode(raw_json).decode("ascii").rstrip("=")
+    sig = hmac.new(SESSION_SECRET, b64_payload.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"kiu1.{b64_payload}.{sig}", _utc_iso(expires_dt)
+
+
+def _decode_signed_token(token: str) -> dict[str, Any] | None:
+    if not token or not token.startswith("kiu1."):
+        return None
+    parts = token.split(".", 2)
+    if len(parts) != 3:
+        return None
+    _, b64_payload, sig = parts
+    expected_sig = hmac.new(SESSION_SECRET, b64_payload.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        return None
+    try:
+        padded = b64_payload + "=" * (-len(b64_payload) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        if int(payload.get("exp") or 0) < int(datetime.now(timezone.utc).timestamp()):
+            return None
+        return payload
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def _create_session(conn: sqlite3.Connection, user_id: str, remember_me: bool = False) -> str:
+    token, expires_at = _sign_session_token(user_id, remember_me=remember_me)
     conn.execute(
         "INSERT INTO sessions (token, userId, rememberMe, expiresAt, createdAt) VALUES (?, ?, ?, ?, ?)",
         (token, user_id, 1 if remember_me else 0, expires_at, _utc_today()),
@@ -1720,7 +1772,24 @@ def reset_user_password(identifier: str, new_password: str, portal: str = "") ->
 def get_user_by_token(token: str) -> dict[str, Any] | None:
     if not token:
         return None
+
+    decoded = _decode_signed_token(token)
     with get_connection() as conn:
+        if decoded:
+            uid = str(decoded.get("uid") or "")
+            if not uid:
+                return None
+            if not IS_VERCEL:
+                sess = conn.execute("SELECT expiresAt FROM sessions WHERE token = ?", (token,)).fetchone()
+                if not sess:
+                    return None
+                expires_at = str(sess["expiresAt"] or "")
+                if expires_at and expires_at < _utc_iso():
+                    conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+                    return None
+            user_row = conn.execute("SELECT * FROM users WHERE id = ? AND status = 'Active'", (uid,)).fetchone()
+            return sanitize_user(user_row)
+
         row = conn.execute(
             """
             SELECT u.*, s.expiresAt AS sessionExpiresAt FROM sessions s
