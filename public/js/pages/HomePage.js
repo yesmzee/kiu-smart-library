@@ -12,7 +12,7 @@ import {
 import { getDownloadFormat, getResourceCoverImage, isPhysicalBook } from "../utils/covers.js";
 
 const ARCHIVE_OFFSETS = {
-  totalBooks: 4992,
+  totalBooks: 5392,
   registeredStudents: 1192,
   activeBorrowings: 672,
   overdueBooks: 299,
@@ -69,40 +69,44 @@ const STAT_CARD_CONFIG = [
     label: "Total Books & Resources",
     tag: "Collection",
     isLive: false,
+    suffix: "+",
     bar: "#C59B27",
     bg: "linear-gradient(145deg, #003C71 0%, #002344 100%)",
-    image: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 32h32a10 10 0 0 1 10 10v54a8 8 0 0 0-8-8H18V32z"/><path d="M102 32H70a10 10 0 0 0-10 10v54a8 8 0 0 1 8-8h34V32z"/><path d="M28 48h18M28 60h18M74 48h18M74 60h18"/><path d="M24 20h72" opacity="0.55"/></svg>`,
   },
   {
     key: "registeredStudents",
     label: "Registered Students",
     tag: "Members",
     isLive: true,
+    suffix: "",
     bar: "#22D3EE",
     bg: "linear-gradient(145deg, #0E7490 0%, #084C61 100%)",
-    image: "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80",
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 40l44-18 44 18-44 18-44-18z"/><path d="M32 47v16c0 8 12.5 14 28 14s28-6 28-14V47"/><path d="M100 42v24"/><circle cx="60" cy="68" r="14" opacity="0.45"/><path d="M32 104c4-14 16-20 28-20s24 6 28 20"/></svg>`,
   },
   {
     key: "activeBorrowings",
     label: "Active Borrowings",
     tag: "Circulation",
     isLive: true,
+    suffix: "",
     bar: "#C59B27",
     bg: "linear-gradient(145deg, #1B2A4A 0%, #0F1A30 100%)",
-    image: "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=900&q=80",
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M92 44A36 36 0 0 0 30 38"/><polyline points="26 24 28 40 44 38"/><path d="M28 76a36 36 0 0 0 62 6"/><polyline points="94 96 92 80 76 82"/><rect x="44" y="42" width="32" height="36" rx="4"/><line x1="52" y1="54" x2="68" y2="54"/><line x1="52" y1="64" x2="64" y2="64"/></svg>`,
   },
   {
     key: "overdueBooks",
     label: "Overdue Books",
     tag: "Alerts",
     isLive: true,
+    suffix: "",
     bar: "#F87171",
     bg: "linear-gradient(145deg, #7F1D1D 0%, #4C1010 100%)",
-    image: "https://images.unsplash.com/photo-1495364141860-b0d03eccd065?auto=format&fit=crop&w=900&q=80",
     icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="62" r="38"/><polyline points="60 38 60 62 76 72"/><path d="M44 18h32"/><path d="M24 30l8-8M96 30l-8-8"/><circle cx="60" cy="62" r="28" stroke-dasharray="4 6" opacity="0.45"/></svg>`,
   },
 ];
 
@@ -110,47 +114,57 @@ const RESOURCE_CARDS = [
   {
     type: "Book",
     title: "Books",
+    badge: "PRINT · LIBRARY",
+    pillTone: "gold",
     desc: "Explore core textbooks and academic references across all KIU departments.",
     href: "/books?type=Book",
     image:
-      "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80",
-    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+      "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
   },
   {
     type: "Notes",
     title: "Notes",
+    badge: "DOCX · DIGITAL",
+    pillTone: "default",
     desc: "Access verified lecture notes and course handouts curated by faculty.",
     href: "/books?type=Notes",
     image:
-      "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=800&q=80",
-    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+      "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
   },
   {
     type: "Papers",
     title: "Papers",
+    badge: "DOCX · ARCHIVE",
+    pillTone: "default",
     desc: "Browse past examination papers, thesis archives, and academic publications.",
     href: "/books?type=Papers",
     image:
-      "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=800&q=80",
-    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+      "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
   },
   {
     type: "Research",
     title: "Research",
+    badge: "DOCX · JOURNALS",
+    pillTone: "default",
     desc: "Discover peer-reviewed journals, case studies, and research databases.",
     href: "/books?type=Research",
     image:
-      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=80",
-    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
+      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
   },
   {
     type: "E-Book",
     title: "E-Books",
+    badge: "PDF · INSTANT",
+    pillTone: "teal",
     desc: "Read downloadable digital books and study guides anytime, anywhere.",
     href: "/books?type=E-Book",
     image:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80",
-    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
   },
 ];
 
@@ -364,65 +378,85 @@ function setupStatsCounter(sectionEl) {
     return Math.max(0, Math.min(1, (startTop - rect.top) / (startTop - endTop)));
   };
 
+  const perCardTimers = new Map();
+
   const triggerActiveCardAnim = (cardEl, valueEl) => {
-    for (const c of sectionEl.querySelectorAll(".stat-photo-card")) {
-      c.classList.remove("is-live-updating");
-    }
-    for (const v of counters) {
-      v.classList.remove("stat-value-flip");
-    }
-    if (cardEl && valueEl) {
-      void valueEl.offsetWidth;
-      cardEl.classList.add("is-live-updating");
-      valueEl.classList.add("stat-value-flip");
-      const cleanup = setTimeout(() => {
-        cardEl.classList.remove("is-live-updating");
-        valueEl.classList.remove("stat-value-flip");
-      }, 620);
-      liveTimers.push(cleanup);
-    }
+    if (!cardEl || !valueEl) return;
+    const prevTimer = perCardTimers.get(cardEl);
+    if (prevTimer) clearTimeout(prevTimer);
+
+    cardEl.classList.remove("is-live-updating");
+    valueEl.classList.remove("stat-value-flip");
+    void valueEl.offsetWidth;
+    cardEl.classList.add("is-live-updating");
+    valueEl.classList.add("stat-value-flip");
+
+    const cleanup = setTimeout(() => {
+      cardEl.classList.remove("is-live-updating");
+      valueEl.classList.remove("stat-value-flip");
+    }, 560);
+    perCardTimers.set(cardEl, cleanup);
+    liveTimers.push(cleanup);
+  };
+
+  const formatStatText = (el, val, isSettled) => {
+    const suffix = el.getAttribute("data-suffix") || "";
+    const rounded = Math.round(val);
+    const formatted = rounded.toLocaleString("en-US");
+    return suffix && isSettled ? `${formatted}${suffix}` : formatted;
+  };
+
+  const randomBetween = (minMs, maxMs) =>
+    Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
+
+  const pickDeltaInBounds = (currentVal, choices, minVal, maxVal) => {
+    const valid = choices.filter((d) => currentVal + d >= minVal && currentVal + d <= maxVal);
+    const pool = valid.length ? valid : [currentVal <= minVal ? 1 : -1];
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
+
+  const LIVE_PROFILES = [
+    { key: "registeredStudents", choices: [-1, 1, 1], min: 1195, max: 1225 },
+    { key: "activeBorrowings", choices: [-2, -1, 1, 2], min: 655, max: 705 },
+    { key: "overdueBooks", choices: [-2, -1, 1, 2], min: 285, max: 315 },
+  ];
+
+  const startIndependentLoop = (profile) => {
+    const scheduleTick = () => {
+      const delay = randomBetween(1800, 5200);
+      const timer = setTimeout(() => {
+        if (!document.body.contains(sectionEl)) return;
+        if (!document.hidden) {
+          const progress = getScrollProgress();
+          if (progress >= 0.99 && sectionEl.dataset.ready === "1") {
+            const el = sectionEl.querySelector(`[data-stat-key="${profile.key}"]`);
+            const cardEl = el?.closest(".stat-photo-card");
+            const base = Number(el?.getAttribute("data-target")) || 0;
+            const currentVal = base + (liveDeltas[profile.key] || 0);
+            const delta = pickDeltaInBounds(currentVal, profile.choices, profile.min, profile.max);
+
+            if (delta !== 0 && el) {
+              liveDeltas[profile.key] = (liveDeltas[profile.key] || 0) + delta;
+              const finalVal = base + liveDeltas[profile.key];
+              currentValues.set(el, finalVal);
+              el.textContent = formatStatText(el, finalVal, true);
+              triggerActiveCardAnim(cardEl, el);
+            }
+          }
+        }
+        scheduleTick();
+      }, delay);
+      liveTimers.push(timer);
+    };
+    scheduleTick();
   };
 
   const startLiveTracking = () => {
     if (liveStarted) return;
     liveStarted = true;
-
-    const turns = [
-      { key: "registeredStudents", stepFn: (d) => d + 1 },
-      { key: "activeBorrowings", stepFn: (d) => d + 1 },
-      { key: "overdueBooks", stepFn: (d, base) => (base + d > 180 ? d - 1 : d) },
-    ];
-    let turnIdx = 0;
-
-    const scheduleNextTurn = () => {
-      const timer = setTimeout(() => {
-        if (!document.body.contains(sectionEl)) return;
-        const progress = getScrollProgress();
-        if (progress >= 0.99 && sectionEl.dataset.ready === "1") {
-          const { key, stepFn } = turns[turnIdx];
-          turnIdx = (turnIdx + 1) % turns.length;
-
-          const el = sectionEl.querySelector(`[data-stat-key="${key}"]`);
-          const cardEl = el?.closest(".stat-photo-card");
-          const base = Number(el?.getAttribute("data-target")) || 0;
-          const nextDelta = stepFn(liveDeltas[key], base);
-
-          if (nextDelta !== liveDeltas[key]) {
-            liveDeltas[key] = nextDelta;
-            if (el) {
-              const finalVal = base + liveDeltas[key];
-              currentValues.set(el, finalVal);
-              el.textContent = finalVal.toLocaleString("en-US");
-              triggerActiveCardAnim(cardEl, el);
-            }
-          }
-        }
-        scheduleNextTurn();
-      }, 1500);
-      liveTimers.push(timer);
-    };
-
-    scheduleNextTurn();
+    for (const profile of LIVE_PROFILES) {
+      startIndependentLoop(profile);
+    }
   };
 
   const renderFrame = () => {
@@ -444,11 +478,11 @@ function setupStatsCounter(sectionEl) {
 
       if (Math.abs(diff) <= 0.45) {
         currentValues.set(el, desired);
-        el.textContent = Math.round(desired).toLocaleString("en-US");
+        el.textContent = formatStatText(el, desired, ready && progress >= 0.99);
       } else {
         const next = prev + diff * 0.12;
         currentValues.set(el, next);
-        el.textContent = Math.round(next).toLocaleString("en-US");
+        el.textContent = formatStatText(el, next, false);
         needsMore = true;
         allSettledAtFull = false;
       }
@@ -473,18 +507,24 @@ function setupStatsCounter(sectionEl) {
   sectionEl.__syncStatsCounter = wake;
 
   const onScrollOrResize = () => wake();
+  const onVisibilityChange = () => {
+    if (!document.hidden) wake();
+  };
   window.addEventListener("scroll", onScrollOrResize, { passive: true });
   window.addEventListener("resize", onScrollOrResize, { passive: true });
+  document.addEventListener("visibilitychange", onVisibilityChange);
 
   return () => {
     window.removeEventListener("scroll", onScrollOrResize);
     window.removeEventListener("resize", onScrollOrResize);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
     for (const t of liveTimers) clearTimeout(t);
     liveTimers.length = 0;
+    perCardTimers.clear();
   };
 }
 
@@ -528,37 +568,43 @@ export async function renderHomePage(mount, navigate) {
       `<button type="button" class="carousel-dot ${idx === 0 ? "active" : ""}" data-dot="${idx}" aria-label="Slide ${idx + 1}"></button>`
   ).join("");
 
-  const exploreResourcesHtml = RESOURCE_CARDS.map(
-    (card) => `
-      <article class="resource-img-card">
-        <div class="resource-cover-wrap">
-          <div class="resource-cover-clip">
-            <img src="${card.image}" alt="${escapeHtml(card.title)}" class="resource-cover-img" onerror="this.style.display='none'" />
-          </div>
-          <div class="resource-cover-grad"></div>
-          <div class="resource-float-badge">${card.icon}</div>
+  const exploreResourcesHtml = RESOURCE_CARDS.map((card) => {
+    const pillClass =
+      card.pillTone === "gold"
+        ? "resource-ed-pill resource-ed-pill--gold"
+        : card.pillTone === "teal"
+        ? "resource-ed-pill resource-ed-pill--teal"
+        : "resource-ed-pill";
+    return `
+      <a href="${card.href}" class="resource-editorial-card" data-home-nav="${card.href}" aria-label="Explore ${escapeHtml(card.title)} collection">
+        <img src="${card.image}" alt="${escapeHtml(card.title)}" class="resource-ed-img" onerror="this.style.display='none'" />
+        <div class="resource-ed-overlay" aria-hidden="true"></div>
+
+        <div class="resource-ed-top">
+          <span class="${pillClass}">${escapeHtml(card.badge)}</span>
+          <span class="resource-ed-icon-box" aria-hidden="true">${card.icon}</span>
         </div>
-        <div class="resource-card-body">
+
+        <div class="resource-ed-bottom">
           <div>
-            <h3 class="resource-card-title">${escapeHtml(card.title)}</h3>
-            <p class="resource-card-desc">${escapeHtml(card.desc)}</p>
+            <h3 class="resource-ed-title">${escapeHtml(card.title)}</h3>
+            <div class="resource-ed-underline" aria-hidden="true"></div>
           </div>
-          <div>
-            <a href="${card.href}" class="cta-link" data-home-nav="${card.href}">
-              <span>Browse Now</span>
-              <span class="arrow-shift">→</span>
-            </a>
+          <p class="resource-ed-desc">${escapeHtml(card.desc)}</p>
+          <div class="resource-ed-footer">
+            <span>Explore Collection</span>
+            <span class="resource-ed-arrow-circle" aria-hidden="true">→</span>
           </div>
         </div>
-      </article>
-    `
-  ).join("");
+      </a>
+    `;
+  }).join("");
 
   const statsCardsHtml = STAT_CARD_CONFIG.map(
     (item) => `
       <div class="stat-photo-card" style="--stat-bar:${item.bar}; --stat-bg:${item.bg};">
-        <img src="${item.image}" alt="" class="stat-photo-bg" aria-hidden="true" onerror="this.style.display='none'" />
-        <div class="stat-photo-overlay"></div>
+        <div class="stat-photo-overlay" aria-hidden="true"></div>
+        <div class="stat-vector-watermark" aria-hidden="true">${item.watermark}</div>
         <div class="stat-photo-top">
           <div class="stat-glass-icon">${item.icon}</div>
           <div class="stat-top-badges">
@@ -571,7 +617,7 @@ export async function renderHomePage(mount, navigate) {
           </div>
         </div>
         <div class="stat-photo-bottom">
-          <div class="stat-photo-value" data-stat-key="${item.key}" data-target="0">0</div>
+          <div class="stat-photo-value" data-stat-key="${item.key}" data-suffix="${escapeHtml(item.suffix || "")}" data-target="0">0</div>
           <div class="stat-photo-label">${escapeHtml(item.label)}</div>
         </div>
       </div>
@@ -681,15 +727,22 @@ export async function renderHomePage(mount, navigate) {
       <div class="carousel-dots">${dotsHtml}</div>
     </section>
 
-    <!-- 2. Explore Our Resources (5 Image Cards) -->
-    <section class="band-alabaster section">
+    <!-- 2. Explore Our Resources (Editorial Showcase Cards) -->
+    <section class="resources-editorial-band">
       <div class="container">
-        <div class="section-header">
+        <div class="resources-editorial-header">
           <div>
-            <span class="section-kicker">Digital & Print Collections</span>
-            <h2 class="section-title">Explore Our Resources</h2>
-            <p class="section-desc">Jump straight into textbooks, faculty lecture notes, past papers, research, and e-books.</p>
+            <div class="resources-eyebrow-row">
+              <span class="resources-eyebrow-line" aria-hidden="true"></span>
+              <span class="section-kicker" style="margin:0;">DIGITAL &amp; PRINT COLLECTIONS</span>
+            </div>
+            <h2 class="section-title" style="margin-bottom:6px;">Explore Our Resources</h2>
+            <p class="section-desc" style="margin:0;">Jump straight into textbooks, faculty lecture notes, past papers, research, and e-books.</p>
           </div>
+          <a href="/books" class="resources-catalog-pill" data-home-nav="/books">
+            <span>View Full Catalog</span>
+            <span class="arrow-shift">→</span>
+          </a>
         </div>
         <div class="resources-5-grid">
           ${exploreResourcesHtml}
@@ -1291,7 +1344,7 @@ export async function renderHomePage(mount, navigate) {
 
   // Populate real data-target values and trigger bidirectional scroll-reactive counter
   const targets = {
-    totalBooks: ARCHIVE_OFFSETS.totalBooks + (stats.totalBooks || 0),
+    totalBooks: 6500,
     registeredStudents: ARCHIVE_OFFSETS.registeredStudents + (stats.registeredStudents || 0),
     activeBorrowings: ARCHIVE_OFFSETS.activeBorrowings + (stats.activeBorrowings || 0),
     overdueBooks: ARCHIVE_OFFSETS.overdueBooks + (stats.overdueBooks || 0),
