@@ -1,0 +1,1562 @@
+import { CATEGORIES, store } from "../store.js";
+import { escapeHtml } from "../components/Navbar.js";
+import {
+  getNotificationBadgeVariant,
+  getNotificationImage,
+  getNotificationTag,
+  openAllNotificationsModal,
+  openBookModal,
+  openEventModal,
+  openStudentGateModal,
+} from "../components/BookModal.js";
+import { getDownloadFormat, getResourceCoverImage, isPhysicalBook } from "../utils/covers.js";
+
+const ARCHIVE_OFFSETS = {
+  totalBooks: 4992,
+  registeredStudents: 1192,
+  activeBorrowings: 672,
+  overdueBooks: 299,
+};
+
+const HERO_SLIDES = [
+  {
+    title: "Karakoram International University — Smart Library",
+    subtitle: "Grand university book stacks and 6,100+ academic volumes at your fingertips",
+    image:
+      "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1800&q=85",
+  },
+  {
+    title: "Warm Classic Academic Reading Halls",
+    subtitle: "Explore core textbooks, faculty course notes, and departmental reference shelves",
+    image:
+      "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1800&q=85",
+  },
+  {
+    title: "Modern University Library Interior",
+    subtitle: "Sunlit reading spaces engineered for focused university study and scholarship",
+    image:
+      "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=1800&q=85",
+  },
+  {
+    title: "Focused Study with Textbooks & Research",
+    subtitle: "Search textbooks, past papers, and live shelf availability across all 6 disciplines",
+    image:
+      "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?auto=format&fit=crop&w=1800&q=85",
+  },
+  {
+    title: "Sunlit Academic Book Stacks & Monographs",
+    subtitle: "Curated print volumes, thesis archives, and quiet examination preparation shelves",
+    image:
+      "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=1800&q=85",
+  },
+  {
+    title: "KIU Digital & Reference Research Archive",
+    subtitle: "Seamless access to IEEE Xplore, HEC Digital Library, and downloadable e-books",
+    image:
+      "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=1800&q=85",
+  },
+  {
+    title: "Quiet Study Library Corridors & Carrels",
+    subtitle: "Empowering Karakoram International University students and faculty across Gilgit-Baltistan",
+    image:
+      "https://images.unsplash.com/photo-1529148482759-b35b25c5f217?auto=format&fit=crop&w=1800&q=85",
+  },
+];
+
+const STAT_CARD_CONFIG = [
+  {
+    key: "totalBooks",
+    label: "Total Books & Resources",
+    tag: "Collection",
+    isLive: false,
+    bar: "#C59B27",
+    bg: "linear-gradient(145deg, #003C71 0%, #002344 100%)",
+    image: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  },
+  {
+    key: "registeredStudents",
+    label: "Registered Students",
+    tag: "Members",
+    isLive: true,
+    bar: "#22D3EE",
+    bg: "linear-gradient(145deg, #0E7490 0%, #084C61 100%)",
+    image: "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  },
+  {
+    key: "activeBorrowings",
+    label: "Active Borrowings",
+    tag: "Circulation",
+    isLive: true,
+    bar: "#C59B27",
+    bg: "linear-gradient(145deg, #1B2A4A 0%, #0F1A30 100%)",
+    image: "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+  },
+  {
+    key: "overdueBooks",
+    label: "Overdue Books",
+    tag: "Alerts",
+    isLive: true,
+    bar: "#F87171",
+    bg: "linear-gradient(145deg, #7F1D1D 0%, #4C1010 100%)",
+    image: "https://images.unsplash.com/photo-1495364141860-b0d03eccd065?auto=format&fit=crop&w=900&q=80",
+    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+  },
+];
+
+const RESOURCE_CARDS = [
+  {
+    type: "Book",
+    title: "Books",
+    desc: "Explore core textbooks and academic references across all KIU departments.",
+    href: "/books?type=Book",
+    image:
+      "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  },
+  {
+    type: "Notes",
+    title: "Notes",
+    desc: "Access verified lecture notes and course handouts curated by faculty.",
+    href: "/books?type=Notes",
+    image:
+      "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=800&q=80",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+  },
+  {
+    type: "Papers",
+    title: "Papers",
+    desc: "Browse past examination papers, thesis archives, and academic publications.",
+    href: "/books?type=Papers",
+    image:
+      "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=800&q=80",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+  },
+  {
+    type: "Research",
+    title: "Research",
+    desc: "Discover peer-reviewed journals, case studies, and research databases.",
+    href: "/books?type=Research",
+    image:
+      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=80",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
+  },
+  {
+    type: "E-Book",
+    title: "E-Books",
+    desc: "Read downloadable digital books and study guides anytime, anywhere.",
+    href: "/books?type=E-Book",
+    image:
+      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+  },
+];
+
+const CATEGORY_VISUALS = {
+  "Computer Science": {
+    image: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
+    subtitle: "Algorithms, AI, networks & systems",
+    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
+  },
+  Engineering: {
+    image: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=900&q=80",
+    subtitle: "Circuits, structures & hydro-power",
+    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+  },
+  Science: {
+    image: "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=80",
+    subtitle: "Physics, chemistry & glacier studies",
+    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M6.5 15h11"/></svg>`,
+  },
+  Literature: {
+    image: "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
+    subtitle: "Urdu, English & regional folklore",
+    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  },
+  Mathematics: {
+    image: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=900&q=80",
+    subtitle: "Calculus, linear algebra & discrete math",
+    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
+  },
+  "Social Sciences": {
+    image: "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=900&q=80",
+    subtitle: "Sociology, economics & global affairs",
+    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+  },
+};
+
+const UPCOMING_EVENTS = [
+  {
+    id: "EVT-1",
+    month: "DEC",
+    day: "10",
+    dateFull: "December 10, 2026",
+    time: "10:00 AM – 1:00 PM",
+    title: "AI & Academic Research Methodology Workshop",
+    location: "KIU Main Library Hall",
+    organizer: "KIU Central Library & Dept. of Computer Science",
+    summary: "Literature synthesis, AI-assisted discovery, and ethical citation workflows.",
+    image:
+      "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Hands-on faculty and student workshop covering literature synthesis, AI-assisted research discovery, and ethical academic citation practices.",
+  },
+  {
+    id: "EVT-2",
+    month: "DEC",
+    day: "18",
+    dateFull: "December 18, 2026",
+    time: "9:30 AM – 4:30 PM",
+    title: "Annual KIU Winter Book Exhibition",
+    location: "Central Campus Courtyard",
+    organizer: "KIU Library Acquisition Committee",
+    summary: "Newly arrived textbooks, regional heritage books, and faculty booths.",
+    image:
+      "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Explore newly arrived textbooks, regional Gilgit-Baltistan heritage publications, and academic reference collections with faculty book-recommendation booths.",
+  },
+  {
+    id: "EVT-3",
+    month: "JAN",
+    day: "08",
+    dateFull: "January 08, 2027",
+    time: "11:00 AM – 2:00 PM",
+    title: "Thesis Formatting & Citation Seminar",
+    location: "Digital Resource Lab",
+    organizer: "Office of Research, Innovation & Commercialization (ORIC) & Library",
+    summary: "KIU thesis templates, Zotero/IEEE referencing, and repository archiving.",
+    image:
+      "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Practical training for BS, MS, and PhD candidates on KIU thesis formatting standards, Zotero/IEEE referencing, and institutional repository archiving.",
+  },
+  {
+    id: "EVT-4",
+    month: "JAN",
+    day: "15",
+    dateFull: "January 15, 2027",
+    time: "2:00 PM – 5:00 PM",
+    title: "Competitive Programming & C++ Bootcamp",
+    location: "CS Seminar Hall",
+    organizer: "KIU ACM Student Chapter & CS Dept.",
+    summary: "Modern C++20 STL, graph algorithms, and ICPC problem-solving drills.",
+    image:
+      "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Intensive coding bootcamp covering modern C++ standard library techniques, dynamic programming, and graph algorithms for university contests.",
+  },
+  {
+    id: "EVT-5",
+    month: "JAN",
+    day: "22",
+    dateFull: "January 22, 2027",
+    time: "10:30 AM – 12:30 PM",
+    title: "HEC Digital Library & IEEE Search Masterclass",
+    location: "E-Library Wing",
+    organizer: "KIU Digital Library Reference Desk",
+    summary: "Advanced boolean queries across IEEE Xplore, SpringerLink, and HEC portals.",
+    image:
+      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Learn advanced literature search strategies, remote VPN access setup, and automated citation exports from HEC National Digital Library databases.",
+  },
+  {
+    id: "EVT-6",
+    month: "FEB",
+    day: "02",
+    dateFull: "February 02, 2027",
+    time: "11:00 AM – 3:00 PM",
+    title: "Gilgit-Baltistan Heritage & Literature Symposium",
+    location: "KIU Auditorium",
+    organizer: "Dept. of Languages & Cultural Studies",
+    summary: "Celebrating Shina, Balti, Brushaski, and Urdu oral literary traditions.",
+    image:
+      "https://images.unsplash.com/photo-1474932430478-367dbb6832c1?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Scholars, poets, and students present archival manuscripts, folklore recordings, and critical essays on the literary heritage of Gilgit-Baltistan.",
+  },
+  {
+    id: "EVT-7",
+    month: "FEB",
+    day: "11",
+    dateFull: "February 11, 2027",
+    time: "1:30 PM – 4:30 PM",
+    title: "Python for Data Science & Research Workshop",
+    location: "AI Innovation Lab",
+    organizer: "KIU AI Research Lab & Central Library",
+    summary: "Hands-on Pandas, Scikit-Learn, and reproducible research notebooks.",
+    image:
+      "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Practical session on scientific data cleaning, statistical visualization, and machine learning pipelines using Python and Jupyter.",
+  },
+  {
+    id: "EVT-8",
+    month: "FEB",
+    day: "20",
+    dateFull: "February 20, 2027",
+    time: "10:00 AM – 12:00 PM",
+    title: "Meet the Authors: Mountain Ecology & Climate Talk",
+    location: "Main Reading Hall",
+    organizer: "Faculty of Life Sciences & KIU Press",
+    summary: "Karakoram glacier hydrology, alpine biodiversity, and field research Q&A.",
+    image:
+      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=80",
+    description:
+      "KIU environmental science faculty share insights from recent Karakoram glacier expeditions and sign newly archived research monographs.",
+  },
+  {
+    id: "EVT-9",
+    month: "MAR",
+    day: "01",
+    dateFull: "March 01, 2027",
+    time: "9:00 AM – 1:00 PM",
+    title: "Spring Semester Library Orientation for Freshmen",
+    location: "KIU Smart Library",
+    organizer: "KIU Student Affairs & Circulation Desk",
+    summary: "Guided campus library tour, smart catalog walkthrough, and card activation.",
+    image:
+      "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80",
+    description:
+      "Welcome orientation introducing new students to borrowing privileges, quiet study zones, e-book access, and academic integrity tools.",
+  },
+];
+
+let activeCarouselTimer = null;
+let activeEventsTimer = null;
+let activeNotifsTimer = null;
+let activeNotifsCleanup = null;
+let activeStatsCleanup = null;
+let activeOutsideClickHandler = null;
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const dt = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+}
+
+function setupStatsCounter(sectionEl) {
+  if (!sectionEl) return null;
+
+  const counters = Array.from(sectionEl.querySelectorAll("[data-stat-key]"));
+  const currentValues = new Map(counters.map((el) => [el, 0]));
+  const liveDeltas = {
+    totalBooks: 0,
+    registeredStudents: 0,
+    activeBorrowings: 0,
+    overdueBooks: 0,
+  };
+  let rafId = null;
+  let liveStarted = false;
+  const liveTimers = [];
+
+  const getScrollProgress = () => {
+    const rect = sectionEl.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    const startTop = vh * 0.96;
+    const endTop = Math.min(vh * 0.34, vh - rect.height * 0.78);
+    if (rect.top >= startTop) return 0;
+    if (rect.top <= endTop || startTop <= endTop) return 1;
+    return Math.max(0, Math.min(1, (startTop - rect.top) / (startTop - endTop)));
+  };
+
+  const triggerActiveCardAnim = (cardEl, valueEl) => {
+    for (const c of sectionEl.querySelectorAll(".stat-photo-card")) {
+      c.classList.remove("is-live-updating");
+    }
+    for (const v of counters) {
+      v.classList.remove("stat-value-flip");
+    }
+    if (cardEl && valueEl) {
+      void valueEl.offsetWidth;
+      cardEl.classList.add("is-live-updating");
+      valueEl.classList.add("stat-value-flip");
+      const cleanup = setTimeout(() => {
+        cardEl.classList.remove("is-live-updating");
+        valueEl.classList.remove("stat-value-flip");
+      }, 620);
+      liveTimers.push(cleanup);
+    }
+  };
+
+  const startLiveTracking = () => {
+    if (liveStarted) return;
+    liveStarted = true;
+
+    const turns = [
+      { key: "registeredStudents", stepFn: (d) => d + 1 },
+      { key: "activeBorrowings", stepFn: (d) => d + 1 },
+      { key: "overdueBooks", stepFn: (d, base) => (base + d > 180 ? d - 1 : d) },
+    ];
+    let turnIdx = 0;
+
+    const scheduleNextTurn = () => {
+      const timer = setTimeout(() => {
+        if (!document.body.contains(sectionEl)) return;
+        const progress = getScrollProgress();
+        if (progress >= 0.99 && sectionEl.dataset.ready === "1") {
+          const { key, stepFn } = turns[turnIdx];
+          turnIdx = (turnIdx + 1) % turns.length;
+
+          const el = sectionEl.querySelector(`[data-stat-key="${key}"]`);
+          const cardEl = el?.closest(".stat-photo-card");
+          const base = Number(el?.getAttribute("data-target")) || 0;
+          const nextDelta = stepFn(liveDeltas[key], base);
+
+          if (nextDelta !== liveDeltas[key]) {
+            liveDeltas[key] = nextDelta;
+            if (el) {
+              const finalVal = base + liveDeltas[key];
+              currentValues.set(el, finalVal);
+              el.textContent = finalVal.toLocaleString("en-US");
+              triggerActiveCardAnim(cardEl, el);
+            }
+          }
+        }
+        scheduleNextTurn();
+      }, 1500);
+      liveTimers.push(timer);
+    };
+
+    scheduleNextTurn();
+  };
+
+  const renderFrame = () => {
+    rafId = null;
+    if (!document.body.contains(sectionEl)) return;
+
+    const ready = sectionEl.dataset.ready === "1";
+    const progress = ready ? getScrollProgress() : 0;
+    let needsMore = false;
+    let allSettledAtFull = ready && progress >= 0.99;
+
+    for (const el of counters) {
+      const key = el.getAttribute("data-stat-key");
+      const baseTarget = Number(el.getAttribute("data-target")) || 0;
+      const effectiveTarget = baseTarget + (liveDeltas[key] || 0);
+      const desired = effectiveTarget * progress;
+      const prev = currentValues.get(el) ?? 0;
+      const diff = desired - prev;
+
+      if (Math.abs(diff) <= 0.45) {
+        currentValues.set(el, desired);
+        el.textContent = Math.round(desired).toLocaleString("en-US");
+      } else {
+        const next = prev + diff * 0.12;
+        currentValues.set(el, next);
+        el.textContent = Math.round(next).toLocaleString("en-US");
+        needsMore = true;
+        allSettledAtFull = false;
+      }
+    }
+
+    if (allSettledAtFull && !liveStarted) {
+      startLiveTracking();
+    }
+
+    if (needsMore) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  };
+
+  const wake = () => {
+    if (!document.body.contains(sectionEl)) return;
+    if (rafId === null) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  };
+
+  sectionEl.__syncStatsCounter = wake;
+
+  const onScrollOrResize = () => wake();
+  window.addEventListener("scroll", onScrollOrResize, { passive: true });
+  window.addEventListener("resize", onScrollOrResize, { passive: true });
+
+  return () => {
+    window.removeEventListener("scroll", onScrollOrResize);
+    window.removeEventListener("resize", onScrollOrResize);
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    for (const t of liveTimers) clearTimeout(t);
+    liveTimers.length = 0;
+  };
+}
+
+export async function renderHomePage(mount, navigate) {
+  if (activeCarouselTimer) {
+    clearInterval(activeCarouselTimer);
+    activeCarouselTimer = null;
+  }
+  if (activeEventsTimer) {
+    clearInterval(activeEventsTimer);
+    activeEventsTimer = null;
+  }
+  if (activeNotifsTimer) {
+    clearInterval(activeNotifsTimer);
+    activeNotifsTimer = null;
+  }
+  if (activeNotifsCleanup) {
+    activeNotifsCleanup();
+    activeNotifsCleanup = null;
+  }
+  if (activeStatsCleanup) {
+    activeStatsCleanup();
+    activeStatsCleanup = null;
+  }
+  if (activeOutsideClickHandler) {
+    document.removeEventListener("click", activeOutsideClickHandler);
+    activeOutsideClickHandler = null;
+  }
+
+  const slidesTrackHtml = HERO_SLIDES.map(
+    (s, idx) => `
+      <div class="hero-slide ${idx === 0 ? "is-active" : ""}" data-slide="${idx}">
+        <img src="${s.image}" alt="${escapeHtml(s.title)}" class="hero-slide-img" />
+        <div class="hero-slide-overlay"></div>
+      </div>
+    `
+  ).join("");
+
+  const dotsHtml = HERO_SLIDES.map(
+    (_, idx) =>
+      `<button type="button" class="carousel-dot ${idx === 0 ? "active" : ""}" data-dot="${idx}" aria-label="Slide ${idx + 1}"></button>`
+  ).join("");
+
+  const exploreResourcesHtml = RESOURCE_CARDS.map(
+    (card) => `
+      <article class="resource-img-card">
+        <div class="resource-cover-wrap">
+          <div class="resource-cover-clip">
+            <img src="${card.image}" alt="${escapeHtml(card.title)}" class="resource-cover-img" onerror="this.style.display='none'" />
+          </div>
+          <div class="resource-cover-grad"></div>
+          <div class="resource-float-badge">${card.icon}</div>
+        </div>
+        <div class="resource-card-body">
+          <div>
+            <h3 class="resource-card-title">${escapeHtml(card.title)}</h3>
+            <p class="resource-card-desc">${escapeHtml(card.desc)}</p>
+          </div>
+          <div>
+            <a href="${card.href}" class="cta-link" data-home-nav="${card.href}">
+              <span>Browse Now</span>
+              <span class="arrow-shift">→</span>
+            </a>
+          </div>
+        </div>
+      </article>
+    `
+  ).join("");
+
+  const statsCardsHtml = STAT_CARD_CONFIG.map(
+    (item) => `
+      <div class="stat-photo-card" style="--stat-bar:${item.bar}; --stat-bg:${item.bg};">
+        <img src="${item.image}" alt="" class="stat-photo-bg" aria-hidden="true" onerror="this.style.display='none'" />
+        <div class="stat-photo-overlay"></div>
+        <div class="stat-photo-top">
+          <div class="stat-glass-icon">${item.icon}</div>
+          <div class="stat-top-badges">
+            ${
+              item.isLive
+                ? `<span class="stat-live-badge" title="Live tracking active"><span class="stat-live-dot"></span>LIVE</span>`
+                : ""
+            }
+            <span class="stat-photo-tag">${escapeHtml(item.tag)}</span>
+          </div>
+        </div>
+        <div class="stat-photo-bottom">
+          <div class="stat-photo-value" data-stat-key="${item.key}" data-target="0">0</div>
+          <div class="stat-photo-label">${escapeHtml(item.label)}</div>
+        </div>
+      </div>
+    `
+  ).join("");
+
+  // Clone first 3 events at the end so cards continuously exit left & enter right seamlessly
+  const eventTrackItems = [...UPCOMING_EVENTS, ...UPCOMING_EVENTS.slice(0, 3)];
+  const eventsHtml = eventTrackItems
+    .map(
+      (evt) => `
+        <article class="card card-interactive event-card">
+          <div class="event-thumb">
+            <img src="${evt.image}" alt="${escapeHtml(evt.title)}" onerror="this.style.display='none'" />
+            <div class="event-date-badge">
+              <div class="event-date-month">${escapeHtml(evt.month)}</div>
+              <div class="event-date-day">${escapeHtml(evt.day)}</div>
+            </div>
+          </div>
+          <div class="event-body">
+            <div>
+              <h3 class="book-title">${escapeHtml(evt.title)}</h3>
+              <p class="event-location">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>${escapeHtml(evt.location)}</span>
+              </p>
+              <p class="event-summary">${escapeHtml(evt.summary || "")}</p>
+            </div>
+            <div class="event-footer-row">
+              <span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(evt.dateFull)}</span>
+              <button type="button" class="btn btn-outline btn-sm" data-view-event="${escapeHtml(evt.id)}">
+                <span>View Details</span>
+                <span class="arrow-shift">→</span>
+              </button>
+            </div>
+          </div>
+        </article>
+      `
+    )
+    .join("");
+
+  const eventDotsHtml = UPCOMING_EVENTS.map(
+    (_, idx) =>
+      `<button type="button" class="carousel-dot-dark ${idx === 0 ? "active" : ""}" data-event-dot="${idx}" aria-label="Event ${idx + 1}"></button>`
+  ).join("");
+
+  // Render shell immediately so hero, Explore Our Resources, and IntersectionObserver attach without delay
+  mount.innerHTML = `
+    <!-- 1. Sharp Full-Width Hero Carousel with Static Search Overlay -->
+    <section class="hero-carousel" aria-label="KIU Smart Library Highlights">
+      <div class="hero-slides-viewport">
+        <div class="hero-slides-track" id="hero-slides-track">
+          ${slidesTrackHtml}
+        </div>
+      </div>
+
+      <!-- Static overlay OUTSIDE sliding track so input never moves, re-mounts, or loses focus -->
+      <div class="hero-static-overlay">
+        <div class="container hero-content-layer">
+          <div class="hero-content-inner">
+            <div class="hero-headline-group is-updating" id="hero-headline-group">
+              <h1 class="hero-slide-title" id="hero-slide-title">${escapeHtml(HERO_SLIDES[0].title)}</h1>
+              <p class="hero-slide-subtitle" id="hero-slide-subtitle">${escapeHtml(HERO_SLIDES[0].subtitle)}</p>
+            </div>
+
+            <div class="hero-search-wrap" id="hero-search-wrap">
+              <form class="hero-search-form" id="hero-search-form" role="search" autocomplete="off">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input
+                  type="search"
+                  id="hero-search-input"
+                  class="hero-search-input"
+                  placeholder="Search by book title, author, category, or ISBN..."
+                  aria-label="Search by book title, author, category, or ISBN"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="hero-search-dropdown"
+                />
+                <button type="submit" class="btn btn-primary">Search</button>
+              </form>
+
+              <div
+                id="hero-search-dropdown"
+                class="hero-search-dropdown"
+                role="listbox"
+                aria-label="Live catalog suggestions"
+                hidden
+              ></div>
+            </div>
+
+            <div class="hero-cta-row">
+              <a href="/books" class="btn btn-gold-outline" data-home-nav="/books">
+                <span>Explore Catalog</span>
+                <span class="arrow-shift">→</span>
+              </a>
+              <a href="/books?status=Available" class="btn btn-outline" data-home-nav="/books?status=Available">Check Availability</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="carousel-arrow prev" id="hero-prev" aria-label="Previous slide">‹</button>
+      <button type="button" class="carousel-arrow next" id="hero-next" aria-label="Next slide">›</button>
+      <div class="carousel-dots">${dotsHtml}</div>
+    </section>
+
+    <!-- 2. Explore Our Resources (5 Image Cards) -->
+    <section class="band-alabaster section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-kicker">Digital & Print Collections</span>
+            <h2 class="section-title">Explore Our Resources</h2>
+            <p class="section-desc">Jump straight into textbooks, faculty lecture notes, past papers, research, and e-books.</p>
+          </div>
+        </div>
+        <div class="resources-5-grid">
+          ${exploreResourcesHtml}
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Redesigned Warm Pearl Animated Stats Section (KIU Library at a Glance) -->
+    <section class="band-pearl section" id="kiu-stats-band">
+      <div class="container">
+        <div class="stats-header-centered">
+          <h2 class="section-title">KIU Library at a Glance</h2>
+          <div class="stats-gold-underline"></div>
+          <p class="section-desc" style="font-style: italic;">
+            Live metrics reflecting our expanding academic catalog and active campus readership.
+          </p>
+        </div>
+        <div class="stats-band-grid">
+          ${statsCardsHtml}
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Browse by Academic Category (6 Visual Photo Cards) -->
+    <section class="band-white section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-kicker">KIU Departments</span>
+            <h2 class="section-title">Browse by Academic Category</h2>
+            <p class="section-desc">Live resource counts across all six Karakoram International University disciplines.</p>
+          </div>
+          <a href="/books" class="btn btn-outline btn-sm" data-home-nav="/books">
+            <span>View Full Catalog</span>
+            <span class="arrow-shift">→</span>
+          </a>
+        </div>
+        <div class="categories-grid" id="home-categories-grid"></div>
+      </div>
+    </section>
+
+    <!-- 5. Latest Resources (4 Compact Image Cards in One Row) -->
+    <section class="band-mist section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-kicker">Freshly Cataloged</span>
+            <h2 class="section-title">Latest Resources</h2>
+            <p class="section-desc">Newest textbooks, lecture notes, research publications, and digital guides in our collection.</p>
+          </div>
+        </div>
+        <div class="latest-grid" id="home-latest-grid"></div>
+        <div class="latest-view-all-wrap">
+          <a href="/books" class="btn btn-pill latest-view-all-btn" data-home-nav="/books">
+            <span>View All Resources</span>
+            <span class="arrow-shift">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Upcoming Events (Continuous Directional Carousel on Soft Mist Band) -->
+    <section class="band-soft-mist section" id="upcoming-events-section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-kicker">Campus & Library Calendar</span>
+            <h2 class="section-title">Upcoming Events</h2>
+            <p class="section-desc">Workshops, exhibitions, bootcamps, and research seminars hosted at KIU Central Library.</p>
+          </div>
+          <div class="section-carousel-controls">
+            <button type="button" class="carousel-circle-btn carousel-circle-btn--light" id="events-prev" aria-label="Previous event">‹</button>
+            <button type="button" class="carousel-circle-btn carousel-circle-btn--light" id="events-next" aria-label="Next event">›</button>
+          </div>
+        </div>
+
+        <div class="events-carousel" id="events-carousel">
+          <div class="events-carousel-viewport">
+            <div class="events-carousel-track" id="events-carousel-track">
+              ${eventsHtml}
+            </div>
+          </div>
+          <div class="section-carousel-dots" id="events-dots">
+            ${eventDotsHtml}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Announcements & Notifications (Deep KIU Navy Band + 2-Card Carousel) -->
+    <section class="band-navy-notices section" id="announcements-section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-kicker notices-kicker">Library Desk Updates</span>
+            <h2 class="section-title notices-title">Announcements & Notifications</h2>
+            <p class="section-desc notices-desc">Live notices, exam alerts, schedule updates, and new arrivals from KIU Library Administration.</p>
+          </div>
+          <div class="section-carousel-controls">
+            <button type="button" class="carousel-circle-btn carousel-circle-btn--gold" id="notifs-prev" aria-label="Previous announcements">‹</button>
+            <button type="button" class="carousel-circle-btn carousel-circle-btn--gold" id="notifs-next" aria-label="Next announcements">›</button>
+          </div>
+        </div>
+
+        <div class="notif-carousel" id="notif-carousel">
+          <div class="notif-carousel-viewport">
+            <div class="notif-carousel-track" id="notif-carousel-track"></div>
+          </div>
+          <div class="section-carousel-dots" id="notifs-dots"></div>
+        </div>
+
+        <div class="notifications-view-all-wrap">
+          <button type="button" class="btn btn-pill notifications-view-all-btn notices-cta-gold" id="view-all-notifications-btn">
+            <span>View All Notifications</span>
+            <span class="arrow-shift">→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. About KIU Smart Library Preview -->
+    <section class="band-white section">
+      <div class="container">
+        <div class="about-2col">
+          <div class="about-photo-frame">
+            <img
+              src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1000&q=80"
+              alt="Karakoram International University Academic Library"
+              onerror="this.style.display='none'"
+            />
+          </div>
+          <div>
+            <span class="section-kicker">Karakoram International University</span>
+            <h2 class="section-title">About KIU Smart Library</h2>
+            <p class="section-desc" style="font-size:0.98rem; line-height:1.7;">
+              Built for students, researchers, and faculty in Gilgit-Baltistan, the KIU Smart Library unifies
+              catalog search, real-time shelf availability, student circulation tracking, and departmental study
+              archives in one fast academic portal.
+            </p>
+            <div class="about-highlights">
+              <div class="about-highlight-item">Real-Time Shelf Status</div>
+              <div class="about-highlight-item">6 Academic Faculties</div>
+              <div class="about-highlight-item">Print & Digital Resources</div>
+              <div class="about-highlight-item">Role-Protected Operations</div>
+            </div>
+            <a href="/about" class="btn btn-primary" data-home-nav="/about">
+              <span>Learn More</span>
+              <span class="arrow-shift">→</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
+
+  // Wire stats counter
+  const statsSection = mount.querySelector("#kiu-stats-band");
+  activeStatsCleanup = setupStatsCounter(statsSection);
+
+  // Wire hero carousel + static search overlay + live suggestions
+  const trackEl = mount.querySelector("#hero-slides-track");
+  const dots = Array.from(mount.querySelectorAll(".carousel-dot"));
+  const titleEl = mount.querySelector("#hero-slide-title");
+  const subtitleEl = mount.querySelector("#hero-slide-subtitle");
+  const headlineGroup = mount.querySelector("#hero-headline-group");
+
+  const searchWrap = mount.querySelector("#hero-search-wrap");
+  const searchForm = mount.querySelector("#hero-search-form");
+  const searchInput = mount.querySelector("#hero-search-input");
+  const dropdownEl = mount.querySelector("#hero-search-dropdown");
+
+  let slideIdx = 0;
+  let isSearchFocused = false;
+  let isDropdownOpen = false;
+  let currentSuggestions = [];
+  let activeSuggestionIdx = -1;
+  let suggestDebounce = null;
+  let searchSeq = 0;
+
+  const shouldPauseAutoplay = () => {
+    const hasText = Boolean(searchInput && searchInput.value.trim().length > 0);
+    return isSearchFocused || hasText || isDropdownOpen;
+  };
+
+  const stopAutoplay = () => {
+    if (activeCarouselTimer) {
+      clearInterval(activeCarouselTimer);
+      activeCarouselTimer = null;
+    }
+  };
+
+  const syncAutoplay = () => {
+    if (shouldPauseAutoplay()) {
+      stopAutoplay();
+      return;
+    }
+    if (!activeCarouselTimer && document.body.contains(mount) && mount.querySelector(".hero-carousel")) {
+      activeCarouselTimer = setInterval(() => {
+        if (!document.body.contains(mount) || !mount.querySelector(".hero-carousel")) {
+          stopAutoplay();
+          return;
+        }
+        if (shouldPauseAutoplay()) {
+          stopAutoplay();
+          return;
+        }
+        showSlide(slideIdx + 1);
+      }, 3200);
+    }
+  };
+
+  const slideEls = Array.from(mount.querySelectorAll(".hero-slide"));
+  const showSlide = (nextIdx) => {
+    slideIdx = (nextIdx + HERO_SLIDES.length) % HERO_SLIDES.length;
+    if (trackEl) {
+      trackEl.style.transform = `translateX(-${slideIdx * 100}%)`;
+    }
+    slideEls.forEach((el, i) => el.classList.toggle("is-active", i === slideIdx));
+    dots.forEach((el, i) => el.classList.toggle("active", i === slideIdx));
+
+    const slide = HERO_SLIDES[slideIdx];
+    if (headlineGroup && titleEl && subtitleEl && slide) {
+      headlineGroup.classList.remove("is-updating");
+      void headlineGroup.offsetWidth;
+      void titleEl.offsetWidth;
+      void subtitleEl.offsetWidth;
+      titleEl.textContent = slide.title;
+      subtitleEl.textContent = slide.subtitle;
+      headlineGroup.classList.add("is-updating");
+    }
+  };
+
+  mount.querySelector("#hero-prev")?.addEventListener("click", () => {
+    showSlide(slideIdx - 1);
+    stopAutoplay();
+    syncAutoplay();
+  });
+
+  mount.querySelector("#hero-next")?.addEventListener("click", () => {
+    showSlide(slideIdx + 1);
+    stopAutoplay();
+    syncAutoplay();
+  });
+
+  dots.forEach((dot) => {
+    dot.addEventListener("click", () => {
+      showSlide(Number(dot.getAttribute("data-dot")));
+      stopAutoplay();
+      syncAutoplay();
+    });
+  });
+
+  const closeDropdown = () => {
+    if (!dropdownEl) return;
+    isDropdownOpen = false;
+    activeSuggestionIdx = -1;
+    dropdownEl.hidden = true;
+    dropdownEl.innerHTML = "";
+    searchInput?.setAttribute("aria-expanded", "false");
+    searchInput?.removeAttribute("aria-activedescendant");
+    syncAutoplay();
+  };
+
+  const updateActiveSuggestion = (nextIdx) => {
+    if (!dropdownEl || !currentSuggestions.length) return;
+    activeSuggestionIdx = nextIdx;
+    const items = Array.from(dropdownEl.querySelectorAll(".hero-suggestion-item"));
+    items.forEach((el, idx) => {
+      const isActive = idx === activeSuggestionIdx;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", isActive ? "true" : "false");
+      if (isActive) {
+        searchInput?.setAttribute("aria-activedescendant", el.id);
+        el.scrollIntoView({ block: "nearest" });
+      }
+    });
+    if (activeSuggestionIdx === -1) {
+      searchInput?.removeAttribute("aria-activedescendant");
+    }
+  };
+
+  const selectSuggestion = (book) => {
+    if (!book) return;
+    closeDropdown();
+    if (!store.user) {
+      openStudentGateModal(`/books?q=${encodeURIComponent(book.title)}`, navigate, { onClose: syncAutoplay });
+      return;
+    }
+    openBookModal(book, navigate, { onClose: syncAutoplay });
+  };
+
+  const renderSuggestions = (books, queryText) => {
+    if (!dropdownEl) return;
+    currentSuggestions = books.slice(0, 6);
+    activeSuggestionIdx = -1;
+
+    if (!currentSuggestions.length) {
+      dropdownEl.innerHTML = `
+        <div class="hero-suggestion-empty">
+          No catalog matches found for "<strong>${escapeHtml(queryText)}</strong>". Press <code>Enter</code> to view full catalog.
+        </div>
+      `;
+    } else {
+      dropdownEl.innerHTML = currentSuggestions
+        .map((book, idx) => {
+          const physical = isPhysicalBook(book);
+          const dlFormat = getDownloadFormat(book);
+          const isAvailable = String(book.status || "").trim() === "Available";
+          const statusChip = physical
+            ? `<span class="status-badge ${isAvailable ? "status-available" : "status-borrowed"}">${isAvailable ? "Available (In Library)" : "Borrowed"}</span>`
+            : `<span class="status-badge status-download-${dlFormat === "PDF" ? "pdf" : "docx"}">Download · ${dlFormat}</span>`;
+          return `
+            <button
+              type="button"
+              id="hero-sugg-${idx}"
+              class="hero-suggestion-item"
+              role="option"
+              aria-selected="false"
+              data-sugg-idx="${idx}"
+            >
+              <div class="hero-sugg-main">
+                <div class="hero-sugg-title">${escapeHtml(book.title)}</div>
+                <div class="hero-sugg-meta">
+                  <span class="hero-sugg-author"><strong>Author:</strong> ${escapeHtml(book.author)}</span>
+                  <span class="category-tag">${escapeHtml(book.category)}</span>
+                </div>
+              </div>
+              ${statusChip}
+            </button>
+          `;
+        })
+        .join("");
+
+      dropdownEl.querySelectorAll("[data-sugg-idx]").forEach((btn) => {
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+        });
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.getAttribute("data-sugg-idx"));
+          selectSuggestion(currentSuggestions[idx]);
+        });
+      });
+    }
+
+    isDropdownOpen = true;
+    dropdownEl.hidden = false;
+    searchInput?.setAttribute("aria-expanded", "true");
+    stopAutoplay();
+  };
+
+  const fetchSuggestions = async (queryText) => {
+    const reqId = ++searchSeq;
+    try {
+      const books = await store.listBooks({ q: queryText, limit: 6 });
+      if (reqId !== searchSeq) return;
+      if (!searchInput || searchInput.value.trim() !== queryText) return;
+      renderSuggestions(books, queryText);
+    } catch {
+      if (reqId === searchSeq) closeDropdown();
+    }
+  };
+
+  searchInput?.addEventListener("focus", () => {
+    isSearchFocused = true;
+    stopAutoplay();
+    const q = searchInput.value.trim();
+    if (q.length >= 1) {
+      fetchSuggestions(q);
+    }
+  });
+
+  searchInput?.addEventListener("blur", () => {
+    isSearchFocused = false;
+    setTimeout(() => {
+      if (!searchWrap?.contains(document.activeElement)) {
+        closeDropdown();
+      }
+      syncAutoplay();
+    }, 120);
+  });
+
+  searchInput?.addEventListener("input", () => {
+    const q = searchInput.value.trim();
+    stopAutoplay();
+    clearTimeout(suggestDebounce);
+    if (!q) {
+      currentSuggestions = [];
+      closeDropdown();
+      return;
+    }
+    suggestDebounce = setTimeout(() => {
+      fetchSuggestions(q);
+    }, 120);
+  });
+
+  searchInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (isDropdownOpen) {
+        e.preventDefault();
+        closeDropdown();
+      }
+      return;
+    }
+    if (!isDropdownOpen || !currentSuggestions.length) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = activeSuggestionIdx + 1 >= currentSuggestions.length ? 0 : activeSuggestionIdx + 1;
+      updateActiveSuggestion(next);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const prev = activeSuggestionIdx <= 0 ? currentSuggestions.length - 1 : activeSuggestionIdx - 1;
+      updateActiveSuggestion(prev);
+    } else if (e.key === "Enter" && activeSuggestionIdx >= 0) {
+      e.preventDefault();
+      selectSuggestion(currentSuggestions[activeSuggestionIdx]);
+    }
+  });
+
+  activeOutsideClickHandler = (e) => {
+    if (!document.body.contains(mount)) {
+      document.removeEventListener("click", activeOutsideClickHandler);
+      activeOutsideClickHandler = null;
+      return;
+    }
+    if (searchWrap && !searchWrap.contains(e.target)) {
+      closeDropdown();
+    }
+  };
+  document.addEventListener("click", activeOutsideClickHandler);
+
+  const gateOrNavigate = (targetUrl) => {
+    if (!store.user && String(targetUrl || "").startsWith("/books")) {
+      openStudentGateModal(targetUrl, navigate, { onClose: syncAutoplay });
+      return;
+    }
+    navigate(targetUrl);
+  };
+
+  searchForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const q = (searchInput?.value || "").trim();
+    closeDropdown();
+    gateOrNavigate(q ? `/books?q=${encodeURIComponent(q)}` : "/books");
+  });
+
+  // Start autoplay initially
+  syncAutoplay();
+
+  mount.querySelectorAll("[data-home-nav]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      gateOrNavigate(el.getAttribute("data-home-nav"));
+    });
+  });
+
+  // Wire Upcoming Events Continuous Left-to-Right Carousel
+  const eventsCarouselEl = mount.querySelector("#events-carousel");
+  const eventsTrackEl = mount.querySelector("#events-carousel-track");
+  const eventDots = Array.from(mount.querySelectorAll("[data-event-dot]"));
+  const eventCount = UPCOMING_EVENTS.length;
+  let eventIdx = 0;
+  let isEventsHover = false;
+  let isEventModalOpen = false;
+  let isEventSnapping = false;
+
+  const updateEventTrack = (animate = true) => {
+    if (!eventsTrackEl) return;
+    eventsTrackEl.style.transition = animate
+      ? "transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1)"
+      : "none";
+    eventsTrackEl.style.transform = `translateX(calc(-${eventIdx} * ((100% + 22px) / var(--ev-cols))))`;
+    const activeDot = ((eventIdx % eventCount) + eventCount) % eventCount;
+    eventDots.forEach((d, i) => d.classList.toggle("active", i === activeDot));
+  };
+
+  const stopEventsAutoplay = () => {
+    if (activeEventsTimer) {
+      clearInterval(activeEventsTimer);
+      activeEventsTimer = null;
+    }
+  };
+
+  const syncEventsAutoplay = () => {
+    if (isEventsHover || isEventModalOpen) {
+      stopEventsAutoplay();
+      return;
+    }
+    if (!activeEventsTimer && document.body.contains(mount) && eventsTrackEl) {
+      activeEventsTimer = setInterval(() => {
+        if (!document.body.contains(mount) || !eventsTrackEl) {
+          stopEventsAutoplay();
+          return;
+        }
+        if (isEventsHover || isEventModalOpen) {
+          stopEventsAutoplay();
+          return;
+        }
+        goEventNext();
+      }, 2800);
+    }
+  };
+
+  const goEventNext = () => {
+    if (isEventSnapping) return;
+    eventIdx += 1;
+    updateEventTrack(true);
+  };
+
+  const goEventPrev = () => {
+    if (isEventSnapping) return;
+    if (eventIdx <= 0) {
+      isEventSnapping = true;
+      eventIdx = eventCount;
+      updateEventTrack(false);
+      void eventsTrackEl?.offsetWidth;
+      requestAnimationFrame(() => {
+        isEventSnapping = false;
+        eventIdx = eventCount - 1;
+        updateEventTrack(true);
+      });
+    } else {
+      eventIdx -= 1;
+      updateEventTrack(true);
+    }
+  };
+
+  eventsTrackEl?.addEventListener("transitionend", (e) => {
+    if (e.target !== eventsTrackEl || e.propertyName !== "transform") return;
+    if (eventIdx >= eventCount) {
+      isEventSnapping = true;
+      eventIdx = eventIdx % eventCount;
+      updateEventTrack(false);
+      void eventsTrackEl.offsetWidth;
+      requestAnimationFrame(() => {
+        isEventSnapping = false;
+      });
+    }
+  });
+
+  mount.querySelector("#events-prev")?.addEventListener("click", () => {
+    goEventPrev();
+    stopEventsAutoplay();
+    syncEventsAutoplay();
+  });
+
+  mount.querySelector("#events-next")?.addEventListener("click", () => {
+    goEventNext();
+    stopEventsAutoplay();
+    syncEventsAutoplay();
+  });
+
+  eventDots.forEach((dot) => {
+    dot.addEventListener("click", () => {
+      eventIdx = Number(dot.getAttribute("data-event-dot")) || 0;
+      updateEventTrack(true);
+      stopEventsAutoplay();
+      syncEventsAutoplay();
+    });
+  });
+
+  eventsCarouselEl?.addEventListener("mouseenter", () => {
+    isEventsHover = true;
+    stopEventsAutoplay();
+  });
+  eventsCarouselEl?.addEventListener("mouseleave", () => {
+    isEventsHover = false;
+    syncEventsAutoplay();
+  });
+
+  updateEventTrack(false);
+  syncEventsAutoplay();
+
+  const eventMap = new Map(UPCOMING_EVENTS.map((ev) => [ev.id, ev]));
+  mount.querySelectorAll("[data-view-event]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ev = eventMap.get(btn.getAttribute("data-view-event"));
+      if (ev) {
+        isEventModalOpen = true;
+        stopEventsAutoplay();
+        openEventModal(ev, {
+          onClose: () => {
+            isEventModalOpen = false;
+            syncEventsAutoplay();
+          },
+        });
+      }
+    });
+  });
+
+  // Fetch live SQLite data and populate Stats targets, Categories, Latest 4 Resources, and 12 Notifications
+  const [stats, recentBooks, notifications] = await Promise.all([
+    store.getStats(),
+    store.listBooks({ limit: 4 }),
+    store.listNotifications(12),
+  ]);
+
+  if (!document.body.contains(mount) || !mount.querySelector("#kiu-stats-band")) return;
+
+  // Populate real data-target values and trigger bidirectional scroll-reactive counter
+  const targets = {
+    totalBooks: ARCHIVE_OFFSETS.totalBooks + (stats.totalBooks || 0),
+    registeredStudents: ARCHIVE_OFFSETS.registeredStudents + (stats.registeredStudents || 0),
+    activeBorrowings: ARCHIVE_OFFSETS.activeBorrowings + (stats.activeBorrowings || 0),
+    overdueBooks: ARCHIVE_OFFSETS.overdueBooks + (stats.overdueBooks || 0),
+  };
+
+  for (const [key, val] of Object.entries(targets)) {
+    const el = statsSection.querySelector(`[data-stat-key="${key}"]`);
+    if (el) el.setAttribute("data-target", String(val));
+  }
+  statsSection.dataset.ready = "1";
+  statsSection.__syncStatsCounter?.();
+
+  // Populate Redesigned Deep-Navy Shine Academic Category Cards (No Resource Counts)
+  const categoriesGrid = mount.querySelector("#home-categories-grid");
+  if (categoriesGrid) {
+    categoriesGrid.innerHTML = CATEGORIES.map((cat) => {
+      const visual = CATEGORY_VISUALS[cat] || {};
+      return `
+        <article class="cat-visual-card" role="button" tabindex="0" data-category="${escapeHtml(cat)}">
+          <div class="cat-visual-content">
+            <div class="cat-visual-top">
+              <div class="cat-visual-icon">${visual.icon || ""}</div>
+            </div>
+            <div class="cat-visual-bottom">
+              <div>
+                <h3 class="cat-visual-title">${escapeHtml(cat)}</h3>
+                <p class="cat-visual-sub">${escapeHtml(visual.subtitle || "")}</p>
+              </div>
+              <span class="cat-visual-explore">Explore <span class="arrow-shift">→</span></span>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    categoriesGrid.querySelectorAll("[data-category]").forEach((card) => {
+      const go = () => {
+        const cat = card.getAttribute("data-category");
+        gateOrNavigate(`/books?category=${encodeURIComponent(cat)}`);
+      };
+      card.addEventListener("click", go);
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          go();
+        }
+      });
+    });
+  }
+
+  // Populate Latest Resources (4 compact clickable cards: cover + Title + Author)
+  const latestGrid = mount.querySelector("#home-latest-grid");
+  if (latestGrid) {
+    latestGrid.innerHTML = recentBooks
+      .slice(0, 4)
+      .map((book) => {
+        const physical = isPhysicalBook(book);
+        const dlFormat = getDownloadFormat(book);
+        const isAvailable = String(book.status || "").trim() === "Available";
+        const badgeHtml = physical
+          ? `<span class="status-badge ${isAvailable ? "status-available" : "status-borrowed"}">${isAvailable ? "Available (In Library)" : "Borrowed"}</span>`
+          : `<span class="status-badge status-download-${dlFormat === "PDF" ? "pdf" : "docx"}">Download · ${dlFormat}</span>`;
+        const cardStateClass = physical
+          ? isAvailable
+            ? "book-card--available"
+            : "book-card--borrowed"
+          : dlFormat === "PDF"
+          ? "book-card--digital-pdf"
+          : "book-card--digital-docx";
+        const rType = book.resourceType || "Book";
+        const coverUrl = getResourceCoverImage(book);
+        return `
+          <article class="card card-interactive book-card latest-compact-card ${cardStateClass}" role="button" tabindex="0" data-view-book="${escapeHtml(book.id)}">
+            <div class="book-cover-media">
+              <img src="${coverUrl}" alt="${escapeHtml(book.title)}" class="book-cover-photo" onerror="this.style.display='none'" />
+              <div class="book-cover-scrim"></div>
+              <div class="book-cover-badges">
+                <span class="book-cover-type-pill">${escapeHtml(rType)}</span>
+                ${badgeHtml}
+              </div>
+            </div>
+            <div class="book-card-body">
+              <h3 class="book-title latest-book-title">${escapeHtml(book.title)}</h3>
+              <p class="book-author latest-book-author"><strong>Author:</strong> ${escapeHtml(book.author)}</p>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    const bookMap = new Map(recentBooks.map((b) => [b.id, b]));
+    latestGrid.querySelectorAll("[data-view-book]").forEach((card) => {
+      const openDetails = () => {
+        const book = bookMap.get(card.getAttribute("data-view-book"));
+        if (!book) return;
+        if (!store.user) {
+          openStudentGateModal(`/books?q=${encodeURIComponent(book.title)}`, navigate, { onClose: syncAutoplay });
+          return;
+        }
+        openBookModal(book, navigate, { onClose: syncAutoplay });
+      };
+      card.addEventListener("click", openDetails);
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openDetails();
+        }
+      });
+    });
+  }
+
+  // Populate Announcements & Notifications 2-Card-Per-Slide Carousel (1 card on mobile)
+  const notifCarouselEl = mount.querySelector("#notif-carousel");
+  const notifTrackEl = mount.querySelector("#notif-carousel-track");
+  const notifDotsEl = mount.querySelector("#notifs-dots");
+  const notifsPrevBtn = mount.querySelector("#notifs-prev");
+  const notifsNextBtn = mount.querySelector("#notifs-next");
+
+  if (notifTrackEl && notifDotsEl) {
+    let notifSlideIdx = 0;
+    let totalNotifSlides = 1;
+    let isNotifHover = false;
+    let isNotifModalOpen = false;
+    const mqMobile = window.matchMedia("(max-width: 900px)");
+
+    const stopNotifsAutoplay = () => {
+      if (activeNotifsTimer) {
+        clearInterval(activeNotifsTimer);
+        activeNotifsTimer = null;
+      }
+    };
+
+    const syncNotifsAutoplay = () => {
+      if (isNotifHover || isNotifModalOpen || totalNotifSlides <= 1) {
+        stopNotifsAutoplay();
+        return;
+      }
+      if (!activeNotifsTimer && document.body.contains(mount) && notifTrackEl) {
+        activeNotifsTimer = setInterval(() => {
+          if (!document.body.contains(mount) || !notifTrackEl) {
+            stopNotifsAutoplay();
+            return;
+          }
+          if (isNotifHover || isNotifModalOpen) {
+            stopNotifsAutoplay();
+            return;
+          }
+          showNotifSlide(notifSlideIdx + 1);
+        }, 3200);
+      }
+    };
+
+    const showNotifSlide = (nextIdx) => {
+      if (totalNotifSlides <= 0) return;
+      notifSlideIdx = ((nextIdx % totalNotifSlides) + totalNotifSlides) % totalNotifSlides;
+      notifTrackEl.style.transform = `translateX(-${notifSlideIdx * 100}%)`;
+      notifDotsEl.querySelectorAll("[data-notif-dot]").forEach((dot, idx) => {
+        dot.classList.toggle("active", idx === notifSlideIdx);
+      });
+    };
+
+    const renderNotifCard = (item) => {
+      const tagLabel = getNotificationTag(item);
+      const variant = getNotificationBadgeVariant(item);
+      const imgUrl = getNotificationImage(item);
+      return `
+        <article class="card card-interactive notification-rich-card notif-navy-card ${escapeHtml(variant)}">
+          <div class="notif-thumb-wrap">
+            <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(item.title)}" class="notif-thumb-img" onerror="this.style.display='none'" />
+          </div>
+          <div class="notif-rich-body">
+            <div class="notification-head">
+              <span class="notif-type-badge ${escapeHtml(variant)}">${escapeHtml(tagLabel)}</span>
+              <span class="notif-date">${escapeHtml(formatDate(item.createdAt))}</span>
+            </div>
+            <h3 class="notif-title">${escapeHtml(item.title)}</h3>
+            <p class="notif-message">${escapeHtml(item.message)}</p>
+          </div>
+        </article>
+      `;
+    };
+
+    const buildNotifSlides = () => {
+      const perSlide = mqMobile.matches ? 1 : 2;
+      const chunks = [];
+      for (let i = 0; i < notifications.length; i += perSlide) {
+        chunks.push(notifications.slice(i, i + perSlide));
+      }
+      totalNotifSlides = Math.max(1, chunks.length);
+      notifSlideIdx = Math.min(notifSlideIdx, totalNotifSlides - 1);
+
+      notifTrackEl.innerHTML = chunks
+        .map(
+          (pair) => `
+            <div class="notif-slide-page ${perSlide === 1 ? "is-single" : ""}">
+              ${pair.map(renderNotifCard).join("")}
+            </div>
+          `
+        )
+        .join("");
+
+      notifDotsEl.innerHTML = chunks
+        .map(
+          (_, idx) =>
+            `<button type="button" class="carousel-dot-gold ${idx === notifSlideIdx ? "active" : ""}" data-notif-dot="${idx}" aria-label="Announcement slide ${idx + 1}"></button>`
+        )
+        .join("");
+
+      notifDotsEl.querySelectorAll("[data-notif-dot]").forEach((dot) => {
+        dot.addEventListener("click", () => {
+          showNotifSlide(Number(dot.getAttribute("data-notif-dot")) || 0);
+          stopNotifsAutoplay();
+          syncNotifsAutoplay();
+        });
+      });
+
+      showNotifSlide(notifSlideIdx);
+    };
+
+    buildNotifSlides();
+    syncNotifsAutoplay();
+
+    const onBreakpointChange = () => {
+      buildNotifSlides();
+      stopNotifsAutoplay();
+      syncNotifsAutoplay();
+    };
+    mqMobile.addEventListener("change", onBreakpointChange);
+
+    notifsPrevBtn?.addEventListener("click", () => {
+      showNotifSlide(notifSlideIdx - 1);
+      stopNotifsAutoplay();
+      syncNotifsAutoplay();
+    });
+
+    notifsNextBtn?.addEventListener("click", () => {
+      showNotifSlide(notifSlideIdx + 1);
+      stopNotifsAutoplay();
+      syncNotifsAutoplay();
+    });
+
+    notifCarouselEl?.addEventListener("mouseenter", () => {
+      isNotifHover = true;
+      stopNotifsAutoplay();
+    });
+    notifCarouselEl?.addEventListener("mouseleave", () => {
+      isNotifHover = false;
+      syncNotifsAutoplay();
+    });
+
+    activeNotifsCleanup = () => {
+      mqMobile.removeEventListener("change", onBreakpointChange);
+      stopNotifsAutoplay();
+    };
+
+    mount.querySelector("#view-all-notifications-btn")?.addEventListener("click", async () => {
+      isNotifModalOpen = true;
+      stopNotifsAutoplay();
+      const allNotifications = await store.listNotifications();
+      openAllNotificationsModal(allNotifications, {
+        onClose: () => {
+          isNotifModalOpen = false;
+          syncNotifsAutoplay();
+        },
+      });
+    });
+  }
+}

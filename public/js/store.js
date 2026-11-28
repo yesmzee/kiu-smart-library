@@ -1,0 +1,409 @@
+/**
+ * Central client data, theme, and auth store backed by the SQLite REST API,
+ * with localStorage persistence and reactive subscribers.
+ */
+
+const TOKEN_KEY = "kiu_library_token";
+const USER_KEY = "kiu_library_user";
+const THEME_KEY = "kiu_library_theme";
+const REDIRECT_MSG_KEY = "kiu_library_redirect_msg";
+const REDIRECT_PATH_KEY = "kiu_library_redirect_path";
+
+export const CATEGORIES = [
+  "Computer Science",
+  "Engineering",
+  "Science",
+  "Literature",
+  "Mathematics",
+  "Social Sciences",
+];
+
+export const RESOURCE_TYPES = [
+  "Book",
+  "Notes",
+  "Papers",
+  "Research",
+  "E-Book",
+];
+
+class LibraryStore {
+  constructor() {
+    this.token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
+    this.theme = localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", this.theme);
+
+    try {
+      const rawUser = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY) || "null";
+      this.user = JSON.parse(rawUser);
+    } catch {
+      this.user = null;
+    }
+    this.bookmarkIds = new Set();
+    this.listeners = new Set();
+  }
+
+  subscribe(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  notify() {
+    for (const fn of this.listeners) fn(this);
+  }
+
+  toggleTheme() {
+    this.theme = this.theme === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, this.theme);
+    document.documentElement.setAttribute("data-theme", this.theme);
+    this.notify();
+    return this.theme;
+  }
+
+  setSession(token, user, { rememberMe = null } = {}) {
+    this.token = token || "";
+    this.user = user || null;
+    if (this.token) {
+      const persist =
+        rememberMe === null ? Boolean(localStorage.getItem(TOKEN_KEY) || !sessionStorage.getItem(TOKEN_KEY)) : Boolean(rememberMe);
+      if (persist) {
+        sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(USER_KEY);
+        localStorage.setItem(TOKEN_KEY, this.token);
+        localStorage.setItem(USER_KEY, JSON.stringify(this.user));
+      } else {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        sessionStorage.setItem(TOKEN_KEY, this.token);
+        sessionStorage.setItem(USER_KEY, JSON.stringify(this.user));
+      }
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(USER_KEY);
+      this.bookmarkIds = new Set();
+    }
+    this.notify();
+  }
+
+  setRedirectMessage(message) {
+    if (message) {
+      sessionStorage.setItem(REDIRECT_MSG_KEY, message);
+    } else {
+      sessionStorage.removeItem(REDIRECT_MSG_KEY);
+    }
+  }
+
+  consumeRedirectMessage() {
+    const msg = sessionStorage.getItem(REDIRECT_MSG_KEY) || "";
+    sessionStorage.removeItem(REDIRECT_MSG_KEY);
+    return msg;
+  }
+
+  setRedirectTarget(path) {
+    if (path && path.startsWith("/")) {
+      sessionStorage.setItem(REDIRECT_PATH_KEY, path);
+    } else {
+      sessionStorage.removeItem(REDIRECT_PATH_KEY);
+    }
+  }
+
+  consumeRedirectTarget(fallback = "/management") {
+    const path = sessionStorage.getItem(REDIRECT_PATH_KEY) || "";
+    sessionStorage.removeItem(REDIRECT_PATH_KEY);
+    return path || fallback;
+  }
+
+  isAdminOrStaff() {
+    return Boolean(this.user && (this.user.role === "admin" || this.user.role === "staff"));
+  }
+
+  async request(path, options = {}) {
+    const headers = {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    };
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
+    const res = await fetch(path, { ...options, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = data.code || "";
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  async syncSession() {
+    if (!this.token) {
+      this.bookmarkIds = new Set();
+      return null;
+    }
+    try {
+      const data = await this.request("/api/auth/me");
+      if (!data.authenticated || !data.user) {
+        this.setSession("", null);
+        return null;
+      }
+      this.setSession(this.token, data.user);
+      await this.syncBookmarks();
+      return data.user;
+    } catch {
+      this.setSession("", null);
+      return null;
+    }
+  }
+
+  async studentLogin({ identifier, password, rememberMe = false }) {
+    const data = await this.request("/api/auth/student/login", {
+      method: "POST",
+      body: JSON.stringify({ identifier, password, rememberMe }),
+    });
+    this.setSession(data.token, data.user, { rememberMe });
+    await this.syncBookmarks();
+    return data.user;
+  }
+
+  async studentSignup(payload) {
+    return this.request("/api/auth/student/signup", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async verifyStudentOtp({ email, studentId = "", code, rememberMe = true }) {
+    const data = await this.request("/api/auth/student/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, studentId, code, rememberMe }),
+    });
+    this.setSession(data.token, data.user, { rememberMe });
+    await this.syncBookmarks();
+    return data.user;
+  }
+
+  async resendStudentOtp({ email, studentId = "" }) {
+    return this.request("/api/auth/student/resend-otp", {
+      method: "POST",
+      body: JSON.stringify({ email, studentId }),
+    });
+  }
+
+  async adminLogin({ identifier, password, rememberMe = false }) {
+    const data = await this.request("/api/auth/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ identifier, password, rememberMe }),
+    });
+    this.setSession(data.token, data.user, { rememberMe });
+    await this.syncBookmarks();
+    return data.user;
+  }
+
+  async adminSignup(payload) {
+    return this.request("/api/auth/admin/signup", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async resetPassword({ identifier, newPassword, portal = "" }) {
+    return this.request("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ identifier, newPassword, portal }),
+    });
+  }
+
+  async login({ identifier, password, portal = "", rememberMe = false }) {
+    const data = await this.request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ identifier, password, portal, rememberMe }),
+    });
+    this.setSession(data.token, data.user, { rememberMe });
+    return data.user;
+  }
+
+  async signup(payload) {
+    const data = await this.request("/api/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    this.setSession(data.token, data.user, { rememberMe: true });
+    return data.user;
+  }
+
+  async logout() {
+    try {
+      if (this.token) {
+        await this.request("/api/auth/logout", { method: "POST" });
+      }
+    } catch {
+      // Clear local session regardless
+    }
+    this.setSession("", null);
+  }
+
+  async getStats() {
+    return this.request("/api/stats");
+  }
+
+  async listBooks({ q = "", category = "", type = "", status = "", sort = "", limit = "" } = {}) {
+    const params = new URLSearchParams();
+    if (q && q.trim()) params.set("q", q.trim());
+    if (category && category.trim()) params.set("category", category.trim());
+    if (type && type.trim()) params.set("type", type.trim());
+    if (status && status.trim()) params.set("status", status.trim());
+    if (sort && sort.trim()) params.set("sort", sort.trim());
+    if (limit) params.set("limit", String(limit));
+    const qs = params.toString();
+    const data = await this.request(`/api/books${qs ? `?${qs}` : ""}`);
+    return data.books || [];
+  }
+
+  async listBooksPaginated({ q = "", category = "", type = "", status = "", sort = "", page = 1, limit = 24 } = {}) {
+    const params = new URLSearchParams();
+    if (q && q.trim()) params.set("q", q.trim());
+    if (category && category.trim()) params.set("category", category.trim());
+    if (type && type.trim()) params.set("type", type.trim());
+    if (status && status.trim()) params.set("status", status.trim());
+    if (sort && sort.trim()) params.set("sort", sort.trim());
+    params.set("page", String(page || 1));
+    params.set("limit", String(limit || 24));
+    const data = await this.request(`/api/books?${params.toString()}`);
+    const books = data.books || [];
+    const total = data.total != null ? Number(data.total) : books.length;
+    const perPage = Number(data.limit ?? limit) || 24;
+    const totalPages = data.totalPages != null ? Number(data.totalPages) : Math.max(1, Math.ceil(total / perPage));
+    return {
+      books,
+      total,
+      page: Number(data.page ?? page ?? 1),
+      limit: perPage,
+      totalPages,
+    };
+  }
+
+  async getBook(id) {
+    const data = await this.request(`/api/books/${encodeURIComponent(id)}`);
+    return data.book;
+  }
+
+  async createBook(payload) {
+    return this.request("/api/books", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  async updateBook(id, payload) {
+    return this.request(`/api/books/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(payload) });
+  }
+
+  async deleteBook(id) {
+    return this.request(`/api/books/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  async listNotifications(limit = "") {
+    const qs = limit ? `?limit=${encodeURIComponent(limit)}` : "";
+    const data = await this.request(`/api/notifications${qs}`);
+    return data.notifications || [];
+  }
+
+  async listUsers({ role = "", q = "", status = "" } = {}) {
+    const params = new URLSearchParams();
+    if (role) params.set("role", role);
+    if (q) params.set("q", q);
+    if (status) params.set("status", status);
+    const qs = params.toString();
+    const data = await this.request(`/api/users${qs ? `?${qs}` : ""}`);
+    return data.users || [];
+  }
+
+  async listBorrowings({ status = "", studentId = "" } = {}) {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (studentId) params.set("studentId", studentId);
+    const qs = params.toString();
+    const data = await this.request(`/api/borrowings${qs ? `?${qs}` : ""}`);
+    return data.borrowings || [];
+  }
+
+  hasBookmark(bookId) {
+    return this.bookmarkIds.has(bookId);
+  }
+
+  async syncBookmarks() {
+    if (!this.token) {
+      this.bookmarkIds = new Set();
+      return this.bookmarkIds;
+    }
+    try {
+      const data = await this.request("/api/bookmarks");
+      this.bookmarkIds = new Set(data.bookIds || []);
+      this.notify();
+    } catch {
+      // Keep current bookmarks on transient errors
+    }
+    return this.bookmarkIds;
+  }
+
+  async toggleBookmark(bookId) {
+    const data = await this.request("/api/bookmarks", {
+      method: "POST",
+      body: JSON.stringify({ bookId }),
+    });
+    this.bookmarkIds = new Set(data.bookIds || []);
+    this.notify();
+    return { saved: Boolean(data.saved), bookIds: data.bookIds || [] };
+  }
+
+  async removeBookmark(bookId) {
+    const data = await this.request(`/api/bookmarks/${encodeURIComponent(bookId)}`, {
+      method: "DELETE",
+    });
+    this.bookmarkIds = new Set(data.bookIds || []);
+    this.notify();
+    return { removed: Boolean(data.removed), bookIds: data.bookIds || [] };
+  }
+
+  async getStudentProfile() {
+    return this.request("/api/student/profile");
+  }
+
+  async updateStudentProfile(payload) {
+    const data = await this.request("/api/student/profile", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    if (data.user) {
+      this.setSession(this.token, data.user);
+    }
+    return data.user;
+  }
+
+  async createBookRequest(payload) {
+    return this.request("/api/book-requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listMyBookRequests() {
+    const data = await this.request("/api/book-requests/my");
+    return data.requests || [];
+  }
+}
+
+export const store = new LibraryStore();
+
+export function showToast(message) {
+  const mount = document.getElementById("toast-mount");
+  if (!mount) return;
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = message;
+  mount.innerHTML = "";
+  mount.appendChild(el);
+  setTimeout(() => {
+    if (mount.contains(el)) mount.removeChild(el);
+  }, 3200);
+}

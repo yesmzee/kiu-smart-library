@@ -1,0 +1,2068 @@
+"""SQLite database layer and CRUD operations for KIU Smart Library Management System."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+DB_PATH = Path(__file__).resolve().parent / "kiu_library.db"
+STAFF_AUTH_CODE = "KIU-STAFF-2026"
+
+CATEGORIES = (
+    "Computer Science",
+    "Engineering",
+    "Science",
+    "Literature",
+    "Mathematics",
+    "Social Sciences",
+)
+
+RESOURCE_TYPES = (
+    "Book",
+    "Notes",
+    "Papers",
+    "Research",
+    "E-Book",
+)
+
+SEED_BOOKS = [
+    # Computer Science (5)
+    ("BK-1001", "Introduction to Algorithms", "Thomas H. Cormen, Charles E. Leiserson", "978-0262046305", "Computer Science", "Book", "Borrowed", "2026-10-12"),
+    ("BK-1002", "Database Management Systems", "Raghu Ramakrishnan, Johannes Gehrke", "978-0072465631", "Computer Science", "Book", "Borrowed", "2026-10-18"),
+    ("BK-1003", "Computer Networks", "Andrew S. Tanenbaum, David J. Wetherall", "978-0132126953", "Computer Science", "Book", "Available", "2026-11-24"),
+    ("BK-1013", "Operating System Concepts — Lecture Notes", "Dr. Salman Qureshi (KIU CS Dept.)", "978-1119800361", "Computer Science", "Notes", "Available", "2026-11-28"),
+    ("BK-1014", "Deep Learning for Mountain Weather Forecasting", "KIU AI Research Lab", "978-0262035613", "Computer Science", "Research", "Available", "2026-11-21"),
+
+    # Engineering (5)
+    ("BK-1006", "Fundamentals of Electric Circuits", "Charles K. Alexander, Matthew N. O. Sadiku", "978-1260226409", "Engineering", "Book", "Borrowed", "2026-11-25"),
+    ("BK-1007", "Engineering Mechanics: Statics", "R. C. Hibbeler", "978-0133918922", "Engineering", "Book", "Available", "2026-11-08"),
+    ("BK-1015", "Power Systems Analysis — Past Exam Archive", "KIU Electrical Engineering Faculty", "978-0073529578", "Engineering", "Papers", "Available", "2026-11-23"),
+    ("BK-1016", "Structural Analysis & Seismic Design Guide", "Aslam Kassimali", "978-1337630931", "Engineering", "E-Book", "Available", "2026-11-19"),
+    ("BK-1017", "Hydro-Electric Turbine Design for Northern Pakistan", "Engr. Kamranullah Baig", "978-0128148761", "Engineering", "Research", "Available", "2026-11-15"),
+
+    # Science (5)
+    ("BK-1008", "University Physics with Modern Physics", "Hugh D. Young, Roger A. Freedman", "978-0135159552", "Science", "Book", "Available", "2026-11-10"),
+    ("BK-1009", "Organic Chemistry", "Paula Yurkanis Bruice", "978-0134042282", "Science", "Book", "Available", "2026-11-26"),
+    ("BK-1018", "Glacier Hydrology & Climate Trends in Karakoram", "Dr. Nighat Yasmin", "978-0444639844", "Science", "Research", "Available", "2026-11-22"),
+    ("BK-1019", "Molecular Cell Biology — Lab Manual & Notes", "Harvey Lodish, Arnold Berk", "978-1319208523", "Science", "Notes", "Available", "2026-11-17"),
+    ("BK-1020", "Environmental Chemistry Digital Compendium", "Stanley E. Manahan", "978-1498776936", "Science", "E-Book", "Available", "2026-11-13"),
+
+    # Mathematics (4)
+    ("BK-1004", "Calculus and Analytical Geometry", "George B. Thomas, Ross L. Finney", "978-0201531749", "Mathematics", "Book", "Borrowed", "2026-10-25"),
+    ("BK-1005", "Linear Algebra and Its Applications", "Gilbert Strang", "978-0030105678", "Mathematics", "Book", "Available", "2026-11-02"),
+    ("BK-1021", "Differential Equations — Solved Course Notes", "Dr. Tariq Aziz (KIU Math Dept.)", "978-1285740621", "Mathematics", "Notes", "Available", "2026-11-20"),
+    ("BK-1022", "Discrete Mathematics & Combinatorics Papers", "Kenneth H. Rosen", "978-1259676512", "Mathematics", "Papers", "Available", "2026-11-16"),
+
+    # Literature (4)
+    ("BK-1010", "A History of Urdu Literature", "Muhammad Sadiq", "978-0195772937", "Literature", "Book", "Available", "2026-11-14"),
+    ("BK-1023", "The Norton Anthology of English Literature", "Stephen Greenblatt", "978-0393603132", "Literature", "Book", "Available", "2026-11-24"),
+    ("BK-1024", "Folklore & Oral Poetry of Gilgit-Baltistan", "Prof. Javed Hussain", "978-0199401284", "Literature", "Research", "Available", "2026-11-19"),
+    ("BK-1025", "Academic Writing & Literary Criticism Guide", "Wayne C. Booth, Gregory G. Colomb", "978-0226239736", "Literature", "E-Book", "Available", "2026-11-12"),
+
+    # Social Sciences (5)
+    ("BK-1011", "Research Methodology: Methods and Techniques", "C. R. Kothari", "978-8122436235", "Social Sciences", "Book", "Available", "2026-11-18"),
+    ("BK-1012", "Introduction to Sociology", "Anthony Giddens, Mitchell Duneier", "978-0393639452", "Social Sciences", "Book", "Available", "2026-11-27"),
+    ("BK-1026", "Pakistan Economy & CPEC Regional Impact Papers", "Dr. Farah Deeba", "978-0199409822", "Social Sciences", "Papers", "Available", "2026-11-25"),
+    ("BK-1027", "International Relations Theory — Lecture Notes", "John Baylis, Steve Smith", "978-0198825548", "Social Sciences", "Notes", "Available", "2026-11-21"),
+    ("BK-1028", "Principles of Macroeconomics (Digital Edition)", "N. Gregory Mankiw", "978-0357133491", "Social Sciences", "E-Book", "Available", "2026-11-11"),
+]
+
+_AZ_TOPICS: dict[str, dict[str, str]] = {
+    "Computer Science": {
+        "A": "Algorithms & Automata Theory",
+        "B": "Blockchain & Distributed Ledgers",
+        "C": "Compiler Construction & Parsing",
+        "D": "Database Systems & Query Optimization",
+        "E": "Embedded Systems & Microcontrollers",
+        "F": "Formal Verification & Logic Design",
+        "G": "Graph Algorithms & Network Flows",
+        "H": "Human-Computer Interaction & UX",
+        "I": "Information Retrieval & Search Engines",
+        "J": "Java Enterprise & Concurrent Systems",
+        "K": "Kernel Architecture & Systems Programming",
+        "L": "Linux Administration & Shell Scripting",
+        "M": "Machine Learning & Pattern Recognition",
+        "N": "Natural Language Processing & Transformers",
+        "O": "Operating Systems & Memory Management",
+        "P": "Parallel Computing & GPU Architectures",
+        "Q": "Quantum Computing & Information Theory",
+        "R": "Reinforcement Learning & Robotics",
+        "S": "Software Engineering & Design Patterns",
+        "T": "Theory of Computation & Complexity",
+        "U": "Ubiquitous Computing & IoT Protocols",
+        "V": "Virtualization & Cloud Infrastructure",
+        "W": "Web Security & Cryptographic Protocols",
+        "X": "XML, JSON & Data Interchange Standards",
+        "Y": "YAML Automation & DevOps Pipelines",
+        "Z": "Zero-Knowledge Proofs & Privacy Systems",
+    },
+    "Engineering": {
+        "A": "Applied Thermodynamics & Heat Transfer",
+        "B": "Bridge Engineering & Steel Structures",
+        "C": "Control Systems & Feedback Loops",
+        "D": "Digital Signal Processing & Filtering",
+        "E": "Electromagnetic Fields & Wave Propagation",
+        "F": "Fluid Mechanics & Open-Channel Hydraulics",
+        "G": "Geotechnical Foundation Engineering",
+        "H": "High-Voltage Power Transmission",
+        "I": "Industrial Automation & PLC Design",
+        "J": "Jet Propulsion & Aerodynamic Systems",
+        "K": "Kinematics & Dynamics of Machinery",
+        "L": "Linear Circuit Analysis & Synthesis",
+        "M": "Materials Science & Metallurgy",
+        "N": "Numerical Methods for Engineers",
+        "O": "Optical Fiber Communication Systems",
+        "P": "Power Electronics & Motor Drives",
+        "Q": "Quality Assurance & Reliability Engineering",
+        "R": "Renewable Hydro & Solar Microgrids",
+        "S": "Structural Mechanics & Seismic Design",
+        "T": "Transportation & Highway Geometric Design",
+        "U": "Urban Water Supply & Wastewater Systems",
+        "V": "VLSI Circuit Layout & CMOS Design",
+        "W": "Wireless RF & Antenna Engineering",
+        "X": "X-Ray Non-Destructive Material Testing",
+        "Y": "Yield Optimization in Manufacturing",
+        "Z": "Zero-Energy Sustainable Building Design",
+    },
+    "Science": {
+        "A": "Analytical Spectroscopy & Chromatography",
+        "B": "Biochemistry & Metabolic Pathways",
+        "C": "Condensed Matter & Solid-State Physics",
+        "D": "Developmental Biology & Morphogenesis",
+        "E": "Environmental Toxicology & Ecology",
+        "F": "Field Geology of the Karakoram Range",
+        "G": "Genetics & Molecular Inheritance",
+        "H": "Hydrology & Alpine Glacier Dynamics",
+        "I": "Inorganic Coordination Chemistry",
+        "J": "Jurassic Stratigraphy & Paleobiology",
+        "K": "Kinetics & Chemical Reaction Dynamics",
+        "L": "Laser Physics & Photonics",
+        "M": "Microbiology & Microbial Ecology",
+        "N": "Nuclear & Particle Physics",
+        "O": "Organic Synthesis & Stereochemistry",
+        "P": "Plant Physiology & Mountain Botany",
+        "Q": "Quantum Mechanics & Wave Functions",
+        "R": "Radiation Biology & Medical Physics",
+        "S": "Statistical Thermodynamics",
+        "T": "Theoretical Astrophysics & Cosmology",
+        "U": "Ultrasonic Acoustics & Biophysics",
+        "V": "Virology & Immunological Defense",
+        "W": "Wildlife Conservation in Northern Areas",
+        "X": "X-Ray Crystallography & Molecular Structure",
+        "Y": "Yeast Genetics & Fermentation Science",
+        "Z": "Zoology & Himalayan Biodiversity",
+    },
+    "Literature": {
+        "A": "Academic Prose & Literary Rhetoric",
+        "B": "British Romantic Poetry & Criticism",
+        "C": "Classical Persian & Urdu Ghazal",
+        "D": "Drama, Tragedy & Stagecraft",
+        "E": "Eighteenth-Century Satire & Essays",
+        "F": "Folklore & Oral Epics of Gilgit",
+        "G": "Gothic Fiction & Narrative Theory",
+        "H": "Historical Linguistics & Philology",
+        "I": "Iqbal Studies & Philosophical Verse",
+        "J": "Journalistic Writing & Editorial Craft",
+        "K": "Karakoram Cultural Narratives",
+        "L": "Literary Modernism & Stream of Consciousness",
+        "M": "Medieval Epics & Comparative Poetics",
+        "N": "Nineteenth-Century Realist Novels",
+        "O": "Oral Traditions of Central Asia",
+        "P": "Postcolonial Literature & Identity",
+        "Q": "Qasida, Marsiya & Classical Prosody",
+        "R": "Renaissance Humanism & Sonnets",
+        "S": "South Asian English Fiction",
+        "T": "Translation Studies & Semiotics",
+        "U": "Urdu Progressive Writers Movement",
+        "V": "Victorian Poetry & Social Realism",
+        "W": "World Mythology & Archetypal Criticism",
+        "X": "Xenophon to Modern Classical Prose",
+        "Y": "Young Adult & Contemporary Short Fiction",
+        "Z": "Zafar Ali Khan & Early Urdu Journalism",
+    },
+    "Mathematics": {
+        "A": "Abstract Algebra & Group Theory",
+        "B": "Bayesian Inference & Decision Theory",
+        "C": "Complex Analysis & Conformal Mapping",
+        "D": "Differential Geometry & Manifolds",
+        "E": "Elliptic Curves & Number Theory",
+        "F": "Functional Analysis & Hilbert Spaces",
+        "G": "Graph Theory & Combinatorial Design",
+        "H": "Harmonic Analysis & Fourier Transforms",
+        "I": "Integral Equations & Variational Calculus",
+        "J": "Jacobian Matrices & Multivariable Calculus",
+        "K": "Knot Theory & Algebraic Topology",
+        "L": "Linear Programming & Convex Optimization",
+        "M": "Measure Theory & Lebesgue Integration",
+        "N": "Numerical Linear Algebra",
+        "O": "Ordinary & Partial Differential Equations",
+        "P": "Probability Theory & Stochastic Processes",
+        "Q": "Quadratic Forms & Diophantine Equations",
+        "R": "Real Analysis & Metric Spaces",
+        "S": "Statistical Modeling & Time Series",
+        "T": "Topology & Homotopy Foundations",
+        "U": "Uniform Convergence & Infinite Series",
+        "V": "Vector Calculus & Tensor Analysis",
+        "W": "Wavelet Transforms & Signal Mathematics",
+        "X": "X-Bar Control Charts & Applied Statistics",
+        "Y": "Young Tableaux & Representation Theory",
+        "Z": "Zeta Functions & Analytic Number Theory",
+    },
+    "Social Sciences": {
+        "A": "Anthropology of Mountain Communities",
+        "B": "Behavioral Economics & Public Choice",
+        "C": "Comparative Politics & Governance",
+        "D": "Development Economics & Rural Policy",
+        "E": "Environmental Sociology & Climate Justice",
+        "F": "Foreign Policy of South Asia",
+        "G": "Globalization & Regional Trade Corridors",
+        "H": "Human Rights & Constitutional Law",
+        "I": "International Political Economy",
+        "J": "Judicial Institutions & Civic Reform",
+        "K": "Kinship, Heritage & Social Organization",
+        "L": "Labor Economics & Demographic Trends",
+        "M": "Macroeconomic Policy & Monetary Systems",
+        "N": "Negotiation, Diplomacy & Peace Studies",
+        "O": "Organizational Behavior & Public Admin",
+        "P": "Pakistan Constitutional & Economic History",
+        "Q": "Qualitative Fieldwork & Ethnography",
+        "R": "Regional Integration & CPEC Studies",
+        "S": "Social Stratification & Urban Sociology",
+        "T": "Tourism Economics in Gilgit-Baltistan",
+        "U": "Urbanization & Sustainable Communities",
+        "V": "Voting Systems & Electoral Behavior",
+        "W": "Welfare Economics & Poverty Alleviation",
+        "X": "Xenophobia, Migration & Identity Studies",
+        "Y": "Youth Civic Engagement & Education Policy",
+        "Z": "Zakat, Islamic Finance & Social Safety Nets",
+    },
+}
+
+_CATEGORY_AUTHORS: dict[str, list[str]] = {
+    "Computer Science": [
+        "Dr. Salman Qureshi", "Prof. Tariq Javed", "Dr. Ayesha Siddiqui", "Prof. Robert Sedgewick",
+        "Dr. Nadia Karim", "Stuart Russell, Peter Norvig", "Dr. Kamran Haider", "Martin Kleppmann",
+        "Dr. Farhan Ali", "Ian Goodfellow, Yoshua Bengio", "Dr. Hina Bashir", "Abraham Silberschatz",
+        "Dr. Zubair Ahmed",
+    ],
+    "Engineering": [
+        "Engr. Kamranullah Baig", "Dr. Waqar Ahmed", "R. C. Hibbeler", "Dr. Saima Nawaz",
+        "Alan V. Oppenheim", "Engr. Shahzad Alam", "Charles K. Alexander", "Dr. Rashid Mehmood",
+        "Aslam Kassimali", "Engr. Imranullah Khan", "Yunus A. Cengel", "Dr. Faisal Hayat",
+        "Matthew N. O. Sadiku",
+    ],
+    "Science": [
+        "Dr. Nighat Yasmin", "Hugh D. Young", "Dr. Azhar Hussain", "Paula Yurkanis Bruice",
+        "Dr. Lubna Batool", "David J. Griffiths", "Dr. Shaukat Ali", "Harvey Lodish",
+        "Dr. Rubina Kausar", "Stanley E. Manahan", "Dr. Sohail Akhtar", "Neil A. Campbell",
+        "Dr. Samina Gul",
+    ],
+    "Literature": [
+        "Prof. Javed Hussain", "Dr. Muhammad Sadiq", "Dr. Ghazala Rahman", "Stephen Greenblatt",
+        "Prof. Shamsur Rahman Faruqi", "Dr. Humaira Ashfaq", "Terry Eagleton", "Prof. Nasir Abbas",
+        "Wayne C. Booth", "Dr. Tahira Kazmi", "M. H. Abrams", "Prof. Asadullah Khan",
+        "Dr. Sadia Zafar",
+    ],
+    "Mathematics": [
+        "Dr. Tariq Aziz", "Gilbert Strang", "Dr. Munir Ahmed", "Walter Rudin",
+        "Dr. Shumaila Jabeen", "Kenneth H. Rosen", "Dr. Nadeem Iqbal", "Sheldon Axler",
+        "Dr. Khalid Mahmood", "George B. Thomas", "Dr. Amna Bibi", "Erwin Kreyszig",
+        "Dr. Zeeshan Haider",
+    ],
+    "Social Sciences": [
+        "Dr. Farah Deeba", "Anthony Giddens", "Dr. Manzoor Ali", "C. R. Kothari",
+        "Dr. Riffat Sultana", "N. Gregory Mankiw", "Dr. Ejaz Hussain", "John Baylis, Steve Smith",
+        "Dr. Shabnam Gul", "Amartya Sen", "Dr. Arshad Mehmood", "Robert O. Keohane",
+        "Dr. Yasmin Khan",
+    ],
+}
+
+_RESOURCE_PATTERNS: dict[str, str] = {
+    "Book": "{topic} — Textbook & Reference",
+    "Notes": "{topic} — KIU Lecture Notes",
+    "Papers": "{topic} — Past Exam Papers",
+    "Research": "{topic} — Research Monograph",
+    "E-Book": "{topic} (Digital E-Book)",
+}
+
+
+def _build_full_catalog_780() -> list[tuple[str, str, str, str, str, str, str, str]]:
+    """Build 780 A-Z catalog rows (26 letters x 5 resource types x 6 categories), preserving SEED_BOOKS."""
+    occupied: dict[tuple[str, str, str], tuple[str, str, str, str, str, str, str, str]] = {}
+    for row in SEED_BOOKS:
+        _, title, _, _, category, rtype, _, _ = row
+        letter = title.strip()[0].upper()
+        occupied[(category, rtype, letter)] = row
+
+    rows: list[tuple[str, str, str, str, str, str, str, str]] = list(SEED_BOOKS)
+    used_isbns = {r[3] for r in SEED_BOOKS}
+    next_num = 1029
+    seq_idx = 0
+
+    for cat_idx, category in enumerate(CATEGORIES):
+        topics = _AZ_TOPICS[category]
+        authors = _CATEGORY_AUTHORS[category]
+        for type_idx, rtype in enumerate(RESOURCE_TYPES):
+            pattern = _RESOURCE_PATTERNS[rtype]
+            for letter_idx in range(26):
+                letter = chr(ord("A") + letter_idx)
+                if (category, rtype, letter) in occupied:
+                    continue
+                topic = topics[letter]
+                title = pattern.format(topic=topic)
+                author = authors[(letter_idx + type_idx * 3) % len(authors)]
+                book_id = f"BK-{next_num}"
+                next_num += 1
+
+                isbn = f"978-969-{cat_idx + 1}{type_idx + 1}-{1000 + seq_idx:04d}-{(cat_idx + type_idx + letter_idx) % 10}"
+                while isbn in used_isbns:
+                    seq_idx += 1
+                    isbn = f"978-969-{cat_idx + 1}{type_idx + 1}-{1000 + seq_idx:04d}-{(seq_idx) % 10}"
+                used_isbns.add(isbn)
+
+                status = "Borrowed" if (seq_idx % 4 == 3) else "Available"
+                # Keep generated dates in Aug-Oct 2026 so featured Nov 2026 SEED_BOOKS remain top Latest Resources
+                day_offset = seq_idx % 60
+                month = 8 + (day_offset // 30)
+                day = 1 + (day_offset % 28)
+                added_at = f"2026-{month:02d}-{day:02d}"
+                seq_idx += 1
+
+                rows.append((book_id, title, author, isbn, category, rtype, status, added_at))
+
+    return rows
+
+
+_EXTRA_BOOKS_BY_CATEGORY: dict[str, list[tuple[str, str]]] = {
+    "Computer Science": [
+        ("Clean Code: A Handbook of Agile Software Craftsmanship", "Robert C. Martin"),
+        ("Design Patterns: Elements of Reusable Object-Oriented Software", "Erich Gamma, Richard Helm, Ralph Johnson"),
+        ("Artificial Intelligence: A Modern Approach", "Stuart Russell, Peter Norvig"),
+        ("Designing Data-Intensive Applications", "Martin Kleppmann"),
+        ("Structure and Interpretation of Computer Programs", "Harold Abelson, Gerald Jay Sussman"),
+        ("Compilers: Principles, Techniques, and Tools", "Alfred V. Aho, Monica S. Lam, Ravi Sethi"),
+        ("Computer Organization and Design", "David A. Patterson, John L. Hennessy"),
+        ("Computer Architecture: A Quantitative Approach", "John L. Hennessy, David A. Patterson"),
+        ("Pattern Recognition and Machine Learning", "Christopher M. Bishop"),
+        ("Deep Learning", "Ian Goodfellow, Yoshua Bengio, Aaron Courville"),
+        ("Operating System Concepts", "Abraham Silberschatz, Peter B. Galvin, Greg Gagne"),
+        ("Modern Operating Systems", "Andrew S. Tanenbaum, Herbert Bos"),
+        ("The Pragmatic Programmer", "David Thomas, Andrew Hunt"),
+        ("Refactoring: Improving the Design of Existing Code", "Martin Fowler"),
+        ("Introduction to the Theory of Computation", "Michael Sipser"),
+        ("Algorithm Design", "Jon Kleinberg, Eva Tardos"),
+        ("The Art of Computer Programming, Vol. 1: Fundamental Algorithms", "Donald E. Knuth"),
+        ("Code Complete: A Practical Handbook of Software Construction", "Steve McConnell"),
+        ("Domain-Driven Design: Tackling Complexity in Software", "Eric Evans"),
+        ("Clean Architecture: A Craftsman's Guide to Software Structure", "Robert C. Martin"),
+        ("Site Reliability Engineering", "Betsy Beyer, Chris Jones, Jennifer Petoff"),
+        ("Building Microservices", "Sam Newman"),
+        ("Computer Networking: A Top-Down Approach", "James F. Kurose, Keith W. Ross"),
+        ("TCP/IP Illustrated, Vol. 1: The Protocols", "Kevin R. Fall, W. Richard Stevens"),
+        ("Cryptography and Network Security", "William Stallings"),
+        ("Applied Cryptography", "Bruce Schneier"),
+        ("Speech and Language Processing", "Daniel Jurafsky, James H. Martin"),
+        ("Reinforcement Learning: An Introduction", "Richard S. Sutton, Andrew G. Barto"),
+        ("Probabilistic Graphical Models", "Daphne Koller, Nir Friedman"),
+        ("Mining of Massive Datasets", "Jure Leskovec, Anand Rajaraman, Jeffrey D. Ullman"),
+        ("Information Retrieval: Implementing and Evaluating Search Engines", "Stefan Buttcher, Charles L. A. Clarke"),
+        ("Hands-On Machine Learning with Scikit-Learn and PyTorch", "Aurelien Geron"),
+        ("Distributed Systems: Principles and Paradigms", "Maarten van Steen, Andrew S. Tanenbaum"),
+        ("Database Internals: Deep Dive into Distributed Storage", "Alex Petrov"),
+        ("The Art of Multiprocessor Programming", "Maurice Herlihy, Nir Shavit"),
+        ("Types and Programming Languages", "Benjamin C. Pierce"),
+        ("Concepts of Programming Languages", "Robert W. Sebesta"),
+        ("Software Engineering: A Practitioner's Approach", "Roger S. Pressman, Bruce R. Maxim"),
+        ("Computer Graphics: Principles and Practice", "John F. Hughes, Andries van Dam"),
+        ("Digital Image Processing", "Rafael C. Gonzalez, Richard E. Woods"),
+        ("Multiple View Geometry in Computer Vision", "Richard Hartley, Andrew Zisserman"),
+        ("Fundamentals of Database Systems", "Ramez Elmasri, Shamkant B. Navathe"),
+        ("High Performance Browser Networking", "Ilya Grigorik"),
+        ("Kubernetes Up & Running", "Brendan Burns, Joe Beda, Kelsey Hightower"),
+        ("Cloud Native DevOps with Kubernetes", "John Arundel, Justin Domingus"),
+        ("Effective C++: Specific Ways to Improve Your Programs", "Scott Meyers"),
+        ("Programming Rust: Fast, Safe Systems Development", "Jim Blandy, Jason Orendorff"),
+        ("Fluent Python: Clear, Concise, and Effective Programming", "Luciano Ramalho"),
+        ("Data Science from Scratch: First Principles with Python", "Joel Grus"),
+        ("Quantum Computation and Quantum Information", "Michael A. Nielsen, Isaac L. Chuang"),
+    ],
+    "Engineering": [
+        ("Thermodynamics: An Engineering Approach", "Yunus A. Cengel, Michael A. Boles"),
+        ("Heat and Mass Transfer: Fundamentals and Applications", "Yunus A. Cengel, Afshin J. Ghajar"),
+        ("Fluid Mechanics", "Frank M. White"),
+        ("Engineering Mechanics: Dynamics", "R. C. Hibbeler"),
+        ("Mechanics of Materials", "Ferdinand P. Beer, E. Russell Johnston"),
+        ("Shigley's Mechanical Engineering Design", "Richard G. Budynas, J. Keith Nisbett"),
+        ("Materials Science and Engineering: An Introduction", "William D. Callister, David G. Rethwisch"),
+        ("Signals and Systems", "Alan V. Oppenheim, Alan S. Willsky"),
+        ("Discrete-Time Signal Processing", "Alan V. Oppenheim, Ronald W. Schafer"),
+        ("Microelectronic Circuits", "Adel S. Sedra, Kenneth C. Smith"),
+        ("Digital Design: With an Introduction to Verilog HDL", "M. Morris Mano, Michael D. Ciletti"),
+        ("Control Systems Engineering", "Norman S. Nise"),
+        ("Modern Control Engineering", "Katsuhiko Ogata"),
+        ("Power System Analysis and Design", "J. Duncan Glover, Thomas J. Overbye"),
+        ("Power System Analysis", "Hadi Saadat"),
+        ("Electric Machinery Fundamentals", "Stephen J. Chapman"),
+        ("Principles of Power Electronics", "John G. Kassakian, Martin F. Schlecht"),
+        ("Communication Systems", "Simon Haykin, Michael Moher"),
+        ("Digital Communications", "John G. Proakis, Masoud Salehi"),
+        ("Antenna Theory: Analysis and Design", "Constantine A. Balanis"),
+        ("Microwave Engineering", "David M. Pozar"),
+        ("Field and Wave Electromagnetics", "David K. Cheng"),
+        ("CMOS VLSI Design: A Circuits and Systems Perspective", "Neil H. E. Weste, David Money Harris"),
+        ("Design of Analog CMOS Integrated Circuits", "Behzad Razavi"),
+        ("Reinforced Concrete Design", "Chu-Kia Wang, Charles G. Salmon"),
+        ("Design of Reinforced Concrete", "Jack C. McCormac, Russell H. Brown"),
+        ("Steel Design", "William T. Segui"),
+        ("Principles of Geotechnical Engineering", "Braja M. Das, Khaled Sobhan"),
+        ("Principles of Foundation Engineering", "Braja M. Das"),
+        ("Water Resources Engineering", "Larry W. Mays"),
+        ("Open-Channel Hydraulics", "Ven Te Chow"),
+        ("Highway Engineering", "Paul H. Wright, Karen K. Dixon"),
+        ("Traffic and Highway Engineering", "Nicholas J. Garber, Lester A. Hoel"),
+        ("Surveying: Principles and Applications", "Barry F. Kavanagh, Tom Mastin"),
+        ("Environmental Engineering", "Howard S. Peavy, Donald R. Rowe"),
+        ("Introduction to Chemical Engineering Thermodynamics", "J. M. Smith, H. C. Van Ness"),
+        ("Transport Phenomena", "R. Byron Bird, Warren E. Stewart"),
+        ("Unit Operations of Chemical Engineering", "Warren L. McCabe, Julian C. Smith"),
+        ("Elements of Chemical Reaction Engineering", "H. Scott Fogler"),
+        ("Process Dynamics and Control", "Dale E. Seborg, Thomas F. Edgar"),
+        ("Manufacturing Engineering and Technology", "Serope Kalpakjian, Steven R. Schmid"),
+        ("Robotics: Modelling, Planning and Control", "Bruno Siciliano, Lorenzo Sciavicco"),
+        ("Introduction to Flight", "John D. Anderson"),
+        ("Fundamentals of Aerodynamics", "John D. Anderson"),
+        ("Mechanics of Aircraft Structures", "C. T. Sun"),
+        ("Finite Element Procedures", "Klaus-Jurgen Bathe"),
+        ("Engineering Vibration", "Daniel J. Inman"),
+        ("Hydropower Engineering Handbook", "John S. Gulliver, Roger E. A. Arndt"),
+        ("Solar Engineering of Thermal Processes", "John A. Duffie, William A. Beckman"),
+        ("Engineering Economy", "William G. Sullivan, Elin M. Wicks"),
+    ],
+    "Science": [
+        ("Campbell Biology", "Lisa A. Urry, Michael L. Cain, Steven A. Wasserman"),
+        ("Introduction to Electrodynamics", "David J. Griffiths"),
+        ("Introduction to Quantum Mechanics", "David J. Griffiths, Darrell F. Schroeter"),
+        ("Classical Mechanics", "Herbert Goldstein, Charles P. Poole, John L. Safko"),
+        ("Classical Electrodynamics", "John David Jackson"),
+        ("Thermal Physics", "Charles Kittel, Herbert Kroemer"),
+        ("Introduction to Solid State Physics", "Charles Kittel"),
+        ("Principles of Quantum Mechanics", "R. Shankar"),
+        ("Optics", "Eugene Hecht"),
+        ("Modern Physics", "Kenneth S. Krane"),
+        ("An Introduction to Thermal Physics", "Daniel V. Schroeder"),
+        ("Astrophysics for Physicists", "Arnab Rai Choudhuri"),
+        ("An Introduction to Modern Astrophysics", "Bradley W. Carroll, Dale A. Ostlie"),
+        ("Physical Chemistry", "Peter Atkins, Julio de Paula"),
+        ("Inorganic Chemistry", "Gary L. Miessler, Paul J. Fischer, Donald A. Tarr"),
+        ("Analytical Chemistry", "Gary D. Christian, Purnendu K. Dasgupta"),
+        ("Principles of Instrumental Analysis", "Douglas A. Skoog, F. James Holler"),
+        ("March's Advanced Organic Chemistry", "Michael B. Smith"),
+        ("Spectrometric Identification of Organic Compounds", "Robert M. Silverstein, Francis X. Webster"),
+        ("Lehninger Principles of Biochemistry", "David L. Nelson, Michael M. Cox"),
+        ("Biochemistry", "Jeremy M. Berg, John L. Tymoczko, Lubert Stryer"),
+        ("Molecular Biology of the Cell", "Bruce Alberts, Rebecca Heald"),
+        ("Brock Biology of Microorganisms", "Michael T. Madigan, Kelly S. Bender"),
+        ("Genetics: A Conceptual Approach", "Benjamin A. Pierce"),
+        ("Principles of Genetics", "D. Peter Snustad, Michael J. Simmons"),
+        ("Janeway's Immunobiology", "Kenneth Murphy, Casey Weaver"),
+        ("Plant Physiology and Development", "Lincoln Taiz, Eduardo Zeiger"),
+        ("Ecology: Concepts and Applications", "Manuel C. Molles, Anna A. Sher"),
+        ("Conservation Biology for All", "Navjot S. Sodhi, Paul R. Ehrlich"),
+        ("Evolution", "Douglas J. Futuyma, Mark Kirkpatrick"),
+        ("Essentials of Geology", "Stephen Marshak"),
+        ("Structural Geology", "Haakon Fossen"),
+        ("Sedimentology and Stratigraphy", "Gary Nichols"),
+        ("Manual of Mineral Science", "Cornelis Klein, Barbara Dutrow"),
+        ("Principles of Igneous and Metamorphic Petrology", "Anthony R. Philpotts, Jay J. Ague"),
+        ("Glaciers and Glaciation", "Douglas I. Benn, David J. A. Evans"),
+        ("Mountain Meteorology: Fundamentals and Applications", "C. David Whiteman"),
+        ("Atmospheric Science: An Introductory Survey", "John M. Wallace, Peter V. Hobbs"),
+        ("Hydrology: An Introduction", "Wilfried Brutsaert"),
+        ("Groundwater Hydrology", "David Keith Todd, Larry W. Mays"),
+        ("Environmental Science: Earth as a Living Planet", "Daniel B. Botkin, Edward A. Keller"),
+        ("Principles of Environmental Chemistry", "James E. Girard"),
+        ("Soil Science and Management", "Edward J. Plaster"),
+        ("Fundamentals of Neuroscience", "Larry Squire, Darwin Berg"),
+        ("Human Physiology: An Integrated Approach", "Dee Unglaub Silverthorn"),
+        ("Vertebrate Life", "F. Harvey Pough, Christine M. Janis"),
+        ("Analytical Mechanics", "Grant R. Fowles, George L. Cassiday"),
+        ("Laser Fundamentals", "William T. Silfvast"),
+        ("Introduction to Nuclear and Particle Physics", "Ashok Das, Thomas Ferbel"),
+        ("Biostatistics: A Foundation for Analysis in the Health Sciences", "Wayne W. Daniel, Chad L. Cross"),
+    ],
+    "Literature": [
+        ("Literary Theory: An Introduction", "Terry Eagleton"),
+        ("A Glossary of Literary Terms", "M. H. Abrams, Geoffrey Galt Harpham"),
+        ("The Mirror and the Lamp: Romantic Theory and Critical Tradition", "M. H. Abrams"),
+        ("Orientalism", "Edward W. Said"),
+        ("Culture and Imperialism", "Edward W. Said"),
+        ("Aspects of the Novel", "E. M. Forster"),
+        ("Anatomy of Criticism: Four Essays", "Northrop Frye"),
+        ("Poetics", "Aristotle (trans. Malcolm Heath)"),
+        ("The Well Wrought Urn: Studies in the Structure of Poetry", "Cleanth Brooks"),
+        ("Seven Types of Ambiguity", "William Empson"),
+        ("A Room of One's Own", "Virginia Woolf"),
+        ("The Anxiety of Influence: A Theory of Poetry", "Harold Bloom"),
+        ("The Western Canon: The Books and School of the Ages", "Harold Bloom"),
+        ("How to Read Literature Like a Professor", "Thomas C. Foster"),
+        ("Mimesis: The Representation of Reality in Western Literature", "Erich Auerbach"),
+        ("The Dialogic Imagination: Four Essays", "Mikhail Bakhtin"),
+        ("Mythologies", "Roland Barthes"),
+        ("Beginning Theory: An Introduction to Literary and Cultural Theory", "Peter Barry"),
+        ("Critical Theory Today: A User-Friendly Guide", "Lois Tyson"),
+        ("The Norton Anthology of Theory and Criticism", "Vincent B. Leitch"),
+        ("A History of English Literature", "Edward Albert"),
+        ("The Oxford History of English Literature", "Andrew Sanders"),
+        ("Shakespeare: The Invention of the Human", "Harold Bloom"),
+        ("Paradise Lost: Authoritative Text and Criticism", "John Milton (ed. Gordon Teskey)"),
+        ("Lyrical Ballads: Critical Edition", "William Wordsworth, Samuel Taylor Coleridge"),
+        ("Keats's Odes: A Lover's Discourse", "Anahid Nersessian"),
+        ("A Portrait of the Artist as a Young Man", "James Joyce"),
+        ("Mrs. Dalloway", "Virginia Woolf"),
+        ("Heart of Darkness: Norton Critical Edition", "Joseph Conrad"),
+        ("Things Fall Apart", "Chinua Achebe"),
+        ("Midnight's Children", "Salman Rushdie"),
+        ("Twilight in Delhi", "Ahmed Ali"),
+        ("Ice-Candy-Man", "Bapsi Sidhwa"),
+        ("The Shadow Lines", "Amitav Ghosh"),
+        ("Ab-e-Hayat: Shaping the Canon of Urdu Poetry", "Muhammad Husain Azad"),
+        ("Kulliyat-e-Iqbal: Annotated Critical Edition", "Allama Muhammad Iqbal"),
+        ("The Reconstruction of Religious Thought in Islam", "Allama Muhammad Iqbal"),
+        ("Diwan-e-Ghalib: Text, Translation and Commentary", "Mirza Asadullah Khan Ghalib"),
+        ("Poems by Faiz", "Faiz Ahmed Faiz (trans. V. G. Kiernan)"),
+        ("Aag Ka Darya (River of Fire)", "Qurratulain Hyder"),
+        ("Basti: A Novel of Memory and Displacement", "Intizar Husain"),
+        ("Angaaray: Early Urdu Progressive Stories", "Sajjad Zaheer, Rashid Jahan"),
+        ("Classical Persian Poetry", "A. J. Arberry"),
+        ("The Conference of the Birds", "Farid ud-Din Attar"),
+        ("Masnavi of Rumi: Book One", "Jalal al-Din Rumi (trans. Jawid Mojaddedi)"),
+        ("Introducing Translation Studies: Theories and Applications", "Jeremy Munday"),
+        ("The Craft of Research", "Wayne C. Booth, Gregory G. Colomb"),
+        ("Style: Lessons in Clarity and Grace", "Joseph M. Williams, Joseph Bizup"),
+        ("On Writing Well: Classic Guide to Writing Nonfiction", "William Zinsser"),
+        ("The Rhetoric of Fiction", "Wayne C. Booth"),
+    ],
+    "Mathematics": [
+        ("Principles of Mathematical Analysis", "Walter Rudin"),
+        ("Real and Complex Analysis", "Walter Rudin"),
+        ("Functional Analysis", "Walter Rudin"),
+        ("Linear Algebra Done Right", "Sheldon Axler"),
+        ("Abstract Algebra", "David S. Dummit, Richard M. Foote"),
+        ("Algebra", "Michael Artin"),
+        ("Contemporary Abstract Algebra", "Joseph A. Gallian"),
+        ("Topology", "James R. Munkres"),
+        ("Algebraic Topology", "Allen Hatcher"),
+        ("Advanced Engineering Mathematics", "Erwin Kreyszig"),
+        ("Complex Variables and Applications", "James Ward Brown, Ruel V. Churchill"),
+        ("Complex Analysis", "Elias M. Stein, Rami Shakarchi"),
+        ("Fourier Analysis: An Introduction", "Elias M. Stein, Rami Shakarchi"),
+        ("Real Analysis: Measure Theory, Integration, and Hilbert Spaces", "Elias M. Stein, Rami Shakarchi"),
+        ("Partial Differential Equations", "Lawrence C. Evans"),
+        ("Ordinary Differential Equations", "Morris Tenenbaum, Harry Pollard"),
+        ("Differential Equations and Dynamical Systems", "Lawrence Perko"),
+        ("Nonlinear Dynamics and Chaos", "Steven H. Strogatz"),
+        ("Numerical Analysis", "Richard L. Burden, J. Douglas Faires"),
+        ("Numerical Linear Algebra", "Lloyd N. Trefethen, David Bau III"),
+        ("Matrix Computations", "Gene H. Golub, Charles F. Van Loan"),
+        ("Convex Optimization", "Stephen Boyd, Lieven Vandenberghe"),
+        ("Introduction to Linear Optimization", "Dimitris Bertsimas, John N. Tsitsiklis"),
+        ("Introduction to Probability", "Joseph K. Blitzstein, Jessica Hwang"),
+        ("A First Course in Probability", "Sheldon Ross"),
+        ("Probability and Measure", "Patrick Billingsley"),
+        ("Statistical Inference", "George Casella, Roger L. Berger"),
+        ("Mathematical Statistics with Applications", "Dennis D. Wackerly, William Mendenhall"),
+        ("All of Statistics: A Concise Course in Statistical Inference", "Larry Wasserman"),
+        ("Introductory Functional Analysis with Applications", "Erwin Kreyszig"),
+        ("Introduction to Graph Theory", "Douglas B. West"),
+        ("Graph Theory", "Reinhard Diestel"),
+        ("Concrete Mathematics: A Foundation for Computer Science", "Ronald L. Graham, Donald E. Knuth"),
+        ("A Walk Through Combinatorics", "Miklos Bona"),
+        ("Elementary Number Theory", "David M. Burton"),
+        ("An Introduction to the Theory of Numbers", "Ivan Niven, Herbert S. Zuckerman"),
+        ("Differential Geometry of Curves and Surfaces", "Manfredo P. do Carmo"),
+        ("Riemannian Geometry", "Manfredo P. do Carmo"),
+        ("Introduction to Smooth Manifolds", "John M. Lee"),
+        ("Vector Calculus", "Jerrold E. Marsden, Anthony Tromba"),
+        ("Calculus on Manifolds", "Michael Spivak"),
+        ("Calculus, Vol. 1: One-Variable Calculus", "Tom M. Apostol"),
+        ("Mathematical Analysis", "Tom M. Apostol"),
+        ("Understanding Analysis", "Stephen Abbott"),
+        ("Naive Set Theory", "Paul R. Halmos"),
+        ("Finite-Dimensional Vector Spaces", "Paul R. Halmos"),
+        ("Book of Proof", "Richard Hammack"),
+        ("How to Prove It: A Structured Approach", "Daniel J. Velleman"),
+        ("A Mathematical Introduction to Logic", "Herbert B. Enderton"),
+        ("Stochastic Differential Equations: An Introduction", "Bernt Oksendal"),
+    ],
+    "Social Sciences": [
+        ("Economics", "Paul A. Samuelson, William D. Nordhaus"),
+        ("Principles of Microeconomics", "N. Gregory Mankiw"),
+        ("Macroeconomics", "Olivier Blanchard"),
+        ("Development as Freedom", "Amartya Sen"),
+        ("Why Nations Fail: Origins of Power, Prosperity, and Poverty", "Daron Acemoglu, James A. Robinson"),
+        ("The Wealth of Nations", "Adam Smith"),
+        ("Capital in the Twenty-First Century", "Thomas Piketty"),
+        ("Poor Economics: A Radical Rethinking of Global Poverty", "Abhijit V. Banerjee, Esther Duflo"),
+        ("Thinking, Fast and Slow", "Daniel Kahneman"),
+        ("Nudge: Improving Decisions About Health, Wealth, and Happiness", "Richard H. Thaler, Cass R. Sunstein"),
+        ("The Sociological Imagination", "C. Wright Mills"),
+        ("The Division of Labor in Society", "Emile Durkheim"),
+        ("Economy and Society: An Outline of Interpretive Sociology", "Max Weber"),
+        ("The Presentation of Self in Everyday Life", "Erving Goffman"),
+        ("Distinction: A Social Critique of the Judgement of Taste", "Pierre Bourdieu"),
+        ("Social Research Methods", "Alan Bryman"),
+        ("Qualitative Inquiry and Research Design", "John W. Creswell, Cheryl N. Poth"),
+        ("Designing Social Inquiry: Scientific Inference in Qualitative Research", "Gary King, Robert O. Keohane"),
+        ("Politics Among Nations: The Struggle for Power and Peace", "Hans J. Morgenthau"),
+        ("Theory of International Politics", "Kenneth N. Waltz"),
+        ("After Hegemony: Cooperation and Discord in World Political Economy", "Robert O. Keohane"),
+        ("Social Theory of International Politics", "Alexander Wendt"),
+        ("The Tragedy of Great Power Politics", "John J. Mearsheimer"),
+        ("Diplomacy", "Henry Kissinger"),
+        ("World Order", "Henry Kissinger"),
+        ("Comparative Politics Today: A World View", "G. Bingham Powell, Russell J. Dalton"),
+        ("Patterns of Democracy: Government Forms and Performance", "Arend Lijphart"),
+        ("Imagined Communities: Reflections on the Origin of Nationalism", "Benedict Anderson"),
+        ("Bowling Alone: The Collapse and Revival of American Community", "Robert D. Putnam"),
+        ("The Origins of Political Order", "Francis Fukuyama"),
+        ("The Spirit of the Laws", "Montesquieu"),
+        ("A Theory of Justice", "John Rawls"),
+        ("On Liberty", "John Stuart Mill"),
+        ("The Social Contract", "Jean-Jacques Rousseau"),
+        ("Guns, Germs, and Steel: The Fates of Human Societies", "Jared Diamond"),
+        ("Collapse: How Societies Choose to Fail or Succeed", "Jared Diamond"),
+        ("Sapiens: A Brief History of Humankind", "Yuval Noah Harari"),
+        ("The Interpretation of Cultures", "Clifford Geertz"),
+        ("Debt: The First 5,000 Years", "David Graeber"),
+        ("Seeing Like a State", "James C. Scott"),
+        ("Pakistan: A Hard Country", "Anatol Lieven"),
+        ("The Struggle for Pakistan: A Muslim Homeland and Global Politics", "Ayesha Jalal"),
+        ("Issues in Pakistan's Economy", "S. Akbar Zaidi"),
+        ("Foreign Policy of Pakistan: An Analysis", "Abdul Sattar"),
+        ("Governance and Public Policy in South Asia", "Mushtaq Ahmad"),
+        ("Introduction to Psychology", "James W. Kalat"),
+        ("Social Psychology", "Elliot Aronson, Timothy D. Wilson"),
+        ("Human Geography: Places and Regions in Global Context", "Paul L. Knox, Sallie A. Marston"),
+        ("Urban Sociology: Cities and Urban Life", "John J. Macionis, Vincent N. Parrillo"),
+        ("International Law", "Malcolm N. Shaw"),
+    ],
+}
+
+
+def _build_extra_300_books() -> list[tuple[str, str, str, str, str, str, str, str]]:
+    """Build 50 additional realistic Book records per category (300 total -> 76 Books per category)."""
+    rows: list[tuple[str, str, str, str, str, str, str, str]] = []
+    next_num = 1781
+    seq = 0
+    for cat_idx, category in enumerate(CATEGORIES):
+        for idx, (title, author) in enumerate(_EXTRA_BOOKS_BY_CATEGORY[category]):
+            book_id = f"BK-{next_num}"
+            next_num += 1
+            isbn = f"978-0-30{cat_idx + 1}-{2000 + idx:04d}-{(cat_idx + idx) % 10}"
+            status = "Borrowed" if (seq % 4 == 2) else "Available"
+            day_offset = seq % 56
+            month = 9 if day_offset < 28 else 10
+            day = 1 + (day_offset % 28)
+            added_at = f"2026-{month:02d}-{day:02d}"
+            seq += 1
+            rows.append((book_id, title, author, isbn, category, "Book", status, added_at))
+    return rows
+
+
+_PROGRAMMING_CS_BOOKS: list[tuple[str, str]] = [
+    # C & C++
+    ("The C++ Programming Language", "Bjarne Stroustrup"),
+    ("Effective Modern C++", "Scott Meyers"),
+    ("The C Programming Language", "Brian W. Kernighan, Dennis M. Ritchie"),
+    ("C++ Primer", "Stanley B. Lippman, Josee Lajoie, Barbara E. Moo"),
+    # Python
+    ("Python Crash Course", "Eric Matthes"),
+    ("Automate the Boring Stuff with Python", "Al Sweigart"),
+    ("Effective Python: 90 Specific Ways to Write Better Python", "Brett Slatkin"),
+    ("Python for Data Analysis", "Wes McKinney"),
+    # JavaScript & Web Dev
+    ("Eloquent JavaScript: A Modern Introduction to Programming", "Marijn Haverbeke"),
+    ("You Don't Know JS Yet: Get Started", "Kyle Simpson"),
+    ("JavaScript: The Definitive Guide", "David Flanagan"),
+    ("Learning React: Modern Patterns for Developing React Apps", "Alex Banks, Eve Porcello"),
+    ("HTML & CSS: Design and Build Websites", "Jon Duckett"),
+    ("Programming TypeScript: Making Your JavaScript Applications Scale", "Boris Cherny"),
+    ("JavaScript & jQuery: Interactive Front-End Web Development", "Jon Duckett"),
+    # Java, C#, Go, Rust & SQL
+    ("Effective Java", "Joshua Bloch"),
+    ("Head First Java", "Kathy Sierra, Bert Bates"),
+    ("The Rust Programming Language", "Steve Klabnik, Carol Nichols"),
+    ("The Go Programming Language", "Alan A. A. Donovan, Brian W. Kernighan"),
+    ("C# 12 in a Nutshell: The Definitive Reference", "Joseph Albahari"),
+    ("Learning SQL: Generate, Manipulate, and Retrieve Data", "Alan Beaulieu"),
+    ("SQL Performance Explained", "Markus Winand"),
+    ("Concurrency in Go: Tools and Techniques for Developers", "Katherine Cox-Buday"),
+    # Core CS & AI
+    ("Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow", "Aurelien Geron"),
+    ("Head First Design Patterns", "Eric Freeman, Elisabeth Robson"),
+    ("Grokking Algorithms: An Illustrated Guide", "Aditya Bhargava"),
+    ("Programming in Scala", "Martin Odersky, Lex Spoon, Bill Venners"),
+    ("Cracking the Coding Interview", "Gayle Laakmann McDowell"),
+]
+
+
+def _build_programming_cs_books() -> list[tuple[str, str, str, str, str, str, str, str]]:
+    """Build 28 real programming language and core CS books for Computer Science."""
+    rows: list[tuple[str, str, str, str, str, str, str, str]] = []
+    next_num = 2081
+    for idx, (title, author) in enumerate(_PROGRAMMING_CS_BOOKS):
+        book_id = f"BK-{next_num}"
+        next_num += 1
+        isbn = f"978-0-310-{4000 + idx:04d}-{(idx * 3 + 1) % 10}"
+        status = "Borrowed" if (idx % 4 == 3) else "Available"
+        day = 1 + (idx % 28)
+        added_at = f"2026-10-{day:02d}"
+        rows.append((book_id, title, author, isbn, "Computer Science", "Book", status, added_at))
+    return rows
+
+
+SEED_NOTIFICATIONS = [
+    (
+        "NTF-109",
+        "New Programming & AI Textbooks Arrived",
+        "28+ core programming language and AI volumes covering C++, Python, JavaScript, Rust, Go, Java, and SQL are now available in the Computer Science section.",
+        "update",
+        "New Arrival",
+        "2026-11-28",
+        "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-104",
+        "AI, Machine Learning & Data Science Collection",
+        "Latest 2026 editions covering Deep Learning, Big Data Analytics, and Python Systems Engineering are now cataloged in the Computer Science section.",
+        "update",
+        "New Arrival",
+        "2026-11-27",
+        "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-101",
+        "Fall 2026 Final Exam Extended Library Hours",
+        "KIU Central Library will remain open from 8:00 AM to 9:00 PM Monday through Saturday during Fall 2026 final examinations.",
+        "info",
+        "Library Hours",
+        "2026-11-26",
+        "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-105",
+        "HEC & IEEE Digital Library Access Renewed",
+        "Campus-wide and remote VPN access to IEEE Xplore, SpringerLink, and HEC National Digital Library journals has been renewed for 2026–2027.",
+        "update",
+        "Digital Access",
+        "2026-11-25",
+        "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-102",
+        "Overdue Clearance Before Semester Exams",
+        "Students with overdue books are requested to return borrowed volumes at the circulation desk before December 5, 2026 to receive exam clearance.",
+        "warning",
+        "Exam Alert",
+        "2026-11-24",
+        "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-110",
+        "KIU Research Grant & Thesis Submission Guidelines",
+        "Updated MS and PhD thesis formatting templates, ORIC research grant archiving checklists, and Turnitin clearance rules are published for Fall 2026.",
+        "info",
+        "Academic Notice",
+        "2026-11-23",
+        "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-106",
+        "Winter Book Fair Registration Open",
+        "Faculty and students can submit textbook and reference recommendations for the December 2026 KIU Annual Winter Book Exhibition.",
+        "info",
+        "Campus Update",
+        "2026-11-22",
+        "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-111",
+        "BS AI & CS Lab Reference Desk Hours",
+        "Dedicated technical reference librarians are available Monday–Friday from 9:00 AM to 4:00 PM to assist CS, AI, and Engineering final-year projects.",
+        "info",
+        "Library Hours",
+        "2026-11-21",
+        "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-103",
+        "Semester Break Borrowing Extension & New Arrivals",
+        "Up to 4 textbooks may be kept over the winter break; new editions in Engineering, Organic Chemistry, and Social Sciences are now shelved.",
+        "update",
+        "New Arrival",
+        "2026-11-20",
+        "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-112",
+        "KIU Scholarship & Career Resource Corner",
+        "Visit the new Career & Scholarship shelf on Floor 1 for GRE, GAT, HEC Indigenous Scholarship guides, and graduate fellowship preparation materials.",
+        "info",
+        "Academic Notice",
+        "2026-11-19",
+        "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-107",
+        "Quiet Study Zone Booking & Acoustic Pods Open",
+        "2nd-floor Quiet Study Zone now features reservable acoustic study pods, high-speed campus Wi-Fi, and power desks for individual exam study.",
+        "info",
+        "Campus Update",
+        "2026-11-18",
+        "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=900&q=80",
+    ),
+    (
+        "NTF-108",
+        "Digital E-Book Portal Upgrade & Inter-Library Loan",
+        "The upgraded Digital E-Book Portal supports offline PDF study packets, and Inter-Library Loan requests with partner Pakistani universities remain open.",
+        "warning",
+        "Digital Access",
+        "2026-11-15",
+        "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=900&q=80",
+    ),
+]
+
+
+def _utc_today() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _utc_iso(dt: datetime | None = None) -> str:
+    return (dt or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _is_valid_university_email(email: str) -> bool:
+    return bool(re.match(r"^[a-z0-9._%+-]+@([a-z0-9-]+\.)?kiu\.edu\.pk$", email.strip().lower()))
+
+
+def _validate_password_strength(password: str) -> str | None:
+    if len(password) < 8:
+        return "Password must be at least 8 characters long."
+    if not any(ch.isupper() for ch in password):
+        return "Password must contain at least one uppercase letter."
+    if not any(ch.isdigit() for ch in password):
+        return "Password must contain at least one number."
+    return None
+
+
+def _hash_password(password: str, salt: str | None = None) -> str:
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
+    return f"pbkdf2_sha256${salt}${digest.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        _, salt, expected = stored_hash.split("$", 2)
+        candidate = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+        return hmac.compare_digest(candidate, expected)
+    return hmac.compare_digest(password, stored_hash)
+
+
+def get_connection() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+
+def sanitize_user(row: sqlite3.Row | dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    data = dict(row)
+    data.pop("password", None)
+    data.pop("otpCode", None)
+    data.pop("otpExpiresAt", None)
+    return data
+
+
+def _next_id(conn: sqlite3.Connection, table: str, prefix: str, start: int = 1001) -> str:
+    rows = conn.execute(f"SELECT id FROM {table}").fetchall()
+    max_num = start - 1
+    for r in rows:
+        val = str(r["id"])
+        if val.startswith(prefix):
+            suffix = val[len(prefix):]
+            if suffix.isdigit():
+                max_num = max(max_num, int(suffix))
+    return f"{prefix}{max_num + 1}"
+
+
+def init_db() -> None:
+    with get_connection() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                fullName TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                studentId TEXT UNIQUE,
+                username TEXT UNIQUE,
+                password TEXT NOT NULL,
+                role TEXT NOT NULL CHECK(role IN ('student', 'admin', 'staff')),
+                program TEXT DEFAULT '',
+                department TEXT DEFAULT '',
+                semester TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Pending')),
+                otpCode TEXT DEFAULT '',
+                otpExpiresAt TEXT DEFAULT '',
+                createdAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS books (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                author TEXT NOT NULL,
+                isbn TEXT UNIQUE NOT NULL,
+                category TEXT NOT NULL CHECK(category IN (
+                    'Computer Science', 'Engineering', 'Science',
+                    'Literature', 'Mathematics', 'Social Sciences'
+                )),
+                resourceType TEXT NOT NULL DEFAULT 'Book',
+                status TEXT NOT NULL DEFAULT 'Available' CHECK(status IN ('Available', 'Borrowed')),
+                addedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS borrowings (
+                id TEXT PRIMARY KEY,
+                studentId TEXT NOT NULL,
+                bookId TEXT NOT NULL,
+                issueDate TEXT NOT NULL,
+                dueDate TEXT NOT NULL,
+                returnDate TEXT,
+                status TEXT NOT NULL CHECK(status IN ('Active', 'Due Soon', 'Overdue', 'Returned')),
+                FOREIGN KEY (bookId) REFERENCES books(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                type TEXT NOT NULL CHECK(type IN ('info', 'warning', 'update')),
+                tag TEXT NOT NULL DEFAULT 'Notice',
+                image TEXT NOT NULL DEFAULT '',
+                createdAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                userId TEXT NOT NULL,
+                rememberMe INTEGER NOT NULL DEFAULT 0,
+                expiresAt TEXT DEFAULT '',
+                createdAt TEXT NOT NULL,
+                FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                id TEXT PRIMARY KEY,
+                userId TEXT NOT NULL,
+                bookId TEXT NOT NULL,
+                createdAt TEXT NOT NULL,
+                UNIQUE(userId, bookId),
+                FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (bookId) REFERENCES books(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_bookmarks_user ON bookmarks(userId);
+
+            CREATE TABLE IF NOT EXISTS book_requests (
+                id TEXT PRIMARY KEY,
+                userId TEXT NOT NULL,
+                studentName TEXT NOT NULL,
+                studentId TEXT DEFAULT '',
+                bookTitle TEXT NOT NULL,
+                author TEXT NOT NULL,
+                isbnEdition TEXT DEFAULT '',
+                notes TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Fulfilled')),
+                createdAt TEXT NOT NULL,
+                FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_book_requests_user ON book_requests(userId);
+            """
+        )
+
+        # Safe migrations for users & sessions tables preserving existing data
+        users_sql_row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
+        ).fetchone()
+        if users_sql_row and "'Pending'" not in (users_sql_row["sql"] or ""):
+            conn.execute("PRAGMA foreign_keys = OFF;")
+            conn.executescript(
+                """
+                CREATE TABLE users_new (
+                    id TEXT PRIMARY KEY,
+                    fullName TEXT NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    studentId TEXT UNIQUE,
+                    username TEXT UNIQUE,
+                    password TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('student', 'admin', 'staff')),
+                    program TEXT DEFAULT '',
+                    department TEXT DEFAULT '',
+                    semester TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Pending')),
+                    otpCode TEXT DEFAULT '',
+                    otpExpiresAt TEXT DEFAULT '',
+                    createdAt TEXT NOT NULL
+                );
+                INSERT INTO users_new (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
+                SELECT id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt FROM users;
+                DROP TABLE users;
+                ALTER TABLE users_new RENAME TO users;
+                """
+            )
+            conn.execute("PRAGMA foreign_keys = ON;")
+        else:
+            user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "otpCode" not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN otpCode TEXT DEFAULT ''")
+            if "otpExpiresAt" not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN otpExpiresAt TEXT DEFAULT ''")
+
+        session_cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+        if "rememberMe" not in session_cols:
+            conn.execute("ALTER TABLE sessions ADD COLUMN rememberMe INTEGER NOT NULL DEFAULT 0")
+        if "expiresAt" not in session_cols:
+            conn.execute("ALTER TABLE sessions ADD COLUMN expiresAt TEXT DEFAULT ''")
+
+        # Safe migrations & performance indexes for existing databases
+        book_cols = {r["name"] for r in conn.execute("PRAGMA table_info(books)").fetchall()}
+        if "resourceType" not in book_cols:
+            conn.execute("ALTER TABLE books ADD COLUMN resourceType TEXT NOT NULL DEFAULT 'Book'")
+        conn.executescript(
+            """
+            CREATE INDEX IF NOT EXISTS idx_books_cat_type ON books(category, resourceType);
+            CREATE INDEX IF NOT EXISTS idx_books_status ON books(status);
+            CREATE INDEX IF NOT EXISTS idx_books_added ON books(addedAt DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_books_title ON books(title);
+            """
+        )
+
+        notif_cols = {r["name"] for r in conn.execute("PRAGMA table_info(notifications)").fetchall()}
+        if "tag" not in notif_cols:
+            conn.execute("ALTER TABLE notifications ADD COLUMN tag TEXT NOT NULL DEFAULT 'Notice'")
+        if "image" not in notif_cols:
+            conn.execute("ALTER TABLE notifications ADD COLUMN image TEXT NOT NULL DEFAULT ''")
+
+        # Seed users idempotently
+        user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        if user_count == 0:
+            seed_users = [
+                ("USR-1000", "Amina Karim", "student@kiu.edu.pk", "KIU-2024-CS-101", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "5th", "Active", "2026-09-01"),
+                ("USR-2000", "Dr. Tariq Mehmood", "admin@kiu.edu.pk", None, "admin.kiu", _hash_password("Admin@123"), "admin", "Library Administration", "Central Library", "Staff", "Active", "2026-08-15"),
+                ("USR-1001", "Zainab Abbas", "zainab.abbas@kiu.edu.pk", "KIU-2023-CS-014", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "7th", "Active", "2026-09-02"),
+                ("USR-1002", "Hamza Ali Shah", "hamza.shah@kiu.edu.pk", "KIU-2024-EE-029", None, _hash_password("Student@123"), "student", "BS Electrical Engineering", "Engineering", "5th", "Active", "2026-09-03"),
+                ("USR-1003", "Sanaullah Baig", "sanaullah.baig@kiu.edu.pk", "KIU-2025-MT-008", None, _hash_password("Student@123"), "student", "BS Mathematics", "Mathematics", "3rd", "Active", "2026-09-05"),
+                ("USR-1004", "Mehwish Jan", "mehwish.jan@kiu.edu.pk", "KIU-2023-PH-041", None, _hash_password("Student@123"), "student", "BS Physics", "Science", "7th", "Active", "2026-09-07"),
+                ("USR-1005", "Bilal Hussain", "bilal.hussain@kiu.edu.pk", "KIU-2024-IR-019", None, _hash_password("Student@123"), "student", "BS International Relations", "Social Sciences", "5th", "Active", "2026-09-10"),
+                ("USR-1006", "Fariha Noor", "fariha.noor@kiu.edu.pk", "KIU-2025-EN-033", None, _hash_password("Student@123"), "student", "BS English Literature", "Literature", "3rd", "Inactive", "2026-09-12"),
+            ]
+            conn.executemany(
+                """
+                INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                seed_users,
+            )
+
+        # Safely seed full 780-item A-Z catalog + 300 real books + 28 programming CS books (1,108 total) preserving user-added rows
+        current_book_count = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
+        if current_book_count < 1108:
+            existing_book_ids = {r["id"] for r in conn.execute("SELECT id FROM books").fetchall()}
+            existing_isbns = {r["isbn"] for r in conn.execute("SELECT isbn FROM books").fetchall()}
+            existing_titles_by_cat = {
+                (r["category"], r["resourceType"], r["title"].strip().lower())
+                for r in conn.execute("SELECT category, resourceType, title FROM books").fetchall()
+                if r["title"]
+            }
+            existing_slots = {
+                (r["category"], r["resourceType"], r["title"].strip()[0].upper())
+                for r in conn.execute("SELECT category, resourceType, title FROM books").fetchall()
+                if r["title"] and r["title"].strip()
+            }
+
+            to_insert = []
+            for row in _build_full_catalog_780():
+                book_id, title, author, isbn, category, resource_type, status, added_at = row
+                slot = (category, resource_type, title.strip()[0].upper())
+                if book_id in existing_book_ids or isbn in existing_isbns or slot in existing_slots:
+                    continue
+                existing_book_ids.add(book_id)
+                existing_isbns.add(isbn)
+                existing_slots.add(slot)
+                existing_titles_by_cat.add((category, resource_type, title.strip().lower()))
+                to_insert.append(row)
+
+            for row in _build_extra_300_books() + _build_programming_cs_books():
+                book_id, title, author, isbn, category, resource_type, status, added_at = row
+                title_key = (category, resource_type, title.strip().lower())
+                if book_id in existing_book_ids or isbn in existing_isbns or title_key in existing_titles_by_cat:
+                    continue
+                existing_book_ids.add(book_id)
+                existing_isbns.add(isbn)
+                existing_titles_by_cat.add(title_key)
+                to_insert.append(row)
+
+            if to_insert:
+                conn.executemany(
+                    """
+                    INSERT INTO books (id, title, author, isbn, category, resourceType, status, addedAt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    to_insert,
+                )
+
+        # Seed borrowings idempotently
+        borrowing_count = conn.execute("SELECT COUNT(*) FROM borrowings").fetchone()[0]
+        if borrowing_count == 0:
+            seed_borrowings = [
+                ("BR-1021", "KIU-2024-CS-101", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned"),
+                ("BR-1022", "KIU-2023-CS-014", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue"),
+                ("BR-1023", "KIU-2024-CS-101", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon"),
+                ("BR-1024", "KIU-2025-MT-008", "BK-1004", "2026-11-22", "2026-12-06", None, "Active"),
+                ("BR-1025", "KIU-2024-EE-029", "BK-1006", "2026-11-25", "2026-12-09", None, "Active"),
+            ]
+            conn.executemany(
+                """
+                INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                seed_borrowings,
+            )
+
+        # Safely insert any missing seed notifications even if kiu_library.db already existed
+        existing_notifs = {
+            r["id"]: dict(r)
+            for r in conn.execute("SELECT id, title, tag, image FROM notifications").fetchall()
+        }
+        existing_notif_titles = {
+            (r["title"] or "").strip().lower()
+            for r in existing_notifs.values()
+        }
+        for ntf_id, title, message, notif_type, tag, created_at, image in SEED_NOTIFICATIONS:
+            if ntf_id not in existing_notifs and title.strip().lower() not in existing_notif_titles:
+                conn.execute(
+                    """
+                    INSERT INTO notifications (id, title, message, type, tag, image, createdAt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (ntf_id, title, message, notif_type, tag, image, created_at),
+                )
+                existing_notif_titles.add(title.strip().lower())
+            elif ntf_id in existing_notifs:
+                updates = {}
+                if not existing_notifs[ntf_id].get("image"):
+                    updates["image"] = image
+                if ntf_id in ("NTF-102", "NTF-106", "NTF-107", "NTF-108") and existing_notifs[ntf_id].get("tag") != tag:
+                    updates["tag"] = tag
+                if updates:
+                    set_clause = ", ".join(f"{k} = ?" for k in updates)
+                    conn.execute(
+                        f"UPDATE notifications SET {set_clause} WHERE id = ?",
+                        [*updates.values(), ntf_id],
+                    )
+
+        conn.execute("UPDATE notifications SET tag = 'Library Hours' WHERE type = 'info' AND (tag IS NULL OR tag = '')")
+        conn.execute("UPDATE notifications SET tag = 'New Arrival' WHERE type = 'update' AND (tag IS NULL OR tag = '')")
+
+
+# --- Stats ---
+
+def get_stats() -> dict[str, Any]:
+    with get_connection() as conn:
+        total_books = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
+        available_books = conn.execute("SELECT COUNT(*) FROM books WHERE status = 'Available'").fetchone()[0]
+        borrowed_books = conn.execute("SELECT COUNT(*) FROM books WHERE status = 'Borrowed'").fetchone()[0]
+        registered_students = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'student'").fetchone()[0]
+        active_borrowings = conn.execute(
+            "SELECT COUNT(*) FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')"
+        ).fetchone()[0]
+        overdue_books = conn.execute("SELECT COUNT(*) FROM borrowings WHERE status = 'Overdue'").fetchone()[0]
+
+        cat_rows = conn.execute("SELECT category, COUNT(*) as count FROM books GROUP BY category").fetchall()
+        category_counts = {c: 0 for c in CATEGORIES}
+        for row in cat_rows:
+            category_counts[row["category"]] = row["count"]
+
+        type_rows = conn.execute("SELECT resourceType, COUNT(*) as count FROM books GROUP BY resourceType").fetchall()
+        type_counts = {t: 0 for t in RESOURCE_TYPES}
+        for row in type_rows:
+            type_counts[row["resourceType"]] = row["count"]
+
+        return {
+            "totalBooks": total_books,
+            "availableBooks": available_books,
+            "borrowedBooks": borrowed_books,
+            "registeredStudents": registered_students,
+            "activeBorrowings": active_borrowings,
+            "overdueBooks": overdue_books,
+            "categoryCounts": category_counts,
+            "typeCounts": type_counts,
+        }
+
+
+# --- Auth ---
+
+def _create_session(conn: sqlite3.Connection, user_id: str, remember_me: bool = False) -> str:
+    token = secrets.token_urlsafe(32)
+    days = 30 if remember_me else 1
+    expires_at = _utc_iso(datetime.now(timezone.utc) + timedelta(days=days))
+    conn.execute(
+        "INSERT INTO sessions (token, userId, rememberMe, expiresAt, createdAt) VALUES (?, ?, ?, ?, ?)",
+        (token, user_id, 1 if remember_me else 0, expires_at, _utc_today()),
+    )
+    return token
+
+
+def authenticate_user(
+    identifier: str,
+    password: str,
+    remember_me: bool = False,
+) -> tuple[dict[str, Any] | None, str | None]:
+    ident = identifier.strip().lower()
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM users
+            WHERE lower(email) = ? OR lower(COALESCE(username, '')) = ? OR lower(COALESCE(studentId, '')) = ?
+            """,
+            (ident, ident, ident),
+        ).fetchone()
+        if not row or not verify_password(password, row["password"]):
+            return None, None
+        if row["status"] == "Pending":
+            return sanitize_user(row), "PENDING"
+        if row["status"] != "Active":
+            return sanitize_user(row), "INACTIVE"
+        token = _create_session(conn, row["id"], remember_me=remember_me)
+        return sanitize_user(row), token
+
+
+def register_student(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    full_name = str(payload.get("fullName", "")).strip()
+    email = str(payload.get("email", "")).strip().lower()
+    student_id = str(payload.get("studentId", "")).strip()
+    program = str(payload.get("program", "")).strip()
+    department = str(payload.get("department", "")).strip()
+    semester = str(payload.get("semester", "")).strip()
+    password = str(payload.get("password", ""))
+
+    if not full_name or not email or not student_id or not program or not department or not semester:
+        raise ValueError("Please complete all required student registration fields.")
+    if not _is_valid_university_email(email):
+        raise ValueError("Please use a valid university email address (@kiu.edu.pk).")
+    pw_err = _validate_password_strength(password)
+    if pw_err:
+        raise ValueError(pw_err)
+
+    with get_connection() as conn:
+        if conn.execute("SELECT 1 FROM users WHERE lower(email) = ?", (email,)).fetchone():
+            raise ValueError("This university email is already associated with an account.")
+        if conn.execute("SELECT 1 FROM users WHERE lower(COALESCE(studentId, '')) = ?", (student_id.lower(),)).fetchone():
+            raise ValueError("This student ID is already associated with an account.")
+
+        new_id = _next_id(conn, "users", "USR-", 1007)
+        otp_code = f"{secrets.randbelow(1_000_000):06d}"
+        otp_expires = _utc_iso(datetime.now(timezone.utc) + timedelta(minutes=15))
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, fullName, email, studentId, username, password, role,
+                program, department, semester, status, otpCode, otpExpiresAt, createdAt
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'student', ?, ?, ?, 'Pending', ?, ?, ?)
+            """,
+            (
+                new_id,
+                full_name,
+                email,
+                student_id,
+                None,
+                _hash_password(password),
+                program,
+                department,
+                semester,
+                otp_code,
+                otp_expires,
+                _utc_today(),
+            ),
+        )
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (new_id,)).fetchone()
+        return sanitize_user(row), otp_code  # type: ignore[return-value]
+
+
+def verify_student_otp(
+    email_or_sid: str,
+    code: str,
+    remember_me: bool = False,
+) -> tuple[dict[str, Any], str]:
+    ident = email_or_sid.strip().lower()
+    clean_code = code.strip()
+    if not ident or len(clean_code) != 6 or not clean_code.isdigit():
+        raise ValueError("Please enter the 6-digit verification code.")
+
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM users
+            WHERE role = 'student' AND (lower(email) = ? OR lower(COALESCE(studentId, '')) = ?)
+            """,
+            (ident, ident),
+        ).fetchone()
+        if not row:
+            raise ValueError("Student account not found.")
+        if row["status"] == "Active":
+            token = _create_session(conn, row["id"], remember_me=remember_me)
+            return sanitize_user(row), token  # type: ignore[return-value]
+
+        stored_code = str(row["otpCode"] or "")
+        expires_at = str(row["otpExpiresAt"] or "")
+        if not stored_code or not hmac.compare_digest(clean_code, stored_code):
+            raise ValueError("Invalid verification code. Please check the 6-digit code and try again.")
+        if expires_at and expires_at < _utc_iso():
+            raise ValueError("Verification code expired. Please request a new code.")
+
+        conn.execute(
+            "UPDATE users SET status = 'Active', otpCode = '', otpExpiresAt = '' WHERE id = ?",
+            (row["id"],),
+        )
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+        token = _create_session(conn, row["id"], remember_me=remember_me)
+        return sanitize_user(updated), token  # type: ignore[return-value]
+
+
+def resend_student_otp(email_or_sid: str) -> str:
+    ident = email_or_sid.strip().lower()
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM users
+            WHERE role = 'student' AND (lower(email) = ? OR lower(COALESCE(studentId, '')) = ?)
+            """,
+            (ident, ident),
+        ).fetchone()
+        if not row:
+            raise ValueError("Student account not found.")
+        if row["status"] == "Active":
+            raise ValueError("This account is already verified.")
+        otp_code = f"{secrets.randbelow(1_000_000):06d}"
+        otp_expires = _utc_iso(datetime.now(timezone.utc) + timedelta(minutes=15))
+        conn.execute(
+            "UPDATE users SET otpCode = ?, otpExpiresAt = ? WHERE id = ?",
+            (otp_code, otp_expires, row["id"]),
+        )
+        return otp_code
+
+
+def register_staff(payload: dict[str, Any]) -> dict[str, Any]:
+    full_name = str(payload.get("fullName", "")).strip()
+    username = str(payload.get("username", "")).strip()
+    email = str(payload.get("email", "")).strip().lower()
+    role_raw = str(payload.get("role", "")).strip().lower()
+    staff_code = str(payload.get("staffCode", "")).strip()
+    password = str(payload.get("password", ""))
+
+    role_map = {"administrator": "admin", "admin": "admin", "library staff": "staff", "staff": "staff"}
+    role = role_map.get(role_raw)
+    if not full_name or not username or not email:
+        raise ValueError("Full name, username, and institutional email are required.")
+    if not _is_valid_university_email(email):
+        raise ValueError("Please enter a valid @kiu.edu.pk institutional email address.")
+    if not role:
+        raise ValueError("Please select a valid role (Administrator or Library Staff).")
+    if staff_code.upper() != STAFF_AUTH_CODE:
+        raise ValueError("Invalid Staff Authorization Code. Please verify with KIU Library Administration.")
+    pw_err = _validate_password_strength(password)
+    if pw_err:
+        raise ValueError(pw_err)
+
+    with get_connection() as conn:
+        if conn.execute("SELECT 1 FROM users WHERE lower(email) = ?", (email,)).fetchone():
+            raise ValueError("This institutional email is already registered.")
+        if conn.execute("SELECT 1 FROM users WHERE lower(COALESCE(username, '')) = ?", (username.lower(),)).fetchone():
+            raise ValueError("This username is already taken.")
+
+        new_id = _next_id(conn, "users", "USR-", 2001)
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, fullName, email, studentId, username, password, role,
+                program, department, semester, status, otpCode, otpExpiresAt, createdAt
+            )
+            VALUES (?, ?, ?, NULL, ?, ?, ?, 'Library Administration', 'Central Library', 'Staff', 'Active', '', '', ?)
+            """,
+            (new_id, full_name, email, username, _hash_password(password), role, _utc_today()),
+        )
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (new_id,)).fetchone()
+        return sanitize_user(row)  # type: ignore[return-value]
+
+
+def reset_user_password(identifier: str, new_password: str, portal: str = "") -> dict[str, Any]:
+    ident = identifier.strip().lower()
+    if not ident:
+        raise ValueError("Please enter your email, username, or Student ID.")
+    pw_err = _validate_password_strength(new_password)
+    if pw_err:
+        raise ValueError(pw_err)
+
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM users
+            WHERE lower(email) = ? OR lower(COALESCE(username, '')) = ? OR lower(COALESCE(studentId, '')) = ?
+            """,
+            (ident, ident, ident),
+        ).fetchone()
+        if not row:
+            raise ValueError("No account found matching that email, username, or Student ID.")
+        if portal == "admin" and row["role"] not in ("admin", "staff"):
+            raise ValueError("That account is a student account. Please reset it from the Student Login page.")
+        if portal == "student" and row["role"] != "student":
+            raise ValueError("Staff passwords must be reset from the Admin Portal.")
+
+        conn.execute("UPDATE users SET password = ? WHERE id = ?", (_hash_password(new_password), row["id"]))
+        conn.execute("DELETE FROM sessions WHERE userId = ?", (row["id"],))
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+        return sanitize_user(updated)  # type: ignore[return-value]
+
+
+def get_user_by_token(token: str) -> dict[str, Any] | None:
+    if not token:
+        return None
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT u.*, s.expiresAt AS sessionExpiresAt FROM sessions s
+            JOIN users u ON s.userId = u.id
+            WHERE s.token = ?
+            """,
+            (token,),
+        ).fetchone()
+        if not row:
+            return None
+        expires_at = str(row["sessionExpiresAt"] or "")
+        if expires_at and expires_at < _utc_iso():
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            return None
+        data = sanitize_user(row)
+        if data:
+            data.pop("sessionExpiresAt", None)
+        return data
+
+
+def logout_token(token: str) -> None:
+    if not token:
+        return
+    with get_connection() as conn:
+        conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+
+# --- Users CRUD ---
+
+def list_users(role: str | None = None, query: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+    sql = "SELECT * FROM users WHERE 1=1"
+    params: list[Any] = []
+    if role:
+        sql += " AND role = ?"
+        params.append(role)
+    if status:
+        sql += " AND status = ?"
+        params.append(status)
+    if query:
+        like = f"%{query.strip()}%"
+        sql += " AND (fullName LIKE ? OR email LIKE ? OR COALESCE(studentId, '') LIKE ? OR COALESCE(username, '') LIKE ? OR department LIKE ?)"
+        params.extend([like, like, like, like, like])
+    sql += " ORDER BY createdAt DESC, id DESC"
+    with get_connection() as conn:
+        return [sanitize_user(r) for r in conn.execute(sql, params).fetchall()]  # type: ignore[misc]
+
+
+def get_user(user_id: str) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return sanitize_user(row)
+
+
+def create_user(payload: dict[str, Any]) -> dict[str, Any]:
+    role = payload.get("role", "student")
+    if role not in ("student", "admin", "staff"):
+        raise ValueError("Invalid role")
+    full_name = str(payload.get("fullName", "")).strip()
+    email = str(payload.get("email", "")).strip().lower()
+    password = str(payload.get("password", "")).strip()
+    if not full_name or not email or not password:
+        raise ValueError("fullName, email, and password are required")
+
+    student_id = str(payload.get("studentId") or "").strip() or None
+    username = str(payload.get("username") or "").strip() or None
+    if role == "student" and not student_id:
+        raise ValueError("studentId is required for student accounts")
+    if role in ("admin", "staff") and not username:
+        username = email.split("@")[0]
+
+    with get_connection() as conn:
+        new_id = _next_id(conn, "users", "USR-", 1007 if role == "student" else 2001)
+        created_at = payload.get("createdAt") or _utc_today()
+        status = payload.get("status") or "Active"
+        conn.execute(
+            """
+            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                new_id,
+                full_name,
+                email,
+                student_id,
+                username,
+                _hash_password(password),
+                role,
+                str(payload.get("program", "")).strip(),
+                str(payload.get("department", "")).strip(),
+                str(payload.get("semester", "")).strip(),
+                status,
+                created_at,
+            ),
+        )
+        return sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (new_id,)).fetchone())  # type: ignore[return-value]
+
+
+def update_user(user_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    allowed = ("fullName", "email", "studentId", "username", "role", "program", "department", "semester", "status")
+    updates: list[str] = []
+    params: list[Any] = []
+    for field in allowed:
+        if field in payload:
+            updates.append(f"{field} = ?")
+            val = payload[field]
+            if field == "email" and isinstance(val, str):
+                val = val.strip().lower()
+            params.append(val)
+    if payload.get("password"):
+        updates.append("password = ?")
+        params.append(_hash_password(str(payload["password"])))
+    if not updates:
+        return get_user(user_id)
+    params.append(user_id)
+    with get_connection() as conn:
+        cur = conn.execute(f"UPDATE users SET {', '.join(updates)} WHERE id = ?", params)
+        if cur.rowcount == 0:
+            return None
+        return sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+
+def delete_user(user_id: str) -> bool:
+    with get_connection() as conn:
+        cur = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        return cur.rowcount > 0
+
+
+# --- Books CRUD ---
+
+def _build_books_where(
+    query: str | None = None,
+    category: str | None = None,
+    resource_type: str | None = None,
+    status: str | None = None,
+) -> tuple[str, list[Any]]:
+    where = " WHERE 1=1"
+    params: list[Any] = []
+    q_clean = (query or "").strip()
+    cat_clean = (category or "").strip()
+    type_clean = (resource_type or "").strip()
+    status_clean = (status or "").strip()
+
+    if q_clean:
+        like = f"%{q_clean}%"
+        where += " AND (LOWER(title) LIKE LOWER(?) OR LOWER(author) LIKE LOWER(?) OR LOWER(isbn) LIKE LOWER(?) OR LOWER(category) LIKE LOWER(?) OR LOWER(resourceType) LIKE LOWER(?))"
+        params.extend([like, like, like, like, like])
+    if cat_clean:
+        where += " AND LOWER(TRIM(category)) = LOWER(?)"
+        params.append(cat_clean)
+    if type_clean:
+        where += " AND LOWER(TRIM(resourceType)) = LOWER(?)"
+        params.append(type_clean)
+    if status_clean:
+        status_lower = status_clean.lower()
+        if status_lower in ("available_physical", "available (physical books)"):
+            where += " AND LOWER(TRIM(resourceType)) = 'book' AND LOWER(TRIM(status)) = 'available'"
+        elif status_lower in ("borrowed_physical", "borrowed (physical books)"):
+            where += " AND LOWER(TRIM(resourceType)) = 'book' AND LOWER(TRIM(status)) = 'borrowed'"
+        elif status_lower in ("downloadable", "downloadable (digital)"):
+            where += " AND LOWER(TRIM(resourceType)) IN ('e-book', 'notes', 'papers', 'research')"
+        else:
+            where += " AND LOWER(TRIM(status)) = LOWER(?)"
+            params.append(status_clean)
+    return where, params
+
+
+def list_books(
+    query: str | None = None,
+    category: str | None = None,
+    resource_type: str | None = None,
+    status: str | None = None,
+    sort: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    where, params = _build_books_where(query, category, resource_type, status)
+    sql = f"SELECT * FROM books{where}"
+
+    if sort == "title_asc":
+        sql += " ORDER BY LOWER(title) ASC, id ASC"
+    elif sort == "title_desc":
+        sql += " ORDER BY LOWER(title) DESC, id DESC"
+    else:
+        sql += " ORDER BY addedAt DESC, id DESC"
+
+    if limit is not None and limit > 0:
+        sql += " LIMIT ?"
+        params.append(limit)
+        if offset > 0:
+            sql += " OFFSET ?"
+            params.append(offset)
+    with get_connection() as conn:
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def count_books(
+    query: str | None = None,
+    category: str | None = None,
+    resource_type: str | None = None,
+    status: str | None = None,
+) -> int:
+    where, params = _build_books_where(query, category, resource_type, status)
+    with get_connection() as conn:
+        return int(conn.execute(f"SELECT COUNT(*) FROM books{where}", params).fetchone()[0])
+
+
+def get_book(book_id: str) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def create_book(payload: dict[str, Any]) -> dict[str, Any]:
+    title = str(payload.get("title", "")).strip()
+    author = str(payload.get("author", "")).strip()
+    isbn = str(payload.get("isbn", "")).strip()
+    category = str(payload.get("category", "")).strip()
+    resource_type = str(payload.get("resourceType") or "Book").strip()
+    if not title or not author or not isbn or category not in CATEGORIES:
+        raise ValueError("Valid title, author, isbn, and category are required")
+    if resource_type not in RESOURCE_TYPES:
+        raise ValueError("Invalid resourceType")
+    status = payload.get("status") or "Available"
+    if status not in ("Available", "Borrowed"):
+        raise ValueError("Invalid book status")
+    added_at = payload.get("addedAt") or _utc_today()
+
+    with get_connection() as conn:
+        new_id = _next_id(conn, "books", "BK-", 1001)
+        conn.execute(
+            "INSERT INTO books (id, title, author, isbn, category, resourceType, status, addedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (new_id, title, author, isbn, category, resource_type, status, added_at),
+        )
+        return dict(conn.execute("SELECT * FROM books WHERE id = ?", (new_id,)).fetchone())
+
+
+def update_book(book_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    allowed = ("title", "author", "isbn", "category", "resourceType", "status", "addedAt")
+    updates: list[str] = []
+    params: list[Any] = []
+    for field in allowed:
+        if field in payload:
+            updates.append(f"{field} = ?")
+            params.append(payload[field])
+    if not updates:
+        return get_book(book_id)
+    params.append(book_id)
+    with get_connection() as conn:
+        cur = conn.execute(f"UPDATE books SET {', '.join(updates)} WHERE id = ?", params)
+        if cur.rowcount == 0:
+            return None
+        return dict(conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone())
+
+
+def delete_book(book_id: str) -> bool:
+    with get_connection() as conn:
+        cur = conn.execute("DELETE FROM books WHERE id = ?", (book_id,))
+        return cur.rowcount > 0
+
+
+# --- Borrowings CRUD ---
+
+def list_borrowings(student_id: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+    sql = """
+        SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+               u.fullName AS studentName, u.email AS studentEmail
+        FROM borrowings b
+        LEFT JOIN books bk ON b.bookId = bk.id
+        LEFT JOIN users u ON b.studentId = u.studentId
+        WHERE 1=1
+    """
+    params: list[Any] = []
+    if student_id:
+        sql += " AND b.studentId = ?"
+        params.append(student_id)
+    if status:
+        sql += " AND b.status = ?"
+        params.append(status)
+    sql += " ORDER BY b.issueDate DESC, b.id DESC"
+    with get_connection() as conn:
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def create_borrowing(payload: dict[str, Any]) -> dict[str, Any]:
+    student_id = str(payload.get("studentId", "")).strip()
+    book_id = str(payload.get("bookId", "")).strip()
+    issue_date = str(payload.get("issueDate") or _utc_today()).strip()
+    due_date = str(payload.get("dueDate", "")).strip()
+    status = str(payload.get("status") or "Active").strip()
+    if not student_id or not book_id or not due_date:
+        raise ValueError("studentId, bookId, and dueDate are required")
+    if status not in ("Active", "Due Soon", "Overdue", "Returned"):
+        raise ValueError("Invalid borrowing status")
+
+    with get_connection() as conn:
+        book = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+        if not book:
+            raise ValueError("Book not found")
+        new_id = _next_id(conn, "borrowings", "BR-", 1021)
+        return_date = payload.get("returnDate")
+        conn.execute(
+            """
+            INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (new_id, student_id, book_id, issue_date, due_date, return_date, status),
+        )
+        book_status = "Available" if status == "Returned" else "Borrowed"
+        conn.execute("UPDATE books SET status = ? WHERE id = ?", (book_status, book_id))
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (new_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def update_borrowing(borrowing_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM borrowings WHERE id = ?", (borrowing_id,)).fetchone()
+        if not existing:
+            return None
+        allowed = ("studentId", "bookId", "issueDate", "dueDate", "returnDate", "status")
+        updates: list[str] = []
+        params: list[Any] = []
+        for field in allowed:
+            if field in payload:
+                updates.append(f"{field} = ?")
+                params.append(payload[field])
+        if payload.get("status") == "Returned" and "returnDate" not in payload and not existing["returnDate"]:
+            updates.append("returnDate = ?")
+            params.append(_utc_today())
+        if updates:
+            params.append(borrowing_id)
+            conn.execute(f"UPDATE borrowings SET {', '.join(updates)} WHERE id = ?", params)
+        updated = conn.execute("SELECT * FROM borrowings WHERE id = ?", (borrowing_id,)).fetchone()
+        book_status = "Available" if updated["status"] == "Returned" else "Borrowed"
+        conn.execute("UPDATE books SET status = ? WHERE id = ?", (book_status, updated["bookId"]))
+        return dict(updated)
+
+
+def delete_borrowing(borrowing_id: str) -> bool:
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM borrowings WHERE id = ?", (borrowing_id,)).fetchone()
+        if not existing:
+            return False
+        cur = conn.execute("DELETE FROM borrowings WHERE id = ?", (borrowing_id,))
+        if cur.rowcount > 0 and existing["status"] != "Returned":
+            conn.execute("UPDATE books SET status = 'Available' WHERE id = ?", (existing["bookId"],))
+        return cur.rowcount > 0
+
+
+# --- Notifications CRUD ---
+
+def list_notifications(limit: int | None = None) -> list[dict[str, Any]]:
+    sql = "SELECT * FROM notifications ORDER BY createdAt DESC, id DESC"
+    params: list[Any] = []
+    if limit is not None and limit > 0:
+        sql += " LIMIT ?"
+        params.append(limit)
+    with get_connection() as conn:
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def create_notification(payload: dict[str, Any]) -> dict[str, Any]:
+    title = str(payload.get("title", "")).strip()
+    message = str(payload.get("message", "")).strip()
+    notif_type = str(payload.get("type") or "info").strip()
+    tag = str(payload.get("tag") or ("Library Hours" if notif_type == "info" else "New Arrival" if notif_type == "update" else "Notice")).strip()
+    image = str(payload.get("image") or "").strip()
+    if not title or not message or notif_type not in ("info", "warning", "update"):
+        raise ValueError("Valid title, message, and type are required")
+    created_at = payload.get("createdAt") or _utc_today()
+    with get_connection() as conn:
+        new_id = _next_id(conn, "notifications", "NTF-", 101)
+        conn.execute(
+            "INSERT INTO notifications (id, title, message, type, tag, image, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (new_id, title, message, notif_type, tag, image, created_at),
+        )
+        return dict(conn.execute("SELECT * FROM notifications WHERE id = ?", (new_id,)).fetchone())
+
+
+def update_notification(notif_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    allowed = ("title", "message", "type", "tag", "image", "createdAt")
+    updates: list[str] = []
+    params: list[Any] = []
+    for field in allowed:
+        if field in payload:
+            updates.append(f"{field} = ?")
+            params.append(payload[field])
+    if not updates:
+        with get_connection() as conn:
+            row = conn.execute("SELECT * FROM notifications WHERE id = ?", (notif_id,)).fetchone()
+            return dict(row) if row else None
+    params.append(notif_id)
+    with get_connection() as conn:
+        cur = conn.execute(f"UPDATE notifications SET {', '.join(updates)} WHERE id = ?", params)
+        if cur.rowcount == 0:
+            return None
+        return dict(conn.execute("SELECT * FROM notifications WHERE id = ?", (notif_id,)).fetchone())
+
+
+def delete_notification(notif_id: str) -> bool:
+    with get_connection() as conn:
+        cur = conn.execute("DELETE FROM notifications WHERE id = ?", (notif_id,))
+        return cur.rowcount > 0
+
+
+# --- Student Bookmarks & Profile Portal ---
+
+def list_user_bookmark_ids(user_id: str) -> list[str]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+            (user_id,),
+        ).fetchall()
+        return [str(r["bookId"]) for r in rows]
+
+
+def toggle_bookmark(user_id: str, book_id: str) -> dict[str, Any]:
+    with get_connection() as conn:
+        book = conn.execute("SELECT id FROM books WHERE id = ?", (book_id,)).fetchone()
+        if not book:
+            raise ValueError("Book not found")
+        existing = conn.execute(
+            "SELECT id FROM bookmarks WHERE userId = ? AND bookId = ?",
+            (user_id, book_id),
+        ).fetchone()
+        if existing:
+            conn.execute("DELETE FROM bookmarks WHERE id = ?", (existing["id"],))
+            saved = False
+        else:
+            bm_id = f"BM-{secrets.token_hex(6).upper()}"
+            conn.execute(
+                "INSERT INTO bookmarks (id, userId, bookId, createdAt) VALUES (?, ?, ?, ?)",
+                (bm_id, user_id, book_id, _utc_today()),
+            )
+            saved = True
+        ids = [
+            str(r["bookId"])
+            for r in conn.execute(
+                "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+                (user_id,),
+            ).fetchall()
+        ]
+        return {"saved": saved, "bookIds": ids}
+
+
+def remove_bookmark(user_id: str, book_id: str) -> dict[str, Any]:
+    with get_connection() as conn:
+        cur = conn.execute(
+            "DELETE FROM bookmarks WHERE userId = ? AND bookId = ?",
+            (user_id, book_id),
+        )
+        ids = [
+            str(r["bookId"])
+            for r in conn.execute(
+                "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+                (user_id,),
+            ).fetchall()
+        ]
+        return {"removed": cur.rowcount > 0, "bookIds": ids}
+
+
+def _compute_days_remaining(due_date_str: str | None) -> int | None:
+    if not due_date_str:
+        return None
+    try:
+        due_date = datetime.strptime(due_date_str[:10], "%Y-%m-%d").date()
+        today = datetime.now(timezone.utc).date()
+        return (due_date - today).days
+    except ValueError:
+        return None
+
+
+def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not user_row:
+            return None
+        user = sanitize_user(user_row)
+        student_id = (user or {}).get("studentId") or ""
+
+        borrowings: list[dict[str, Any]] = []
+        if student_id:
+            rows = conn.execute(
+                """
+                SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                       bk.category AS bookCategory, bk.resourceType AS bookResourceType, bk.status AS bookStatus
+                FROM borrowings b
+                LEFT JOIN books bk ON b.bookId = bk.id
+                WHERE b.studentId = ?
+                ORDER BY b.issueDate DESC, b.id DESC
+                """,
+                (student_id,),
+            ).fetchall()
+            borrowings = [dict(r) for r in rows]
+
+        active_borrowings: list[dict[str, Any]] = []
+        history_borrowings: list[dict[str, Any]] = []
+        due_soon_or_overdue = 0
+
+        for item in borrowings:
+            if item.get("status") == "Returned":
+                history_borrowings.append(item)
+            else:
+                days_rem = _compute_days_remaining(item.get("dueDate"))
+                item["daysRemaining"] = days_rem
+                if item.get("status") in ("Due Soon", "Overdue") or (days_rem is not None and days_rem <= 3):
+                    due_soon_or_overdue += 1
+                active_borrowings.append(item)
+
+        bm_rows = conn.execute(
+            """
+            SELECT bm.id AS bookmarkId, bm.createdAt AS savedAt, bk.*
+            FROM bookmarks bm
+            INNER JOIN books bk ON bm.bookId = bk.id
+            WHERE bm.userId = ?
+            ORDER BY bm.createdAt DESC, bm.rowid DESC
+            """,
+            (user_id,),
+        ).fetchall()
+        bookmarks = [dict(r) for r in bm_rows]
+
+        req_rows = conn.execute(
+            """
+            SELECT * FROM book_requests
+            WHERE userId = ?
+            ORDER BY createdAt DESC, rowid DESC
+            """,
+            (user_id,),
+        ).fetchall()
+        book_requests = [dict(r) for r in req_rows]
+
+        return {
+            "user": user,
+            "stats": {
+                "currentlyBorrowed": len(active_borrowings),
+                "dueSoonOrOverdue": due_soon_or_overdue,
+                "totalReturned": len(history_borrowings),
+                "savedCount": len(bookmarks),
+                "bookRequestsCount": len(book_requests),
+            },
+            "activeBorrowings": active_borrowings,
+            "historyBorrowings": history_borrowings,
+            "bookmarks": bookmarks,
+            "bookRequests": book_requests,
+        }
+
+
+def update_student_profile(user_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    allowed = ("program", "department", "semester")
+    updates: list[str] = []
+    params: list[Any] = []
+    for field in allowed:
+        if field in payload:
+            updates.append(f"{field} = ?")
+            params.append(str(payload[field] or "").strip())
+
+    new_password = str(payload.get("password") or "").strip()
+    if new_password:
+        pw_err = _validate_password_strength(new_password)
+        if pw_err:
+            raise ValueError(pw_err)
+        updates.append("password = ?")
+        params.append(_hash_password(new_password))
+
+    if not updates:
+        return get_user(user_id)
+
+    params.append(user_id)
+    with get_connection() as conn:
+        cur = conn.execute(f"UPDATE users SET {', '.join(updates)} WHERE id = ?", params)
+        if cur.rowcount == 0:
+            return None
+        return sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+
+def create_book_request(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    book_title = str(payload.get("bookTitle") or payload.get("book_title") or "").strip()
+    author = str(payload.get("author") or "").strip()
+    isbn_edition = str(payload.get("isbnEdition") or payload.get("isbn_edition") or "").strip()
+    notes = str(payload.get("notes") or "").strip()
+    if not book_title or not author:
+        raise ValueError("Book Title and Author are required")
+
+    req_id = f"REQ-{secrets.token_hex(4).upper()}"
+    created_at = _utc_today()
+    user_id = str(user["id"])
+    student_name = str(user.get("fullName") or user.get("username") or "KIU Member").strip()
+    student_id = str(user.get("studentId") or "").strip()
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO book_requests (
+                id, userId, studentName, studentId, bookTitle, author, isbnEdition, notes, status, createdAt
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
+            """,
+            (req_id, user_id, student_name, student_id, book_title, author, isbn_edition, notes, created_at),
+        )
+        row = conn.execute("SELECT * FROM book_requests WHERE id = ?", (req_id,)).fetchone()
+        return dict(row)
+
+
+def list_user_book_requests(user_id: str) -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM book_requests WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+            (user_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
