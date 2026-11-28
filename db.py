@@ -1130,23 +1130,34 @@ def init_db() -> None:
                     to_insert,
                 )
 
-        # Seed borrowings idempotently
+        # Seed diverse 2026 borrowings idempotently (ensure at least 10 realistic records & synced book statuses)
         borrowing_count = conn.execute("SELECT COUNT(*) FROM borrowings").fetchone()[0]
-        if borrowing_count == 0:
+        if borrowing_count < 8:
+            existing_br_ids = {r["id"] for r in conn.execute("SELECT id FROM borrowings").fetchall()}
             seed_borrowings = [
                 ("BR-1021", "KIU-2024-CS-101", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned"),
                 ("BR-1022", "KIU-2023-CS-014", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue"),
                 ("BR-1023", "KIU-2024-CS-101", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon"),
                 ("BR-1024", "KIU-2025-MT-008", "BK-1004", "2026-11-22", "2026-12-06", None, "Active"),
                 ("BR-1025", "KIU-2024-EE-029", "BK-1006", "2026-11-25", "2026-12-09", None, "Active"),
+                ("BR-1026", "KIU-2023-PH-041", "BK-1008", "2026-11-14", "2026-11-28", None, "Due Soon"),
+                ("BR-1027", "KIU-2024-IR-019", "BK-1007", "2026-11-04", "2026-11-18", None, "Overdue"),
+                ("BR-1028", "KIU-2025-MT-008", "BK-1005", "2026-11-20", "2026-12-10", None, "Active"),
+                ("BR-1029", "KIU-2025-EN-033", "BK-1010", "2026-11-06", "2026-11-20", "2026-11-19", "Returned"),
+                ("BR-1030", "KIU-2024-IR-019", "BK-1012", "2026-11-01", "2026-11-15", "2026-11-14", "Returned"),
             ]
-            conn.executemany(
-                """
-                INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                seed_borrowings,
-            )
+            inserted_brs = [row for row in seed_borrowings if row[0] not in existing_br_ids]
+            if inserted_brs:
+                conn.executemany(
+                    """
+                    INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    inserted_brs,
+                )
+                for _, _, book_id, _, _, _, br_status in inserted_brs:
+                    if br_status != "Returned":
+                        conn.execute("UPDATE books SET status = 'Borrowed' WHERE id = ?", (book_id,))
 
         # Safely insert any missing seed notifications even if kiu_library.db already existed
         existing_notifs = {
@@ -2066,3 +2077,484 @@ def list_user_book_requests(user_id: str) -> list[dict[str, Any]]:
             (user_id,),
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+# --- Admin Student Management & Borrowing Operations ---
+
+def list_students_admin(
+    query: str | None = None,
+    department: str | None = None,
+    program: str | None = None,
+    semester: str | None = None,
+    status: str | None = None,
+    page: int = 1,
+    limit: int = 10,
+) -> dict[str, Any]:
+    today_str = _utc_today()
+    with get_connection() as conn:
+        student_rows = conn.execute(
+            "SELECT * FROM users WHERE role = 'student' ORDER BY createdAt DESC, id DESC"
+        ).fetchall()
+        borrowing_rows = conn.execute(
+            "SELECT studentId, status, dueDate FROM borrowings"
+        ).fetchall()
+
+    active_by_sid: dict[str, int] = {}
+    overdue_by_sid: dict[str, int] = {}
+    for br in borrowing_rows:
+        sid = str(br["studentId"] or "").strip()
+        if not sid:
+            continue
+        br_status = str(br["status"] or "").strip()
+        due_str = str(br["dueDate"] or "")[:10]
+        if br_status != "Returned":
+            active_by_sid[sid] = active_by_sid.get(sid, 0) + 1
+            if br_status == "Overdue" or (due_str and due_str < today_str):
+                overdue_by_sid[sid] = overdue_by_sid.get(sid, 0) + 1
+
+    enriched: list[dict[str, Any]] = []
+    dept_set: set[str] = set()
+    prog_set: set[str] = set()
+    sem_set: set[str] = set()
+    total_active_status = 0
+    total_borrowing_students = 0
+    total_overdue_students = 0
+
+    for row in student_rows:
+        u = sanitize_user(row)
+        if not u:
+            continue
+        sid = str(u.get("studentId") or "").strip()
+        books_borrowed = active_by_sid.get(sid, 0)
+        overdue_cnt = overdue_by_sid.get(sid, 0)
+        raw_status = str(u.get("status") or "Active").strip()
+
+        if raw_status == "Inactive":
+            display_status = "Inactive"
+        elif overdue_cnt > 0:
+            display_status = "Overdue"
+        else:
+            display_status = raw_status
+
+        if raw_status == "Active":
+            total_active_status += 1
+        if books_borrowed > 0:
+            total_borrowing_students += 1
+        if overdue_cnt > 0:
+            total_overdue_students += 1
+
+        if u.get("department"):
+            dept_set.add(str(u["department"]).strip())
+        if u.get("program"):
+            prog_set.add(str(u["program"]).strip())
+        if u.get("semester"):
+            sem_set.add(str(u["semester"]).strip())
+
+        u["booksBorrowed"] = books_borrowed
+        u["overdueCount"] = overdue_cnt
+        u["displayStatus"] = display_status
+        enriched.append(u)
+
+    q_clean = (query or "").strip().lower()
+    dept_clean = (department or "").strip().lower()
+    prog_clean = (program or "").strip().lower()
+    sem_clean = (semester or "").strip().lower()
+    status_clean = (status or "").strip().lower()
+
+    filtered: list[dict[str, Any]] = []
+    for u in enriched:
+        if q_clean:
+            haystack = " ".join(
+                [
+                    str(u.get("fullName") or ""),
+                    str(u.get("studentId") or ""),
+                    str(u.get("email") or ""),
+                    str(u.get("program") or ""),
+                    str(u.get("department") or ""),
+                ]
+            ).lower()
+            if q_clean not in haystack:
+                continue
+        if dept_clean and str(u.get("department") or "").strip().lower() != dept_clean:
+            continue
+        if prog_clean and str(u.get("program") or "").strip().lower() != prog_clean:
+            continue
+        if sem_clean and str(u.get("semester") or "").strip().lower() != sem_clean:
+            continue
+        if status_clean:
+            if status_clean == "overdue":
+                if u["displayStatus"] != "Overdue":
+                    continue
+            elif status_clean == "active":
+                if str(u.get("status") or "").lower() != "active":
+                    continue
+            elif str(u.get("displayStatus") or "").lower() != status_clean and str(u.get("status") or "").lower() != status_clean:
+                continue
+        filtered.append(u)
+
+    safe_limit = max(1, min(100, int(limit or 10)))
+    total = len(filtered)
+    total_pages = max(1, (total + safe_limit - 1) // safe_limit)
+    safe_page = max(1, min(int(page or 1), total_pages))
+    offset = (safe_page - 1) * safe_limit
+
+    return {
+        "students": filtered[offset : offset + safe_limit],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "totalPages": total_pages,
+        "stats": {
+            "totalStudents": len(enriched),
+            "activeStudents": total_active_status,
+            "currentlyBorrowing": total_borrowing_students,
+            "overdue": total_overdue_students,
+        },
+        "filterOptions": {
+            "departments": sorted(dept_set),
+            "programs": sorted(prog_set),
+            "semesters": sorted(sem_set),
+        },
+    }
+
+
+def create_student_admin(payload: dict[str, Any]) -> dict[str, Any]:
+    full_name = str(payload.get("fullName") or "").strip()
+    email = str(payload.get("email") or "").strip().lower()
+    student_id = str(payload.get("studentId") or "").strip()
+    program = str(payload.get("program") or "").strip()
+    department = str(payload.get("department") or "").strip()
+    semester = str(payload.get("semester") or "").strip()
+    password = str(payload.get("password") or "").strip() or "Student@123"
+    status = str(payload.get("status") or "Active").strip()
+
+    if not full_name or not email or not student_id:
+        raise ValueError("Student ID, Full Name, and University Email are required")
+    if status not in ("Active", "Inactive"):
+        status = "Active"
+
+    with get_connection() as conn:
+        if conn.execute("SELECT 1 FROM users WHERE LOWER(email) = LOWER(?)", (email,)).fetchone():
+            raise ValueError("A user with this University Email already exists")
+        if conn.execute("SELECT 1 FROM users WHERE LOWER(studentId) = LOWER(?)", (student_id,)).fetchone():
+            raise ValueError("A student with this Student ID already exists")
+
+        new_id = _next_id(conn, "users", "USR-", 1007)
+        created_at = _utc_today()
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, fullName, email, studentId, username, password,
+                role, program, department, semester, status, createdAt
+            )
+            VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, ?)
+            """,
+            (
+                new_id,
+                full_name,
+                email,
+                student_id,
+                _hash_password(password),
+                program,
+                department,
+                semester,
+                status,
+                created_at,
+            ),
+        )
+        return sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (new_id,)).fetchone())  # type: ignore[return-value]
+
+
+def list_borrowings_admin(
+    tab: str = "current",
+    query: str | None = None,
+    status: str | None = None,
+    date_filter: str | None = None,
+    student_id: str | None = None,
+    book_id: str | None = None,
+    page: int = 1,
+    limit: int = 10,
+) -> dict[str, Any]:
+    today_date = datetime.now(timezone.utc).date()
+    today_str = today_date.strftime("%Y-%m-%d")
+    month_prefix = today_str[:7]
+
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   bk.category AS bookCategory, bk.resourceType AS bookResourceType,
+                   u.fullName AS studentName, u.email AS studentEmail, u.department AS studentDepartment
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            ORDER BY b.issueDate DESC, b.id DESC
+            """
+        ).fetchall()
+
+    all_records: list[dict[str, Any]] = []
+    active_count = 0
+    due_today_count = 0
+    overdue_count = 0
+    returned_month_count = 0
+
+    for r in rows:
+        item = dict(r)
+        days_rem = _compute_days_remaining(item.get("dueDate"))
+        due_day = str(item.get("dueDate") or "")[:10]
+        raw_status = str(item.get("status") or "Active").strip()
+
+        if raw_status == "Returned":
+            days_overdue = 0
+            eff_status = "Returned"
+            ret_str = str(item.get("returnDate") or item.get("dueDate") or "")
+            if ret_str.startswith(month_prefix):
+                returned_month_count += 1
+        else:
+            active_count += 1
+            if due_day == today_str:
+                due_today_count += 1
+            if days_rem is not None and days_rem < 0:
+                days_overdue = abs(days_rem)
+                eff_status = "Overdue"
+            elif raw_status == "Overdue":
+                days_overdue = max(1, abs(days_rem) if days_rem is not None else 1)
+                eff_status = "Overdue"
+            elif days_rem is not None and days_rem <= 2:
+                days_overdue = 0
+                eff_status = "Due Soon"
+            else:
+                days_overdue = 0
+                eff_status = raw_status
+
+            if eff_status == "Overdue":
+                overdue_count += 1
+
+        item["daysRemaining"] = days_rem
+        item["daysOverdue"] = days_overdue
+        item["effectiveStatus"] = eff_status
+        item["isDueToday"] = raw_status != "Returned" and due_day == today_str
+        all_records.append(item)
+
+    tab_clean = (tab or "current").strip().lower()
+    q_clean = (query or "").strip().lower()
+    status_clean = (status or "").strip().lower()
+    date_clean = (date_filter or "").strip()
+    sid_clean = (student_id or "").strip().lower()
+    bid_clean = (book_id or "").strip().lower()
+
+    filtered: list[dict[str, Any]] = []
+    for item in all_records:
+        eff = str(item["effectiveStatus"]).lower()
+        if tab_clean == "current":
+            if eff == "returned":
+                continue
+        elif tab_clean == "overdue":
+            if eff != "overdue":
+                continue
+        elif tab_clean == "history":
+            pass  # History supports viewing returned & past records, filterable by status
+
+        if status_clean and eff != status_clean and str(item.get("status") or "").lower() != status_clean:
+            continue
+        if sid_clean and str(item.get("studentId") or "").lower() != sid_clean:
+            continue
+        if bid_clean and str(item.get("bookId") or "").lower() != bid_clean:
+            continue
+        if date_clean:
+            if not (
+                str(item.get("issueDate") or "").startswith(date_clean)
+                or str(item.get("dueDate") or "").startswith(date_clean)
+                or str(item.get("returnDate") or "").startswith(date_clean)
+            ):
+                continue
+        if q_clean:
+            haystack = " ".join(
+                [
+                    str(item.get("id") or ""),
+                    str(item.get("studentId") or ""),
+                    str(item.get("studentName") or ""),
+                    str(item.get("bookId") or ""),
+                    str(item.get("bookTitle") or ""),
+                    str(item.get("bookAuthor") or ""),
+                ]
+            ).lower()
+            if q_clean not in haystack:
+                continue
+        filtered.append(item)
+
+    if tab_clean == "history":
+        filtered.sort(key=lambda x: (str(x.get("returnDate") or x.get("issueDate") or ""), str(x.get("id") or "")), reverse=True)
+
+    safe_limit = max(1, min(100, int(limit or 10)))
+    total = len(filtered)
+    total_pages = max(1, (total + safe_limit - 1) // safe_limit)
+    safe_page = max(1, min(int(page or 1), total_pages))
+    offset = (safe_page - 1) * safe_limit
+
+    return {
+        "borrowings": filtered[offset : offset + safe_limit],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "totalPages": total_pages,
+        "stats": {
+            "activeBorrowings": active_count,
+            "dueToday": due_today_count,
+            "overdue": overdue_count,
+            "returnedThisMonth": returned_month_count,
+        },
+    }
+
+
+def issue_borrowing(payload: dict[str, Any]) -> dict[str, Any]:
+    student_id = str(payload.get("studentId") or "").strip()
+    book_id = str(payload.get("bookId") or "").strip()
+    issue_date = str(payload.get("issueDate") or _utc_today()).strip()
+    due_date = str(payload.get("dueDate") or "").strip()
+    if not due_date:
+        try:
+            base_dt = datetime.strptime(issue_date[:10], "%Y-%m-%d").date()
+        except ValueError:
+            base_dt = datetime.now(timezone.utc).date()
+            issue_date = base_dt.strftime("%Y-%m-%d")
+        due_date = (base_dt + timedelta(days=14)).strftime("%Y-%m-%d")
+
+    if not student_id or not book_id:
+        raise ValueError("Student and Physical Book selection are required")
+
+    with get_connection() as conn:
+        student = conn.execute(
+            "SELECT * FROM users WHERE LOWER(studentId) = LOWER(?) AND role = 'student'",
+            (student_id,),
+        ).fetchone()
+        if not student:
+            raise ValueError("Selected student account was not found")
+
+        book = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+        if not book:
+            raise ValueError("Selected book was not found")
+        if str(book["resourceType"] or "Book").strip().lower() != "book":
+            raise ValueError("Only physical library Books can be issued (digital resources are downloadable)")
+        if str(book["status"] or "").strip() != "Available":
+            raise ValueError("This physical book is currently Borrowed and unavailable for issue")
+
+        new_id = _next_id(conn, "borrowings", "BR-", 1021)
+        conn.execute(
+            """
+            INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status)
+            VALUES (?, ?, ?, ?, ?, NULL, 'Active')
+            """,
+            (new_id, student["studentId"], book["id"], issue_date, due_date),
+        )
+        conn.execute("UPDATE books SET status = 'Borrowed' WHERE id = ?", (book["id"],))
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   u.fullName AS studentName, u.email AS studentEmail
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (new_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def return_borrowing(borrowing_id: str) -> dict[str, Any] | None:
+    bid = str(borrowing_id or "").strip()
+    if not bid:
+        raise ValueError("Borrowing ID is required")
+    today_str = _utc_today()
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM borrowings WHERE id = ?", (bid,)).fetchone()
+        if not existing:
+            return None
+        conn.execute(
+            "UPDATE borrowings SET status = 'Returned', returnDate = ? WHERE id = ?",
+            (today_str, bid),
+        )
+        conn.execute("UPDATE books SET status = 'Available' WHERE id = ?", (existing["bookId"],))
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   u.fullName AS studentName, u.email AS studentEmail
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        return dict(row)
+
+
+def extend_borrowing_due_date(borrowing_id: str, days: int = 7, new_due_date: str | None = None) -> dict[str, Any] | None:
+    bid = str(borrowing_id or "").strip()
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM borrowings WHERE id = ?", (bid,)).fetchone()
+        if not existing:
+            return None
+        if existing["status"] == "Returned":
+            raise ValueError("Cannot extend a borrowing that has already been returned")
+
+        if new_due_date and str(new_due_date).strip():
+            next_due = str(new_due_date).strip()[:10]
+        else:
+            today_d = datetime.now(timezone.utc).date()
+            try:
+                cur_d = datetime.strptime(str(existing["dueDate"])[:10], "%Y-%m-%d").date()
+            except ValueError:
+                cur_d = today_d
+            base_d = max(today_d, cur_d)
+            next_due = (base_d + timedelta(days=max(1, int(days or 7)))).strftime("%Y-%m-%d")
+
+        rem = _compute_days_remaining(next_due)
+        next_status = "Due Soon" if rem is not None and rem <= 2 else "Active"
+        conn.execute(
+            "UPDATE borrowings SET dueDate = ?, status = ? WHERE id = ?",
+            (next_due, next_status, bid),
+        )
+        conn.execute("UPDATE books SET status = 'Borrowed' WHERE id = ?", (existing["bookId"],))
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        return dict(row)
+
+
+def send_overdue_reminder(borrowing_id: str) -> dict[str, Any] | None:
+    bid = str(borrowing_id or "").strip()
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        if not row:
+            return None
+        student_label = row["studentName"] or row["studentId"]
+        book_label = row["bookTitle"] or row["bookId"]
+        due_str = row["dueDate"]
+        title = f"Overdue Reminder: {book_label}"
+        message = f"Return reminder issued to {student_label} ({row['studentId']}) for \"{book_label}\" (Borrowing {bid}, due {due_str})."
+        new_id = _next_id(conn, "notifications", "NTF-", 101)
+        conn.execute(
+            "INSERT INTO notifications (id, title, message, type, tag, image, createdAt) VALUES (?, ?, ?, 'warning', 'Notice', '', ?)",
+            (new_id, title, message, _utc_today()),
+        )
+        notif = conn.execute("SELECT * FROM notifications WHERE id = ?", (new_id,)).fetchone()
+        return dict(notif)

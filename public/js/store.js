@@ -391,6 +391,89 @@ class LibraryStore {
     const data = await this.request("/api/book-requests/my");
     return data.requests || [];
   }
+
+  async listStudentsAdmin({ q = "", department = "", program = "", semester = "", status = "", page = 1, limit = 10 } = {}) {
+    const params = new URLSearchParams();
+    if (q && q.trim()) params.set("q", q.trim());
+    if (department && department.trim()) params.set("department", department.trim());
+    if (program && program.trim()) params.set("program", program.trim());
+    if (semester && semester.trim()) params.set("semester", semester.trim());
+    if (status && status.trim()) params.set("status", status.trim());
+    params.set("page", String(page || 1));
+    params.set("limit", String(limit || 10));
+    return this.request(`/api/admin/students?${params.toString()}`);
+  }
+
+  async getStudentAdminDetail(userId) {
+    return this.request(`/api/admin/students/${encodeURIComponent(userId)}`);
+  }
+
+  async createStudentAdmin(payload) {
+    return this.request("/api/admin/students", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateUser(userId, payload) {
+    return this.request(`/api/users/${encodeURIComponent(userId)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteUser(userId) {
+    return this.request(`/api/users/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  async listBorrowingsAdmin({ tab = "current", q = "", status = "", date = "", studentId = "", bookId = "", page = 1, limit = 10 } = {}) {
+    const params = new URLSearchParams();
+    params.set("tab", tab || "current");
+    if (q && q.trim()) params.set("q", q.trim());
+    if (status && status.trim()) params.set("status", status.trim());
+    if (date && date.trim()) params.set("date", date.trim());
+    if (studentId && studentId.trim()) params.set("studentId", studentId.trim());
+    if (bookId && bookId.trim()) params.set("bookId", bookId.trim());
+    params.set("page", String(page || 1));
+    params.set("limit", String(limit || 10));
+    return this.request(`/api/admin/borrowings?${params.toString()}`);
+  }
+
+  async issueBook(payload) {
+    return this.request("/api/borrowings/issue", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async returnBook(borrowingId) {
+    return this.request("/api/borrowings/return", {
+      method: "POST",
+      body: JSON.stringify({ borrowingId }),
+    });
+  }
+
+  async extendBorrowing(borrowingId, { days = 7, dueDate = "" } = {}) {
+    return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}/extend`, {
+      method: "POST",
+      body: JSON.stringify({ days, dueDate }),
+    });
+  }
+
+  async sendOverdueReminder(borrowingId) {
+    return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}/remind`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async deleteBorrowing(borrowingId) {
+    return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}`, {
+      method: "DELETE",
+    });
+  }
 }
 
 export const store = new LibraryStore();

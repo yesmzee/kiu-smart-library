@@ -4,6 +4,8 @@ import { renderFooter } from "./components/Footer.js";
 import { renderHomePage } from "./pages/HomePage.js";
 import { renderBooksPage } from "./pages/BooksPage.js";
 import { renderStudentProfilePage } from "./pages/StudentProfilePage.js";
+import { renderStudentsAdminPage } from "./pages/StudentsAdminPage.js";
+import { renderBorrowingAdminPage } from "./pages/BorrowingAdminPage.js";
 import {
   renderAboutScaffold,
   renderProtectedScaffold,
@@ -96,27 +98,9 @@ async function renderCurrentRoute() {
   } else if (path === "/student-profile") {
     await renderStudentProfilePage(pageMount, navigate);
   } else if (path === "/students") {
-    await renderProtectedScaffold(
-      pageMount,
-      {
-        title: "Students Directory",
-        subtitle: "Manage registered Karakoram International University students and active library memberships.",
-        description: "Student registration table, search, department filters, and status controls will be built here next.",
-        endpoint: "students",
-      },
-      navigate
-    );
+    await renderStudentsAdminPage(pageMount, navigate);
   } else if (path === "/borrowing") {
-    await renderProtectedScaffold(
-      pageMount,
-      {
-        title: "Borrowing & Circulation",
-        subtitle: "Issue books, track due dates, and process returns.",
-        description: "Circulation table, issue/return forms, and overdue tracking will be built here next.",
-        endpoint: "borrowing",
-      },
-      navigate
-    );
+    await renderBorrowingAdminPage(pageMount, navigate);
   } else if (path === "/management") {
     await renderProtectedScaffold(
       pageMount,
