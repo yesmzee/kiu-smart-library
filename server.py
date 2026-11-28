@@ -413,7 +413,36 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
 
-        if not self._require_staff():
+        if path == "/api/borrowings/request":
+            user = self._current_user()
+            if not user:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required"})
+                return
+            try:
+                created = db.request_online_borrowing(user, body)
+                self._send_json(HTTPStatus.CREATED, {"borrowing": created})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        if path.startswith("/api/messages/") and path.endswith("/read"):
+            user = self._current_user()
+            if not user:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required"})
+                return
+            parts = path.split("/")
+            if len(parts) != 5 or not parts[3]:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Message not found"})
+                return
+            updated = db.mark_message_read(user["id"], parts[3])
+            if not updated:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Message not found"})
+                return
+            self._send_json(HTTPStatus.OK, updated)
+            return
+
+        staff_user = self._require_staff()
+        if not staff_user:
             return
 
         try:
@@ -430,6 +459,26 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
             elif path == "/api/borrowings/return":
                 borrowing_id = str(body.get("borrowingId") or body.get("id") or "").strip()
                 updated = db.return_borrowing(borrowing_id)
+                if not updated:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing record not found"})
+                    return
+                self._send_json(HTTPStatus.OK, {"borrowing": updated})
+            elif path.startswith("/api/borrowings/") and path.endswith("/approve"):
+                parts = path.split("/")
+                if len(parts) != 5 or not parts[3]:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing not found"})
+                    return
+                updated = db.approve_borrowing_request(parts[3], staff_user)
+                if not updated:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing record not found"})
+                    return
+                self._send_json(HTTPStatus.OK, {"borrowing": updated})
+            elif path.startswith("/api/borrowings/") and path.endswith("/reject"):
+                parts = path.split("/")
+                if len(parts) != 5 or not parts[3]:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing not found"})
+                    return
+                updated = db.reject_borrowing_request(parts[3], staff_user, str(body.get("reason") or ""))
                 if not updated:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing record not found"})
                     return
@@ -453,11 +502,35 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
                 if len(parts) != 5 or not parts[3]:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing not found"})
                     return
-                notif = db.send_overdue_reminder(parts[3])
+                notif = db.send_overdue_reminder(
+                    parts[3],
+                    admin_user=staff_user,
+                    fine_amount=body.get("fineAmount"),
+                    custom_body=body.get("body"),
+                    category=body.get("category"),
+                )
                 if not notif:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Borrowing record not found"})
                     return
                 self._send_json(HTTPStatus.CREATED, {"notification": notif})
+            elif path.startswith("/api/book-requests/") and path.endswith("/status"):
+                parts = path.split("/")
+                if len(parts) != 5 or not parts[3]:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Book request not found"})
+                    return
+                updated = db.update_book_request_status(
+                    parts[3],
+                    str(body.get("status") or ""),
+                    staff_user,
+                    str(body.get("note") or ""),
+                )
+                if not updated:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Book request not found"})
+                    return
+                self._send_json(HTTPStatus.OK, {"request": updated})
+            elif path == "/api/messages/send":
+                sent = db.send_student_message(staff_user, body)
+                self._send_json(HTTPStatus.CREATED, {"message": sent})
             elif path == "/api/notifications":
                 self._send_json(HTTPStatus.CREATED, {"notification": db.create_notification(body)})
             else:
@@ -672,6 +745,44 @@ class LibraryRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Student not found"})
                 return
             self._send_json(HTTPStatus.OK, detail)
+            return
+
+        if path == "/api/admin/summary-counts":
+            if not self._require_staff():
+                return
+            self._send_json(HTTPStatus.OK, db.get_admin_summary_counts())
+            return
+
+        if path == "/api/admin/book-requests":
+            if not self._require_staff():
+                return
+            status = qs.get("status", [None])[0]
+            q = qs.get("q", [None])[0]
+            self._send_json(HTTPStatus.OK, {"requests": db.list_all_book_requests_admin(status, q)})
+            return
+
+        if path == "/api/messages/sent":
+            if not self._require_staff():
+                return
+            limit_raw = qs.get("limit", ["60"])[0]
+            limit = int(limit_raw) if str(limit_raw).isdigit() else 60
+            self._send_json(HTTPStatus.OK, {"messages": db.list_sent_messages_admin(limit)})
+            return
+
+        if path == "/api/messages/my":
+            user = self._current_user()
+            if not user:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required"})
+                return
+            self._send_json(HTTPStatus.OK, db.list_student_messages(user["id"]))
+            return
+
+        if path == "/api/borrowings/my-pending-books":
+            user = self._current_user()
+            if not user:
+                self._send_json(HTTPStatus.OK, {"bookIds": []})
+                return
+            self._send_json(HTTPStatus.OK, {"bookIds": db.list_pending_borrow_book_ids(user)})
             return
 
         if path == "/api/admin/borrowings":

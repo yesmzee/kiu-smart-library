@@ -48,10 +48,15 @@ export function renderNavbar(currentPath, navigate) {
   }).join("");
 
   const profileTarget = user?.role === "student" ? "/student-profile" : "/management";
+  const unreadCount = isStudent ? Number(store.unreadMessagesCount || 0) : 0;
+  const unreadBadgeHtml = unreadCount > 0
+    ? `<span class="nav-unread-badge" title="${unreadCount} unread library message${unreadCount === 1 ? "" : "s"}"><span class="nav-unread-dot" aria-hidden="true"></span>${unreadCount}</span>`
+    : "";
   const desktopAuthHtml = user
     ? `
       <a href="${profileTarget}" class="user-pill user-pill--link" data-nav="${profileTarget}" title="${user.role === "student" ? "Open Student Portal" : "Open Management Dashboard"}">
         <span>${escapeHtml(user.fullName)}</span>
+        ${unreadBadgeHtml}
         <span class="role-badge ${escapeHtml(user.role)}">${escapeHtml(roleLabel)}</span>
       </a>
       <button type="button" class="btn btn-outline btn-pill btn-sm" id="nav-logout-btn">Logout</button>
@@ -108,6 +113,7 @@ export function renderNavbar(currentPath, navigate) {
     ? `
       <a href="${profileTarget}" class="user-pill user-pill--link" data-nav="${profileTarget}">
         <span>${escapeHtml(user.fullName)}</span>
+        ${unreadBadgeHtml}
         <span class="role-badge ${escapeHtml(user.role)}">${escapeHtml(roleLabel)}</span>
       </a>
       <button type="button" class="btn btn-outline btn-pill btn-sm" id="nav-logout-btn">Logout</button>

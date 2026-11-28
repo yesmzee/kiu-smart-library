@@ -124,7 +124,7 @@ export function openStudentGateModal(requestedUrl, navigate, { onClose } = {}) {
   });
 }
 
-export function openBookModal(book, navigate, { onClose, onBookmarkChange } = {}) {
+export function openBookModal(book, navigate, { onClose, onBookmarkChange, onBorrowSuccess } = {}) {
   const mount = document.getElementById("modal-mount");
   if (!mount || !book) return;
 
@@ -152,6 +152,16 @@ export function openBookModal(book, navigate, { onClose, onBookmarkChange } = {}
           <span>Download ${dlFormat} ↓</span>
         </a>
       `
+      : "";
+  const isStudentUser = store.user?.role === "student";
+  const isPendingBorrow = physical && isStudentUser && store.hasPendingBorrow(book.id);
+  const borrowOnlineBtnHtml =
+    physical && isStudentUser
+      ? isPendingBorrow
+        ? `<span class="borrow-pending-pill">⏳ Pending Confirmation</span>`
+        : isAvailable
+        ? `<button type="button" class="btn btn-borrow-online" id="modal-borrow-online-btn">Borrow Online</button>`
+        : `<span class="borrow-unavailable-pill">Currently Borrowed</span>`
       : "";
   let isSaved = store.hasBookmark(book.id);
 
@@ -197,8 +207,9 @@ export function openBookModal(book, navigate, { onClose, onBookmarkChange } = {}
             <svg width="15" height="15" viewBox="0 0 24 24" fill="${isSaved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
             <span>${isSaved ? "Saved ✓" : "Save / Bookmark"}</span>
           </button>
-          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-left: auto;">
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-left: auto; align-items:center;">
             ${downloadBtnHtml}
+            ${borrowOnlineBtnHtml}
             <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Close</button>
             <button type="button" class="btn btn-primary" id="modal-catalog-btn">Open in Catalog</button>
           </div>
@@ -228,9 +239,116 @@ export function openBookModal(book, navigate, { onClose, onBookmarkChange } = {}
     }
   });
 
+  mount.querySelector("#modal-borrow-online-btn")?.addEventListener("click", () => {
+    close();
+    openOnlineBorrowModal(book, navigate, { onSuccess: onBorrowSuccess });
+  });
+
   mount.querySelector("#modal-catalog-btn")?.addEventListener("click", () => {
     close();
     navigate(`/books?q=${encodeURIComponent(book.title)}`);
+  });
+}
+
+export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {}) {
+  const mount = document.getElementById("modal-mount");
+  if (!mount) return;
+
+  if (!store.user) {
+    openStudentGateModal(`/books?q=${encodeURIComponent(book?.title || "")}`, navigate, { onClose });
+    return;
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const studentName = store.user.fullName || "KIU Student";
+  const studentIdCode = store.user.studentId || "2025-KIU-BS0000";
+
+  mount.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-borrow-title">
+      <div class="modal-dialog request-modal-dialog">
+        <div class="request-modal-gold-bar" aria-hidden="true"></div>
+        <div class="modal-header" style="margin-bottom: 12px;">
+          <div>
+            <span class="section-kicker" style="margin-bottom: 4px;">Online Circulation Request</span>
+            <h2 id="modal-borrow-title" style="font-size: 1.28rem;">Borrow Book Online</h2>
+          </div>
+          <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close">×</button>
+        </div>
+
+        <div class="online-borrow-book-summary">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <span class="category-tag">${escapeHtml(book.category)}</span>
+            <span class="category-tag" style="background:var(--kiu-gold-tint); color:var(--kiu-gold);">${escapeHtml(book.id)}</span>
+          </div>
+          <div style="font-weight:700; font-size:1rem; color:var(--text-main);">${escapeHtml(book.title)}</div>
+          <div style="font-size:0.86rem; color:var(--text-muted); margin-top:2px;">Author: ${escapeHtml(book.author)}</div>
+        </div>
+
+        <div id="borrow-modal-error" class="alert alert-error auth-compact-alert" hidden></div>
+
+        <form id="online-borrow-form" novalidate>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div class="form-group">
+              <label class="form-label" for="ob-student-name">Student Name</label>
+              <input id="ob-student-name" type="text" class="form-input" value="${escapeHtml(studentName)}" readonly />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ob-student-id">Student ID</label>
+              <input id="ob-student-id" type="text" class="form-input" value="${escapeHtml(studentIdCode)}" readonly />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ob-pickup-date">Preferred Pickup Date</label>
+            <input id="ob-pickup-date" name="pickupDate" type="date" class="form-input" value="${todayIso}" min="${todayIso}" required />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ob-pickup-note">Pickup Note <span style="font-weight:500; color:var(--text-muted);">(Optional)</span></label>
+            <input id="ob-pickup-note" name="pickupNote" type="text" class="form-input" placeholder="e.g., Afternoon pickup at KIU Central Library Desk" maxlength="180" />
+          </div>
+
+          <div class="online-borrow-notice">
+            Staff will verify shelf availability and notify you in your <strong>Library Messages Inbox</strong> when your copy is ready for pickup.
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+            <button type="submit" class="btn btn-auth-primary" id="ob-submit-btn">Submit Online Borrow Request</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+
+  const close = bindModalClose(mount, onClose);
+  const form = mount.querySelector("#online-borrow-form");
+  const errEl = mount.querySelector("#borrow-modal-error");
+  const submitBtn = mount.querySelector("#ob-submit-btn");
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errEl.hidden = true;
+    const pickupDate = form.pickupDate.value.trim() || todayIso;
+    const pickupNote = form.pickupNote.value.trim();
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Submitting Request...";
+    try {
+      const res = await store.requestOnlineBorrowing({
+        bookId: book.id,
+        pickupDate,
+        pickupNote,
+      });
+      close();
+      showToast(`Online borrow request sent for "${book.title}". Track status in your Student Portal!`);
+      onSuccess?.(res);
+    } catch (err) {
+      errEl.textContent = err.message || "Could not submit online borrow request.";
+      errEl.hidden = false;
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Submit Online Borrow Request";
+    }
   });
 }
 

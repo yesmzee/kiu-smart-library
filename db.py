@@ -954,7 +954,10 @@ def init_db() -> None:
                 issueDate TEXT NOT NULL,
                 dueDate TEXT NOT NULL,
                 returnDate TEXT,
-                status TEXT NOT NULL CHECK(status IN ('Active', 'Due Soon', 'Overdue', 'Returned')),
+                status TEXT NOT NULL CHECK(status IN ('Pending Approval', 'Active', 'Due Soon', 'Overdue', 'Returned', 'Rejected')),
+                pickup_note TEXT DEFAULT '',
+                pickup_status TEXT DEFAULT 'Collected',
+                fine_amount REAL NOT NULL DEFAULT 0,
                 FOREIGN KEY (bookId) REFERENCES books(id) ON DELETE CASCADE
             );
 
@@ -998,14 +1001,107 @@ def init_db() -> None:
                 author TEXT NOT NULL,
                 isbnEdition TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Fulfilled')),
+                status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Declined')),
                 createdAt TEXT NOT NULL,
                 FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
             );
 
             CREATE INDEX IF NOT EXISTS idx_book_requests_user ON book_requests(userId);
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id TEXT PRIMARY KEY,
+                student_user_id TEXT NOT NULL,
+                student_id_code TEXT DEFAULT '',
+                sender_name TEXT NOT NULL,
+                sender_role TEXT NOT NULL,
+                category TEXT NOT NULL CHECK(category IN ('Borrowing', 'Due Date', 'Overdue Fine', 'Book Request', 'General')),
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                fine_amount REAL NOT NULL DEFAULT 0,
+                is_read INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (student_user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_messages_student_user ON messages(student_user_id, is_read);
             """
         )
+
+        # Safe migration for borrowings table (add 'Pending Approval'/'Rejected' + pickup_note/pickup_status/fine_amount)
+        br_sql_row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='borrowings'"
+        ).fetchone()
+        if br_sql_row and "'Pending Approval'" not in (br_sql_row["sql"] or ""):
+            conn.execute("PRAGMA foreign_keys = OFF;")
+            conn.executescript(
+                """
+                CREATE TABLE borrowings_new (
+                    id TEXT PRIMARY KEY,
+                    studentId TEXT NOT NULL,
+                    bookId TEXT NOT NULL,
+                    issueDate TEXT NOT NULL,
+                    dueDate TEXT NOT NULL,
+                    returnDate TEXT,
+                    status TEXT NOT NULL CHECK(status IN ('Pending Approval', 'Active', 'Due Soon', 'Overdue', 'Returned', 'Rejected')),
+                    pickup_note TEXT DEFAULT '',
+                    pickup_status TEXT DEFAULT 'Collected',
+                    fine_amount REAL NOT NULL DEFAULT 0,
+                    FOREIGN KEY (bookId) REFERENCES books(id) ON DELETE CASCADE
+                );
+                INSERT INTO borrowings_new (id, studentId, bookId, issueDate, dueDate, returnDate, status, pickup_note, pickup_status, fine_amount)
+                SELECT id, studentId, bookId, issueDate, dueDate, returnDate, status, '', CASE WHEN status = 'Returned' THEN 'Collected' ELSE 'Ready for Library Pickup' END, 0
+                FROM borrowings;
+                DROP TABLE borrowings;
+                ALTER TABLE borrowings_new RENAME TO borrowings;
+                """
+            )
+            conn.execute("PRAGMA foreign_keys = ON;")
+        else:
+            br_cols = {r["name"] for r in conn.execute("PRAGMA table_info(borrowings)").fetchall()}
+            if "pickup_note" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN pickup_note TEXT DEFAULT ''")
+            if "pickup_status" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN pickup_status TEXT DEFAULT 'Collected'")
+            if "fine_amount" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN fine_amount REAL NOT NULL DEFAULT 0")
+
+        # Safe migration for book_requests table (Received / Under Processing / Done / Declined)
+        req_sql_row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='book_requests'"
+        ).fetchone()
+        if req_sql_row and "'Received'" not in (req_sql_row["sql"] or ""):
+            conn.execute("PRAGMA foreign_keys = OFF;")
+            conn.executescript(
+                """
+                CREATE TABLE book_requests_new (
+                    id TEXT PRIMARY KEY,
+                    userId TEXT NOT NULL,
+                    studentName TEXT NOT NULL,
+                    studentId TEXT DEFAULT '',
+                    bookTitle TEXT NOT NULL,
+                    author TEXT NOT NULL,
+                    isbnEdition TEXT DEFAULT '',
+                    notes TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Declined')),
+                    createdAt TEXT NOT NULL,
+                    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+                );
+                INSERT INTO book_requests_new (id, userId, studentName, studentId, bookTitle, author, isbnEdition, notes, status, createdAt)
+                SELECT id, userId, studentName, studentId, bookTitle, author, isbnEdition, notes,
+                    CASE status
+                        WHEN 'Pending' THEN 'Received'
+                        WHEN 'Approved' THEN 'Under Processing'
+                        WHEN 'Fulfilled' THEN 'Done'
+                        ELSE 'Received'
+                    END,
+                    createdAt
+                FROM book_requests;
+                DROP TABLE book_requests;
+                ALTER TABLE book_requests_new RENAME TO book_requests;
+                CREATE INDEX IF NOT EXISTS idx_book_requests_user ON book_requests(userId);
+                """
+            )
+            conn.execute("PRAGMA foreign_keys = ON;")
 
         # Safe migrations for users & sessions tables preserving existing data
         users_sql_row = conn.execute(
@@ -2052,15 +2148,33 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
         active_borrowings: list[dict[str, Any]] = []
         history_borrowings: list[dict[str, Any]] = []
         due_soon_or_overdue = 0
+        pending_online_count = 0
+        currently_borrowed_count = 0
+        pending_book_ids: list[str] = []
 
         for item in borrowings:
-            if item.get("status") == "Returned":
+            st = str(item.get("status") or "").strip()
+            if st in ("Returned", "Rejected"):
                 history_borrowings.append(item)
             else:
                 days_rem = _compute_days_remaining(item.get("dueDate"))
+                days_over = abs(days_rem) if (days_rem is not None and days_rem < 0) else 0
+                if st == "Overdue" and days_over == 0:
+                    days_over = 1
                 item["daysRemaining"] = days_rem
-                if item.get("status") in ("Due Soon", "Overdue") or (days_rem is not None and days_rem <= 3):
-                    due_soon_or_overdue += 1
+                item["daysOverdue"] = days_over
+                if st == "Pending Approval":
+                    pending_online_count += 1
+                    item["calculatedFine"] = 0.0
+                    pending_book_ids.append(str(item.get("bookId") or ""))
+                else:
+                    currently_borrowed_count += 1
+                    fine_val = float(item.get("fine_amount") or 0)
+                    if fine_val <= 0 and (st == "Overdue" or days_over > 0):
+                        fine_val = float(days_over * 50)
+                    item["calculatedFine"] = fine_val
+                    if st in ("Due Soon", "Overdue") or (days_rem is not None and days_rem <= 3):
+                        due_soon_or_overdue += 1
                 active_borrowings.append(item)
 
         bm_rows = conn.execute(
@@ -2085,19 +2199,34 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
         ).fetchall()
         book_requests = [dict(r) for r in req_rows]
 
+        msg_rows = conn.execute(
+            """
+            SELECT * FROM messages
+            WHERE student_user_id = ?
+            ORDER BY created_at DESC, rowid DESC
+            """,
+            (user_id,),
+        ).fetchall()
+        messages = [dict(r) for r in msg_rows]
+        unread_messages_count = sum(1 for m in messages if int(m.get("is_read") or 0) == 0)
+
         return {
             "user": user,
             "stats": {
-                "currentlyBorrowed": len(active_borrowings),
+                "currentlyBorrowed": currently_borrowed_count,
+                "pendingOnlineCount": pending_online_count,
                 "dueSoonOrOverdue": due_soon_or_overdue,
                 "totalReturned": len(history_borrowings),
                 "savedCount": len(bookmarks),
                 "bookRequestsCount": len(book_requests),
+                "unreadMessagesCount": unread_messages_count,
             },
             "activeBorrowings": active_borrowings,
             "historyBorrowings": history_borrowings,
             "bookmarks": bookmarks,
             "bookRequests": book_requests,
+            "messages": messages,
+            "pendingBookIds": pending_book_ids,
         }
 
 
@@ -2149,7 +2278,7 @@ def create_book_request(user: dict[str, Any], payload: dict[str, Any]) -> dict[s
             INSERT INTO book_requests (
                 id, userId, studentName, studentId, bookTitle, author, isbnEdition, notes, status, createdAt
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Received', ?)
             """,
             (req_id, user_id, student_name, student_id, book_title, author, isbn_edition, notes, created_at),
         )
@@ -2194,7 +2323,7 @@ def list_students_admin(
             continue
         br_status = str(br["status"] or "").strip()
         due_str = str(br["dueDate"] or "")[:10]
-        if br_status != "Returned":
+        if br_status in ("Active", "Due Soon", "Overdue"):
             active_by_sid[sid] = active_by_sid.get(sid, 0) + 1
             if br_status == "Overdue" or (due_str and due_str < today_str):
                 overdue_by_sid[sid] = overdue_by_sid.get(sid, 0) + 1
@@ -2372,16 +2501,20 @@ def list_borrowings_admin(
             """
             SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
                    bk.category AS bookCategory, bk.resourceType AS bookResourceType,
-                   u.fullName AS studentName, u.email AS studentEmail, u.department AS studentDepartment
+                   u.id AS studentUserId, u.fullName AS studentName, u.email AS studentEmail, u.department AS studentDepartment
             FROM borrowings b
             LEFT JOIN books bk ON b.bookId = bk.id
             LEFT JOIN users u ON b.studentId = u.studentId
             ORDER BY b.issueDate DESC, b.id DESC
             """
         ).fetchall()
+        pending_req_count = conn.execute(
+            "SELECT COUNT(*) FROM book_requests WHERE status IN ('Received', 'Under Processing')"
+        ).fetchone()[0]
 
     all_records: list[dict[str, Any]] = []
     active_count = 0
+    pending_online_count = 0
     due_today_count = 0
     overdue_count = 0
     returned_month_count = 0
@@ -2392,11 +2525,15 @@ def list_borrowings_admin(
         due_day = str(item.get("dueDate") or "")[:10]
         raw_status = str(item.get("status") or "Active").strip()
 
-        if raw_status == "Returned":
+        if raw_status == "Pending Approval":
             days_overdue = 0
-            eff_status = "Returned"
+            eff_status = "Pending Approval"
+            pending_online_count += 1
+        elif raw_status in ("Returned", "Rejected"):
+            days_overdue = 0
+            eff_status = raw_status
             ret_str = str(item.get("returnDate") or item.get("dueDate") or "")
-            if ret_str.startswith(month_prefix):
+            if raw_status == "Returned" and ret_str.startswith(month_prefix):
                 returned_month_count += 1
         else:
             active_count += 1
@@ -2420,8 +2557,9 @@ def list_borrowings_admin(
 
         item["daysRemaining"] = days_rem
         item["daysOverdue"] = days_overdue
+        item["calculatedFine"] = float(item.get("fine_amount") or 0) or (float(days_overdue * 50) if days_overdue > 0 else 0.0)
         item["effectiveStatus"] = eff_status
-        item["isDueToday"] = raw_status != "Returned" and due_day == today_str
+        item["isDueToday"] = raw_status in ("Active", "Due Soon", "Overdue") and due_day == today_str
         all_records.append(item)
 
     tab_clean = (tab or "current").strip().lower()
@@ -2434,14 +2572,17 @@ def list_borrowings_admin(
     filtered: list[dict[str, Any]] = []
     for item in all_records:
         eff = str(item["effectiveStatus"]).lower()
-        if tab_clean == "current":
-            if eff == "returned":
+        if tab_clean == "pending":
+            if eff != "pending approval":
+                continue
+        elif tab_clean == "current":
+            if eff in ("returned", "rejected", "pending approval"):
                 continue
         elif tab_clean == "overdue":
             if eff != "overdue":
                 continue
         elif tab_clean == "history":
-            pass  # History supports viewing returned & past records, filterable by status
+            pass
 
         if status_clean and eff != status_clean and str(item.get("status") or "").lower() != status_clean:
             continue
@@ -2488,9 +2629,11 @@ def list_borrowings_admin(
         "totalPages": total_pages,
         "stats": {
             "activeBorrowings": active_count,
+            "pendingOnlineCount": pending_online_count,
             "dueToday": due_today_count,
             "overdue": overdue_count,
             "returnedThisMonth": returned_month_count,
+            "pendingBookRequestsCount": pending_req_count,
         },
     }
 
@@ -2619,12 +2762,56 @@ def extend_borrowing_due_date(borrowing_id: str, days: int = 7, new_due_date: st
         return dict(row)
 
 
-def send_overdue_reminder(borrowing_id: str) -> dict[str, Any] | None:
+def _insert_student_message(
+    conn: sqlite3.Connection,
+    student_user_id: str,
+    student_id_code: str,
+    sender_name: str,
+    sender_role: str,
+    category: str,
+    subject: str,
+    body: str,
+    fine_amount: float = 0.0,
+) -> dict[str, Any]:
+    msg_id = f"MSG-{secrets.token_hex(4).upper()}"
+    created_at = _utc_iso(datetime.now(timezone.utc))
+    conn.execute(
+        """
+        INSERT INTO messages (
+            id, student_user_id, student_id_code, sender_name, sender_role,
+            category, subject, body, fine_amount, is_read, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+        """,
+        (
+            msg_id,
+            student_user_id,
+            student_id_code,
+            sender_name,
+            sender_role,
+            category,
+            subject,
+            body,
+            float(fine_amount or 0),
+            created_at,
+        ),
+    )
+    row = conn.execute("SELECT * FROM messages WHERE id = ?", (msg_id,)).fetchone()
+    return dict(row)
+
+
+def send_overdue_reminder(
+    borrowing_id: str,
+    admin_user: dict[str, Any] | None = None,
+    fine_amount: float | None = None,
+    custom_body: str | None = None,
+    category: str | None = None,
+) -> dict[str, Any] | None:
     bid = str(borrowing_id or "").strip()
     with get_connection() as conn:
         row = conn.execute(
             """
-            SELECT b.*, bk.title AS bookTitle, u.fullName AS studentName
+            SELECT b.*, bk.title AS bookTitle, u.id AS studentUserId, u.fullName AS studentName
             FROM borrowings b
             LEFT JOIN books bk ON b.bookId = bk.id
             LEFT JOIN users u ON b.studentId = u.studentId
@@ -2637,12 +2824,438 @@ def send_overdue_reminder(borrowing_id: str) -> dict[str, Any] | None:
         student_label = row["studentName"] or row["studentId"]
         book_label = row["bookTitle"] or row["bookId"]
         due_str = row["dueDate"]
-        title = f"Overdue Reminder: {book_label}"
-        message = f"Return reminder issued to {student_label} ({row['studentId']}) for \"{book_label}\" (Borrowing {bid}, due {due_str})."
+        days_rem = _compute_days_remaining(due_str)
+        days_over = abs(days_rem) if (days_rem is not None and days_rem < 0) else 0
+        is_overdue = row["status"] == "Overdue" or days_over > 0
+
+        resolved_fine = float(fine_amount) if fine_amount is not None else (float(days_over * 50) if is_overdue else 0.0)
+        resolved_cat = category or ("Overdue Fine" if is_overdue else "Due Date")
+
+        title = (
+            f"Overdue Book & Fine Notice: {book_label}"
+            if resolved_cat == "Overdue Fine"
+            else f"Upcoming Due Date Reminder: {book_label}"
+        )
+        if custom_body and str(custom_body).strip():
+            msg_body = str(custom_body).strip()
+        elif resolved_cat == "Overdue Fine":
+            msg_body = (
+                f"Dear {student_label} ({row['studentId']}), your borrowed textbook \"{book_label}\" "
+                f"(Borrowing {bid}, due {due_str}) is overdue by {max(1, days_over)} day(s). "
+                f"Assessed late return fine: Rs. {int(resolved_fine):,} (Rs. 50/day). Please return the volume to KIU Central Library desk promptly."
+            )
+            conn.execute("UPDATE borrowings SET fine_amount = ? WHERE id = ?", (resolved_fine, bid))
+        else:
+            msg_body = (
+                f"Dear {student_label} ({row['studentId']}), friendly reminder that \"{book_label}\" "
+                f"(Borrowing {bid}) is due on {due_str}. Please return or request an extension at KIU Central Library."
+            )
+
         new_id = _next_id(conn, "notifications", "NTF-", 101)
         conn.execute(
             "INSERT INTO notifications (id, title, message, type, tag, image, createdAt) VALUES (?, ?, ?, 'warning', 'Notice', '', ?)",
-            (new_id, title, message, _utc_today()),
+            (new_id, title, msg_body, _utc_today()),
         )
         notif = conn.execute("SELECT * FROM notifications WHERE id = ?", (new_id,)).fetchone()
-        return dict(notif)
+
+        sent_msg = None
+        if row["studentUserId"]:
+            sender_name = (admin_user or {}).get("fullName") or "KIU Central Library Desk"
+            sender_role = str((admin_user or {}).get("role") or "admin").title()
+            sent_msg = _insert_student_message(
+                conn,
+                row["studentUserId"],
+                row["studentId"],
+                sender_name,
+                sender_role,
+                resolved_cat,
+                title,
+                msg_body,
+                resolved_fine,
+            )
+
+        res = dict(notif)
+        if sent_msg:
+            res["studentMessage"] = sent_msg
+        return res
+
+
+def list_pending_borrow_book_ids(user: dict[str, Any]) -> list[str]:
+    sid = str((user or {}).get("studentId") or "").strip()
+    if not sid:
+        return []
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT bookId FROM borrowings WHERE studentId = ? AND status = 'Pending Approval'",
+            (sid,),
+        ).fetchall()
+        return [str(r["bookId"]) for r in rows]
+
+
+def request_online_borrowing(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    if not user or user.get("role") != "student":
+        raise ValueError("Only logged-in student accounts can submit online borrowing requests")
+    student_id = str(user.get("studentId") or "").strip()
+    if not student_id:
+        raise ValueError("Your student account does not have a Student ID assigned")
+
+    book_id = str(payload.get("bookId") or "").strip()
+    pickup_date = str(payload.get("pickupDate") or payload.get("issueDate") or _utc_today()).strip()[:10]
+    pickup_note = str(payload.get("pickupNote") or payload.get("pickup_note") or "").strip()
+    if not book_id:
+        raise ValueError("Book ID is required")
+
+    try:
+        base_dt = datetime.strptime(pickup_date, "%Y-%m-%d").date()
+    except ValueError:
+        base_dt = datetime.now(timezone.utc).date()
+        pickup_date = base_dt.strftime("%Y-%m-%d")
+    due_date = (base_dt + timedelta(days=14)).strftime("%Y-%m-%d")
+
+    with get_connection() as conn:
+        book = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+        if not book:
+            raise ValueError("Book not found")
+        if str(book["resourceType"] or "Book").strip().lower() != "book":
+            raise ValueError("Only physical library books can be borrowed online (digital items are downloadable)")
+        if str(book["status"] or "").strip() != "Available":
+            raise ValueError("This book is currently borrowed and unavailable for online booking")
+
+        dup = conn.execute(
+            "SELECT id FROM borrowings WHERE studentId = ? AND bookId = ? AND status = 'Pending Approval'",
+            (student_id, book_id),
+        ).fetchone()
+        if dup:
+            raise ValueError("You already have a pending online borrowing request for this book.")
+
+        new_id = _next_id(conn, "borrowings", "BR-", 1021)
+        conn.execute(
+            """
+            INSERT INTO borrowings (
+                id, studentId, bookId, issueDate, dueDate, returnDate, status,
+                pickup_note, pickup_status, fine_amount
+            )
+            VALUES (?, ?, ?, ?, ?, NULL, 'Pending Approval', ?, 'Awaiting Confirmation', 0)
+            """,
+            (new_id, student_id, book_id, pickup_date, due_date, pickup_note),
+        )
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (new_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def approve_borrowing_request(borrowing_id: str, admin_user: dict[str, Any]) -> dict[str, Any] | None:
+    bid = str(borrowing_id or "").strip()
+    today_d = datetime.now(timezone.utc).date()
+    today_str = today_d.strftime("%Y-%m-%d")
+    due_str = (today_d + timedelta(days=14)).strftime("%Y-%m-%d")
+
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.status AS bookCurrentStatus,
+                   u.id AS studentUserId, u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        if not row:
+            return None
+        if row["status"] != "Pending Approval":
+            raise ValueError("Only Pending Approval borrowing requests can be confirmed")
+        if row["bookCurrentStatus"] != "Available":
+            raise ValueError("This physical book was already checked out to another member")
+
+        conn.execute(
+            """
+            UPDATE borrowings
+            SET status = 'Active', pickup_status = 'Ready for Library Pickup',
+                issueDate = ?, dueDate = ?
+            WHERE id = ?
+            """,
+            (today_str, due_str, bid),
+        )
+        conn.execute("UPDATE books SET status = 'Borrowed' WHERE id = ?", (row["bookId"],))
+
+        sender_name = admin_user.get("fullName") or "KIU Central Library Staff"
+        sender_role = str(admin_user.get("role") or "admin").title()
+        book_title = row["bookTitle"] or row["bookId"]
+        if row["studentUserId"]:
+            subject = f"Borrowing Confirmed — Ready for Pickup: {book_title}"
+            body = (
+                f"Good news, {row['studentName'] or row['studentId']}! Your online borrowing request ({bid}) for "
+                f"\"{book_title}\" has been confirmed by {sender_name}.\n\n"
+                f"Please collect the physical book from the KIU Central Library circulation desk. "
+                f"Loan Issue Date: {today_str} | Return Due Date: {due_str}."
+            )
+            _insert_student_message(
+                conn,
+                row["studentUserId"],
+                row["studentId"],
+                sender_name,
+                sender_role,
+                "Borrowing",
+                subject,
+                body,
+                0.0,
+            )
+
+        updated = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        return dict(updated)
+
+
+def reject_borrowing_request(borrowing_id: str, admin_user: dict[str, Any], reason: str = "") -> dict[str, Any] | None:
+    bid = str(borrowing_id or "").strip()
+    reason_clean = str(reason or "").strip() or "This copy is currently reserved for course reserve or shelf inspection."
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, u.id AS studentUserId, u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        if not row:
+            return None
+        if row["status"] != "Pending Approval":
+            raise ValueError("Only Pending Approval requests can be declined")
+
+        conn.execute(
+            "UPDATE borrowings SET status = 'Rejected', pickup_status = 'Declined', returnDate = ? WHERE id = ?",
+            (_utc_today(), bid),
+        )
+        sender_name = admin_user.get("fullName") or "KIU Central Library Staff"
+        sender_role = str(admin_user.get("role") or "admin").title()
+        book_title = row["bookTitle"] or row["bookId"]
+        if row["studentUserId"]:
+            subject = f"Online Borrowing Request Declined: {book_title}"
+            body = (
+                f"Hello {row['studentName'] or row['studentId']}, your online borrowing request ({bid}) for "
+                f"\"{book_title}\" could not be confirmed at this time.\n\nReason: {reason_clean}"
+            )
+            _insert_student_message(
+                conn,
+                row["studentUserId"],
+                row["studentId"],
+                sender_name,
+                sender_role,
+                "Borrowing",
+                subject,
+                body,
+                0.0,
+            )
+
+        updated = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        return dict(updated)
+
+
+def list_all_book_requests_admin(status: str | None = None, query: str | None = None) -> list[dict[str, Any]]:
+    sql = "SELECT * FROM book_requests WHERE 1=1"
+    params: list[Any] = []
+    if status and status.strip():
+        sql += " AND LOWER(TRIM(status)) = LOWER(?)"
+        params.append(status.strip())
+    if query and query.strip():
+        like = f"%{query.strip()}%"
+        sql += " AND (bookTitle LIKE ? OR author LIKE ? OR studentName LIKE ? OR studentId LIKE ?)"
+        params.extend([like, like, like, like])
+    sql += " ORDER BY createdAt DESC, rowid DESC"
+    with get_connection() as conn:
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def update_book_request_status(
+    req_id: str,
+    new_status: str,
+    admin_user: dict[str, Any],
+    note: str = "",
+) -> dict[str, Any] | None:
+    valid_statuses = ("Received", "Under Processing", "Done", "Declined")
+    status_clean = str(new_status or "").strip()
+    if status_clean not in valid_statuses:
+        raise ValueError(f"Status must be one of: {', '.join(valid_statuses)}")
+
+    note_clean = str(note or "").strip()
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM book_requests WHERE id = ?", (req_id,)).fetchone()
+        if not existing:
+            return None
+        conn.execute("UPDATE book_requests SET status = ? WHERE id = ?", (status_clean, req_id))
+
+        sender_name = admin_user.get("fullName") or "KIU Acquisitions Desk"
+        sender_role = str(admin_user.get("role") or "admin").title()
+        title = existing["bookTitle"]
+        status_notes = {
+            "Received": "Your book request has been logged by KIU Central Library Acquisitions.",
+            "Under Processing": "Your book request is currently under acquisition / cataloging review.",
+            "Done": "Good news! Your requested title has been acquired and added to KIU Smart Library.",
+            "Declined": "Your requested title could not be procured in the current acquisition cycle.",
+        }
+        body = (
+            f"Book Request Update ({req_id}) for \"{title}\" by {existing['author']}:\n"
+            f"New Status: {status_clean}. {status_notes[status_clean]}"
+        )
+        if note_clean:
+            body += f"\n\nStaff Note: {note_clean}"
+
+        _insert_student_message(
+            conn,
+            existing["userId"],
+            existing["studentId"] or "",
+            sender_name,
+            sender_role,
+            "Book Request",
+            f"Book Request {status_clean}: {title}",
+            body,
+            0.0,
+        )
+        row = conn.execute("SELECT * FROM book_requests WHERE id = ?", (req_id,)).fetchone()
+        return dict(row)
+
+
+def send_student_message(admin_user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    target_user_id = str(payload.get("studentUserId") or payload.get("student_user_id") or "").strip()
+    target_sid = str(payload.get("studentId") or payload.get("student_id_code") or "").strip()
+    category = str(payload.get("category") or "General").strip()
+    subject = str(payload.get("subject") or "").strip()
+    body = str(payload.get("body") or "").strip()
+    fine_amount = float(payload.get("fineAmount") or payload.get("fine_amount") or 0)
+
+    if category not in ("Borrowing", "Due Date", "Overdue Fine", "Book Request", "General"):
+        category = "General"
+    if not subject or not body:
+        raise ValueError("Message subject and body are required")
+
+    with get_connection() as conn:
+        stu = None
+        if target_user_id:
+            stu = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'student'", (target_user_id,)).fetchone()
+        elif target_sid:
+            stu = conn.execute(
+                "SELECT * FROM users WHERE LOWER(studentId) = LOWER(?) AND role = 'student'",
+                (target_sid,),
+            ).fetchone()
+        if not stu:
+            raise ValueError("Target student account was not found")
+
+        sender_name = admin_user.get("fullName") or "KIU Central Library"
+        sender_role = str(admin_user.get("role") or "admin").title()
+        return _insert_student_message(
+            conn,
+            stu["id"],
+            stu["studentId"] or "",
+            sender_name,
+            sender_role,
+            category,
+            subject,
+            body,
+            fine_amount,
+        )
+
+
+def list_student_messages(user_id: str) -> dict[str, Any]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM messages WHERE student_user_id = ? ORDER BY created_at DESC, rowid DESC",
+            (user_id,),
+        ).fetchall()
+        msgs = [dict(r) for r in rows]
+        unread = sum(1 for m in msgs if int(m.get("is_read") or 0) == 0)
+        return {"messages": msgs, "unreadCount": unread}
+
+
+def mark_message_read(user_id: str, msg_id: str) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        if msg_id == "all":
+            conn.execute("UPDATE messages SET is_read = 1 WHERE student_user_id = ?", (user_id,))
+            return {"unreadCount": 0}
+        cur = conn.execute(
+            "UPDATE messages SET is_read = 1 WHERE id = ? AND student_user_id = ?",
+            (msg_id, user_id),
+        )
+        if cur.rowcount == 0:
+            return None
+        unread = conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE student_user_id = ? AND is_read = 0",
+            (user_id,),
+        ).fetchone()[0]
+        return {"id": msg_id, "is_read": 1, "unreadCount": unread}
+
+
+def list_sent_messages_admin(limit: int = 60) -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT m.*, u.fullName AS studentName
+            FROM messages m
+            LEFT JOIN users u ON m.student_user_id = u.id
+            ORDER BY m.created_at DESC, m.rowid DESC
+            LIMIT ?
+            """,
+            (max(1, min(200, int(limit or 60))),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_admin_summary_counts() -> dict[str, int]:
+    today_str = _utc_today()
+    with get_connection() as conn:
+        pending_borrowings = conn.execute(
+            "SELECT COUNT(*) FROM borrowings WHERE status = 'Pending Approval'"
+        ).fetchone()[0]
+        active_borrowings = conn.execute(
+            "SELECT COUNT(*) FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')"
+        ).fetchone()[0]
+        overdue_borrowings = conn.execute(
+            "SELECT COUNT(*) FROM borrowings WHERE status = 'Overdue' OR (status IN ('Active', 'Due Soon') AND substr(dueDate, 1, 10) < ?)",
+            (today_str,),
+        ).fetchone()[0]
+        pending_book_requests = conn.execute(
+            "SELECT COUNT(*) FROM book_requests WHERE status IN ('Received', 'Under Processing')"
+        ).fetchone()[0]
+        total_students = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'student'"
+        ).fetchone()[0]
+        sent_messages = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+    return {
+        "pendingBorrowings": pending_borrowings,
+        "activeBorrowings": active_borrowings,
+        "overdueBorrowings": overdue_borrowings,
+        "pendingBookRequests": pending_book_requests,
+        "totalStudents": total_students,
+        "sentMessages": sent_messages,
+    }

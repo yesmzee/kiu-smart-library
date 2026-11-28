@@ -39,6 +39,8 @@ class LibraryStore {
       this.user = null;
     }
     this.bookmarkIds = new Set();
+    this.pendingBorrowBookIds = new Set();
+    this.unreadMessagesCount = 0;
     this.listeners = new Set();
   }
 
@@ -82,6 +84,8 @@ class LibraryStore {
       sessionStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(USER_KEY);
       this.bookmarkIds = new Set();
+      this.pendingBorrowBookIds = new Set();
+      this.unreadMessagesCount = 0;
     }
     this.notify();
   }
@@ -141,6 +145,8 @@ class LibraryStore {
   async syncSession() {
     if (!this.token) {
       this.bookmarkIds = new Set();
+      this.pendingBorrowBookIds = new Set();
+      this.unreadMessagesCount = 0;
       return null;
     }
     try {
@@ -150,7 +156,7 @@ class LibraryStore {
         return null;
       }
       this.setSession(this.token, data.user);
-      await this.syncBookmarks();
+      await Promise.all([this.syncBookmarks(), this.syncStudentSignals()]);
       return data.user;
     } catch {
       this.setSession("", null);
@@ -164,7 +170,7 @@ class LibraryStore {
       body: JSON.stringify({ identifier, password, rememberMe }),
     });
     this.setSession(data.token, data.user, { rememberMe });
-    await this.syncBookmarks();
+    await Promise.all([this.syncBookmarks(), this.syncStudentSignals()]);
     return data.user;
   }
 
@@ -181,7 +187,7 @@ class LibraryStore {
       body: JSON.stringify({ email, studentId, code, rememberMe }),
     });
     this.setSession(data.token, data.user, { rememberMe });
-    await this.syncBookmarks();
+    await Promise.all([this.syncBookmarks(), this.syncStudentSignals()]);
     return data.user;
   }
 
@@ -462,10 +468,10 @@ class LibraryStore {
     });
   }
 
-  async sendOverdueReminder(borrowingId) {
+  async sendOverdueReminder(borrowingId, payload = {}) {
     return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}/remind`, {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload || {}),
     });
   }
 
@@ -473,6 +479,128 @@ class LibraryStore {
     return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}`, {
       method: "DELETE",
     });
+  }
+
+  hasPendingBorrow(bookId) {
+    return this.pendingBorrowBookIds.has(bookId);
+  }
+
+  async syncPendingBorrowBooks() {
+    if (!this.token || this.user?.role !== "student") {
+      this.pendingBorrowBookIds = new Set();
+      return [];
+    }
+    try {
+      const data = await this.request("/api/borrowings/my-pending-books");
+      this.pendingBorrowBookIds = new Set(data.bookIds || []);
+      this.notify();
+      return data.bookIds || [];
+    } catch {
+      return [];
+    }
+  }
+
+  async syncUnreadMessages() {
+    if (!this.token || this.user?.role !== "student") {
+      this.unreadMessagesCount = 0;
+      return 0;
+    }
+    try {
+      const data = await this.request("/api/messages/my");
+      this.unreadMessagesCount = Number(data.unreadCount || 0);
+      this.notify();
+      return this.unreadMessagesCount;
+    } catch {
+      return this.unreadMessagesCount;
+    }
+  }
+
+  async syncStudentSignals() {
+    if (!this.token || this.user?.role !== "student") {
+      this.pendingBorrowBookIds = new Set();
+      this.unreadMessagesCount = 0;
+      return;
+    }
+    await Promise.all([this.syncPendingBorrowBooks(), this.syncUnreadMessages()]);
+  }
+
+  async requestOnlineBorrowing({ bookId, pickupDate = "", pickupNote = "" }) {
+    const data = await this.request("/api/borrowings/request", {
+      method: "POST",
+      body: JSON.stringify({ bookId, pickupDate, pickupNote }),
+    });
+    if (bookId) {
+      this.pendingBorrowBookIds.add(bookId);
+      this.notify();
+    }
+    return data;
+  }
+
+  async approveBorrowing(borrowingId) {
+    return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async rejectBorrowing(borrowingId, reason = "") {
+    return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  async listAdminBookRequests({ status = "", q = "" } = {}) {
+    const params = new URLSearchParams();
+    if (status && status.trim()) params.set("status", status.trim());
+    if (q && q.trim()) params.set("q", q.trim());
+    const qs = params.toString();
+    return this.request(`/api/admin/book-requests${qs ? `?${qs}` : ""}`);
+  }
+
+  async updateBookRequestStatus(requestId, status, note = "") {
+    return this.request(`/api/book-requests/${encodeURIComponent(requestId)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status, note }),
+    });
+  }
+
+  async sendStudentMessage(payload) {
+    return this.request("/api/messages/send", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listMyMessages() {
+    const data = await this.request("/api/messages/my");
+    const nextUnread = Number(data.unreadCount || 0);
+    if (this.unreadMessagesCount !== nextUnread) {
+      this.unreadMessagesCount = nextUnread;
+      this.notify();
+    }
+    return data;
+  }
+
+  async markMessageRead(messageId = "all") {
+    const data = await this.request(`/api/messages/${encodeURIComponent(messageId)}/read`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    const nextUnread = Number(data.unreadCount || 0);
+    if (this.unreadMessagesCount !== nextUnread) {
+      this.unreadMessagesCount = nextUnread;
+      this.notify();
+    }
+    return data;
+  }
+
+  async listSentMessages(limit = 40) {
+    return this.request(`/api/messages/sent?limit=${encodeURIComponent(String(limit || 40))}`);
+  }
+
+  async getAdminSummaryCounts() {
+    return this.request("/api/admin/summary-counts");
   }
 }
 

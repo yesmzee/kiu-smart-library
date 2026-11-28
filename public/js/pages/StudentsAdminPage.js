@@ -1,5 +1,6 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
+import { openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
 
 const DEFAULT_PROGRAMS = [
   "BS Artificial Intelligence",
@@ -101,113 +102,104 @@ export async function renderStudentsAdminPage(mount, navigate) {
     page: 1,
   };
 
-  mount.innerHTML = `
-    <section class="page-banner admin-hero-banner">
-      <img
-        src="https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1800&q=85"
-        alt=""
-        class="catalog-hero-bg"
-        aria-hidden="true"
-        onerror="this.style.display='none'"
-      />
-      <div class="catalog-hero-overlay" aria-hidden="true"></div>
-      <div class="container admin-hero-inner">
-        <div>
-          <span class="section-kicker catalog-hero-kicker">Administration · Directory</span>
-          <h1 class="catalog-hero-title">Student Management</h1>
-          <p class="page-banner-sub catalog-hero-sub">
-            Manage registered KIU students and access their library records.
-          </p>
-        </div>
-        <div class="admin-hero-actions">
-          <button type="button" class="btn btn-gold-solid btn-lg-pill" id="stu-open-add-btn">
-            <span>+ Add Student</span>
-          </button>
+  const shell = renderAdminSidebarShell(
+    mount,
+    {
+      activeKey: "students",
+      kicker: "Administration · Directory",
+      title: "Student Management",
+      actionsHtml: `
+        <button type="button" class="btn btn-gold-gloss btn-sm" id="stu-open-add-btn">
+          <span>+ Add Student</span>
+        </button>
+      `,
+    },
+    navigate
+  );
+
+  const workspaceBodyEl = shell.workspaceBodyEl;
+  if (!workspaceBodyEl) return;
+
+  workspaceBodyEl.innerHTML = `
+    <div class="br-kpi-grid" id="stu-stats-grid">
+      <div class="br-kpi-card br-kpi--navy">
+        <div class="br-kpi-top"><span class="br-kpi-label">Total Students</span></div>
+        <div class="br-kpi-value" id="stu-stat-total">—</div>
+        <div class="br-kpi-sub">Registered student accounts</div>
+      </div>
+      <div class="br-kpi-card br-kpi--teal">
+        <div class="br-kpi-top"><span class="br-kpi-label">Active Students</span></div>
+        <div class="br-kpi-value" id="stu-stat-active">—</div>
+        <div class="br-kpi-sub">Eligible for circulation</div>
+      </div>
+      <div class="br-kpi-card br-kpi--emerald">
+        <div class="br-kpi-top"><span class="br-kpi-label">Currently Borrowing</span></div>
+        <div class="br-kpi-value" id="stu-stat-borrowing">—</div>
+        <div class="br-kpi-sub">Students with active loans</div>
+      </div>
+      <div class="br-kpi-card br-kpi--crimson">
+        <div class="br-kpi-top"><span class="br-kpi-label">Overdue</span></div>
+        <div class="br-kpi-value" id="stu-stat-overdue">—</div>
+        <div class="br-kpi-sub">Accounts with overdue books</div>
+      </div>
+    </div>
+
+    <div class="br-workspace-panel">
+      <div class="br-navy-header-bar">
+        <div class="admin-stu-controls-row" style="width:100%;">
+          <input
+            type="search"
+            id="stu-search-input"
+            class="form-input br-bar-search"
+            placeholder="Search by student name, 2025-KIU-BS0000, or email..."
+            aria-label="Search students"
+          />
+          <select id="stu-dept-select" class="form-select br-bar-select" aria-label="Filter by Department">
+            <option value="">All Departments</option>
+          </select>
+          <select id="stu-prog-select" class="form-select br-bar-select" aria-label="Filter by Program">
+            <option value="">All Programs</option>
+          </select>
+          <select id="stu-sem-select" class="form-select br-bar-select" aria-label="Filter by Semester">
+            <option value="">All Semesters</option>
+          </select>
+          <select id="stu-status-select" class="form-select br-bar-select" aria-label="Filter by Status">
+            <option value="">All Statuses</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+            <option value="Overdue">Overdue</option>
+          </select>
+          <button type="button" id="stu-clear-btn" class="btn br-bar-clear-btn">Clear Filters</button>
         </div>
       </div>
-    </section>
 
-    <section class="band-white admin-main-section">
-      <div class="container">
-        <div class="admin-stats-grid" id="stu-stats-grid">
-          <div class="card lms-stat-card lms-stat-card--navy">
-            <div class="lms-stat-label">Total Students</div>
-            <div class="lms-stat-value" id="stu-stat-total">—</div>
-            <div class="lms-stat-sub">Registered student accounts</div>
-          </div>
-          <div class="card lms-stat-card lms-stat-card--teal">
-            <div class="lms-stat-label">Active Students</div>
-            <div class="lms-stat-value" id="stu-stat-active">—</div>
-            <div class="lms-stat-sub">Eligible for circulation</div>
-          </div>
-          <div class="card lms-stat-card lms-stat-card--gold">
-            <div class="lms-stat-label">Currently Borrowing</div>
-            <div class="lms-stat-value" id="stu-stat-borrowing">—</div>
-            <div class="lms-stat-sub">Students with active loans</div>
-          </div>
-          <div class="card lms-stat-card lms-stat-card--alert">
-            <div class="lms-stat-label">Overdue</div>
-            <div class="lms-stat-value" id="stu-stat-overdue">—</div>
-            <div class="lms-stat-sub">Accounts with overdue books</div>
-          </div>
+      <div class="br-workspace-body">
+        <div class="br-meta-strip">
+          <div id="stu-count-label" class="br-count-text">Loading students...</div>
         </div>
 
-        <div class="card catalog-toolbar catalog-toolbar--dark admin-filter-bar">
-          <div class="admin-stu-controls-row">
-            <input
-              type="search"
-              id="stu-search-input"
-              class="form-input"
-              placeholder="Search by student name, Student ID, or email..."
-              aria-label="Search students"
-            />
-            <select id="stu-dept-select" class="form-select" aria-label="Filter by Department">
-              <option value="">All Departments</option>
-            </select>
-            <select id="stu-prog-select" class="form-select" aria-label="Filter by Program">
-              <option value="">All Programs</option>
-            </select>
-            <select id="stu-sem-select" class="form-select" aria-label="Filter by Semester">
-              <option value="">All Semesters</option>
-            </select>
-            <select id="stu-status-select" class="form-select" aria-label="Filter by Status">
-              <option value="">All Statuses</option>
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-              <option value="Overdue">Overdue</option>
-            </select>
-            <button type="button" id="stu-clear-btn" class="btn btn-outline catalog-clear-btn">Clear Filters</button>
-          </div>
-        </div>
-
-        <div class="admin-table-meta">
-          <div id="stu-count-label" class="admin-count-text">Loading students...</div>
-        </div>
-
-        <div class="card admin-table-card">
-          <div class="lms-table-wrap">
-            <table class="lms-table admin-data-table">
-              <thead>
-                <tr>
-                  <th>Student ID</th>
-                  <th>Full Name</th>
-                  <th>Program</th>
-                  <th>Department</th>
-                  <th>Books Borrowed</th>
-                  <th>Status</th>
-                  <th style="text-align:right;">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="stu-table-body">
-                <tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">Loading student directory...</td></tr>
-              </tbody>
-            </table>
-          </div>
+        <div class="lms-table-wrap br-table-shell">
+          <table class="lms-table admin-data-table">
+            <thead>
+              <tr>
+                <th>Student ID</th>
+                <th>Full Name</th>
+                <th>Program</th>
+                <th>Department</th>
+                <th>Books Borrowed</th>
+                <th>Status</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="stu-table-body">
+              <tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">Loading student directory...</td></tr>
+            </tbody>
+          </table>
         </div>
 
         <nav id="stu-pagination" class="catalog-pagination" aria-label="Student directory pagination"></nav>
       </div>
-    </section>
+    </div>
   `;
 
   const searchInput = mount.querySelector("#stu-search-input");
@@ -629,6 +621,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
             <td>${renderStudentStatusBadge(s.displayStatus)}</td>
             <td style="text-align:right; white-space:nowrap;">
               <div class="admin-action-cluster">
+                <button type="button" class="admin-row-btn is-gold" data-stu-msg="${escapeHtml(s.id)}">✉ Message</button>
                 <button type="button" class="admin-row-btn" data-stu-view="${escapeHtml(s.id)}">View</button>
                 <button type="button" class="admin-row-btn" data-stu-edit="${escapeHtml(s.id)}">Edit</button>
                 <div class="admin-more-wrap" data-stu-more-wrap="${escapeHtml(s.id)}">
@@ -650,6 +643,21 @@ export async function renderStudentsAdminPage(mount, navigate) {
         .join("");
 
       const stuMap = new Map(students.map((s) => [s.id, s]));
+
+      tbody.querySelectorAll("[data-stu-msg]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const s = stuMap.get(btn.getAttribute("data-stu-msg"));
+          if (!s) return;
+          openSendMessageModal({
+            studentId: s.studentId || s.id,
+            studentUserId: s.id,
+            studentName: s.fullName,
+            defaultCategory: "General",
+            title: `Message ${s.fullName}`,
+            onSent: () => shell.refreshCounts(),
+          });
+        });
+      });
 
       tbody.querySelectorAll("[data-stu-view]").forEach((btn) => {
         btn.addEventListener("click", () => {

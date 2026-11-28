@@ -1,6 +1,6 @@
 import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { openBookModal, openBookRequestModal, openStudentGateModal } from "../components/BookModal.js";
+import { openBookModal, openBookRequestModal, openOnlineBorrowModal, openStudentGateModal } from "../components/BookModal.js";
 import {
   getDownloadFormat,
   getResourceDownloadUrl,
@@ -454,7 +454,9 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
           `;
 
         const cornerFormatLabel = physical ? "Library Book" : `${rType} · ${dlFormat}`;
-        const downloadButtonHtml =
+        const isStudentUser = store.user?.role === "student";
+        const isPendingBorrow = physical && isStudentUser && store.hasPendingBorrow(book.id);
+        const cardPrimaryActionHtml =
           !physical && dlFormat
             ? `
               <a
@@ -466,6 +468,12 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
                 <span>Download ${dlFormat} ↓</span>
               </a>
             `
+            : physical && isStudentUser
+            ? isPendingBorrow
+              ? `<span class="catalog-pending-pill" data-borrow-pill="${escapeHtml(book.id)}">⏳ Pending Confirmation</span>`
+              : isAvailable
+              ? `<button type="button" class="catalog-borrow-btn" data-borrow-online="${escapeHtml(book.id)}">Borrow Online</button>`
+              : `<span class="catalog-borrowed-pill" data-borrow-pill="${escapeHtml(book.id)}">Currently Borrowed</span>`
             : "";
 
         return `
@@ -493,8 +501,8 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
               </div>
               <h3 class="catalog-card-title">${escapeHtml(book.title)}</h3>
               <p class="catalog-card-author"><strong>Author:</strong> ${escapeHtml(book.author)}</p>
-              <div class="catalog-card-action ${downloadButtonHtml ? "has-download" : ""}">
-                ${downloadButtonHtml}
+              <div class="catalog-card-action ${cardPrimaryActionHtml ? "has-download" : ""}">
+                ${cardPrimaryActionHtml}
                 <span class="catalog-explore-cue">
                   <span>Explore Details</span>
                   <span class="arrow-shift">→</span>
@@ -554,9 +562,24 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
         },
         {
           onBookmarkChange: (saved) => syncCardBookmarkBtn(book.id, saved),
+          onBorrowSuccess: () => refreshResults(),
         }
       );
     };
+
+    resultsEl.querySelectorAll("[data-borrow-online]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const bookId = btn.getAttribute("data-borrow-online");
+        const book = bookMap.get(bookId);
+        if (!book) return;
+        openOnlineBorrowModal(book, navigate, {
+          onSuccess: () => {
+            refreshResults();
+          },
+        });
+      });
+    });
 
     resultsEl.querySelectorAll("[data-download-link]").forEach((dlEl) => {
       dlEl.addEventListener("click", (e) => {
@@ -567,11 +590,21 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
     resultsEl.querySelectorAll("[data-card-open]").forEach((card) => {
       const bookId = card.getAttribute("data-card-open");
       card.addEventListener("click", (e) => {
-        if (e.target.closest("[data-toggle-bm]") || e.target.closest("[data-download-link]")) return;
+        if (
+          e.target.closest("[data-toggle-bm]") ||
+          e.target.closest("[data-download-link]") ||
+          e.target.closest("[data-borrow-online]") ||
+          e.target.closest("[data-borrow-pill]")
+        ) return;
         openCardModal(bookId);
       });
       card.addEventListener("keydown", (e) => {
-        if (e.target.closest("[data-toggle-bm]") || e.target.closest("[data-download-link]")) return;
+        if (
+          e.target.closest("[data-toggle-bm]") ||
+          e.target.closest("[data-download-link]") ||
+          e.target.closest("[data-borrow-online]") ||
+          e.target.closest("[data-borrow-pill]")
+        ) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           openCardModal(bookId);

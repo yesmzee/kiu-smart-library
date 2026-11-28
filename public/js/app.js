@@ -6,9 +6,9 @@ import { renderBooksPage } from "./pages/BooksPage.js";
 import { renderStudentProfilePage } from "./pages/StudentProfilePage.js";
 import { renderStudentsAdminPage } from "./pages/StudentsAdminPage.js";
 import { renderBorrowingAdminPage } from "./pages/BorrowingAdminPage.js";
+import { renderAdminManagementPage } from "./pages/AdminPortalPages.js";
 import {
   renderAboutScaffold,
-  renderProtectedScaffold,
 } from "./pages/ScaffoldPages.js";
 import {
   renderAdminLoginPage,
@@ -40,13 +40,6 @@ export function navigate(targetUrl, { replace = false } = {}) {
     return;
   }
 
-  if (path === "/students" && store.isAdminOrStaff()) {
-    window.history.replaceState({}, "", "/management");
-    renderCurrentRoute();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return;
-  }
-
   const nextHref = `${path}${url.search}`;
   if (replace) {
     window.history.replaceState({}, "", nextHref);
@@ -67,11 +60,6 @@ async function renderCurrentRoute() {
       "Please sign in with an Administrator or Library Staff account to access management tools."
     );
     window.history.replaceState({}, "", "/admin-login");
-    return renderCurrentRoute();
-  }
-
-  if (path === "/students" && store.isAdminOrStaff()) {
-    window.history.replaceState({}, "", "/management");
     return renderCurrentRoute();
   }
 
@@ -114,16 +102,7 @@ async function renderCurrentRoute() {
   } else if (path === "/borrowing") {
     await renderBorrowingAdminPage(pageMount, navigate);
   } else if (path === "/management") {
-    await renderProtectedScaffold(
-      pageMount,
-      {
-        title: "Library Management Dashboard",
-        subtitle: "Central administration panel for KIU Smart Library operations.",
-        description: "Full administrative CRUD for books, students, borrowings, and announcements will be built here next.",
-        endpoint: "management",
-      },
-      navigate
-    );
+    await renderAdminManagementPage(pageMount, navigate);
   } else if (path === "/about") {
     renderAboutScaffold(pageMount, navigate);
   } else if (path === "/login") {
