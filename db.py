@@ -17,13 +17,28 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+BASE_DIR = Path(__file__).resolve().parent
 IS_VERCEL = bool(os.environ.get("VERCEL"))
-DB_PATH = Path("/tmp/library.db") if IS_VERCEL else (Path(__file__).resolve().parent / "kiu_library.db")
+DATABASE_URL = (os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip()
+DB_PATH = (
+    Path("/tmp/library.db")
+    if IS_VERCEL
+    else (BASE_DIR / "kiu_library.db" if (BASE_DIR / "kiu_library.db").exists() else BASE_DIR / "library.db")
+)
 SESSION_SECRET = os.environ.get("KIU_SESSION_SECRET", "kiu-smart-library-stateless-token-secret-2026").encode("utf-8")
 STAFF_AUTH_CODE = "KIU-STAFF-2026"
 STUDENT_ID_RE = re.compile(r"^\d{4}-KIU-[A-Z]{2}\d{4}$")
 _DB_INIT_LOCK = threading.Lock()
 _DB_INITIALIZED = False
+
+try:
+    import psycopg2  # type: ignore[import-not-found]
+    import psycopg2.extras  # type: ignore[import-not-found]
+
+    DbIntegrityError: tuple[type[BaseException], ...] = (sqlite3.IntegrityError, psycopg2.IntegrityError)
+except ImportError:
+    psycopg2 = None  # type: ignore[assignment]
+    DbIntegrityError = (sqlite3.IntegrityError,)
 
 
 def normalize_student_id(raw: Any) -> str:
@@ -893,17 +908,170 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(password, stored_hash)
 
 
-def get_connection() -> sqlite3.Connection:
+_CAMEL_MAP = {
+    "fullname": "fullName",
+    "studentid": "studentId",
+    "resourcetype": "resourceType",
+    "addedat": "addedAt",
+    "issuedate": "issueDate",
+    "duedate": "dueDate",
+    "returndate": "returnDate",
+    "booktitle": "bookTitle",
+    "bookauthor": "bookAuthor",
+    "bookisbn": "bookIsbn",
+    "bookcategory": "bookCategory",
+    "bookresourcetype": "bookResourceType",
+    "bookstatus": "bookStatus",
+    "studentname": "studentName",
+    "studentemail": "studentEmail",
+    "createdat": "createdAt",
+    "rememberme": "rememberMe",
+    "expiresat": "expiresAt",
+    "otpcode": "otpCode",
+    "otpexpiresat": "otpExpiresAt",
+    "userid": "userId",
+    "bookid": "bookId",
+    "bookmarkid": "bookmarkId",
+    "savedat": "savedAt",
+    "isbnedition": "isbnEdition",
+    "booksborrowed": "booksBorrowed",
+    "sessionexpiresat": "sessionExpiresAt",
+}
+
+
+class _CompatRow(dict):
+    """Dict-like DB row supporting both key lookup and numeric index access (row[0])."""
+
+    def __init__(self, raw: dict[str, Any] | None = None) -> None:
+        mapped = {_CAMEL_MAP.get(str(k).lower(), k): v for k, v in (raw or {}).items()}
+        super().__init__(mapped)
+        self._ordered_vals = list(self.values())
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return self._ordered_vals[key]
+        return super().__getitem__(key)
+
+
+def _translate_sql_to_postgres(sql: str) -> str:
+    """Convert SQLite parameter placeholders (?) and ASCII LIKE clauses for PostgreSQL safely."""
+    out: list[str] = []
+    in_quote = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_quote and i + 1 < n and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+            i += 1
+        elif not in_quote and ch == "?":
+            out.append("%s")
+            i += 1
+        elif not in_quote and sql[i : i + 6].upper() == " LIKE ":
+            out.append(" ILIKE ")
+            i += 6
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+class _PgCursorWrapper:
+    def __init__(self, cur: Any) -> None:
+        self._cur = cur
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cur.rowcount or 0)
+
+    def fetchone(self) -> _CompatRow | None:
+        row = self._cur.fetchone()
+        return _CompatRow(row) if row is not None else None
+
+    def fetchall(self) -> list[_CompatRow]:
+        return [_CompatRow(r) for r in self._cur.fetchall()]
+
+
+class _PgConnWrapper:
+    def __init__(self, pg_conn: Any) -> None:
+        self._conn = pg_conn
+
+    def __enter__(self) -> "_PgConnWrapper":
+        return self
+
+    def __exit__(self, exc_type: Any, _exc_val: Any, _exc_tb: Any) -> None:
+        try:
+            if exc_type is None:
+                self._conn.commit()
+            else:
+                self._conn.rollback()
+        finally:
+            self._conn.close()
+
+    def execute(self, sql: str, params: Any = ()) -> _PgCursorWrapper:
+        cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        pg_sql = _translate_sql_to_postgres(sql)
+        cur.execute(pg_sql, tuple(params) if params is not None else ())
+        return _PgCursorWrapper(cur)
+
+    def executemany(self, sql: str, seq: Any) -> _PgCursorWrapper:
+        cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        pg_sql = _translate_sql_to_postgres(sql)
+        cur.executemany(pg_sql, list(seq))
+        return _PgCursorWrapper(cur)
+
+
+class _SqliteConnWrapper:
+    def __init__(self, sq_conn: sqlite3.Connection) -> None:
+        self._conn = sq_conn
+
+    def __enter__(self) -> sqlite3.Connection:
+        return self._conn
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        try:
+            self._conn.__exit__(exc_type, exc_val, exc_tb)
+        finally:
+            self._conn.close()
+
+
+def _get_postgres_dsn() -> str:
+    return (DATABASE_URL or os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip()
+
+
+def _using_postgres() -> bool:
+    return bool(_get_postgres_dsn() and psycopg2 is not None)
+
+
+def get_connection() -> Any:
+    dsn = _get_postgres_dsn()
+    if dsn and psycopg2 is not None:
+        pg_conn = psycopg2.connect(dsn)
+        return _PgConnWrapper(pg_conn)
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+    return _SqliteConnWrapper(conn)
 
 
 def ensure_db_ready() -> None:
-    """Thread-safe lazy DB initializer & auto-seeder (creates /tmp/library.db on Vercel cold starts)."""
+    """Thread-safe lazy DB initializer & auto-seeder for Vercel/Postgres and SQLite."""
     global _DB_INITIALIZED
+    if _using_postgres():
+        if _DB_INITIALIZED:
+            return
+        with _DB_INIT_LOCK:
+            if not _DB_INITIALIZED:
+                init_db()
+                _DB_INITIALIZED = True
+        return
+
     if _DB_INITIALIZED and DB_PATH.exists():
         return
     with _DB_INIT_LOCK:
@@ -934,8 +1102,210 @@ def _next_id(conn: sqlite3.Connection, table: str, prefix: str, start: int = 100
     return f"{prefix}{max_num + 1}"
 
 
+def _init_postgres_db(conn: Any) -> None:
+    ddl_statements = [
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            fullName TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            studentId TEXT UNIQUE,
+            username TEXT UNIQUE,
+            password TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('student', 'admin', 'staff')),
+            program TEXT DEFAULT '',
+            department TEXT DEFAULT '',
+            semester TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Pending')),
+            otpCode TEXT DEFAULT '',
+            otpExpiresAt TEXT DEFAULT '',
+            createdAt TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS books (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            author TEXT NOT NULL,
+            isbn TEXT NOT NULL,
+            category TEXT NOT NULL,
+            resourceType TEXT NOT NULL DEFAULT 'Book',
+            status TEXT NOT NULL CHECK(status IN ('Available', 'Borrowed')),
+            addedAt TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS borrowings (
+            id TEXT PRIMARY KEY,
+            studentId TEXT NOT NULL,
+            bookId TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            issueDate TEXT NOT NULL,
+            dueDate TEXT NOT NULL,
+            returnDate TEXT,
+            status TEXT NOT NULL CHECK(status IN ('Pending Approval', 'Active', 'Due Soon', 'Overdue', 'Returned', 'Rejected')),
+            pickup_note TEXT DEFAULT '',
+            pickup_status TEXT DEFAULT 'Collected',
+            fine_amount DOUBLE PRECISION NOT NULL DEFAULT 0
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS notifications (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            type TEXT NOT NULL CHECK(type IN ('info', 'warning', 'update')),
+            tag TEXT NOT NULL DEFAULT 'Notice',
+            image TEXT NOT NULL DEFAULT '',
+            createdAt TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS sessions (
+            token TEXT PRIMARY KEY,
+            userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            rememberMe INTEGER NOT NULL DEFAULT 0,
+            expiresAt TEXT DEFAULT '',
+            createdAt TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS bookmarks (
+            id TEXT PRIMARY KEY,
+            userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            bookId TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            createdAt TEXT NOT NULL,
+            UNIQUE(userId, bookId)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS book_requests (
+            id TEXT PRIMARY KEY,
+            userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            studentName TEXT NOT NULL,
+            studentId TEXT DEFAULT '',
+            bookTitle TEXT NOT NULL,
+            author TEXT NOT NULL,
+            isbnEdition TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Declined')),
+            createdAt TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS messages (
+            id TEXT PRIMARY KEY,
+            student_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            student_id_code TEXT DEFAULT '',
+            sender_name TEXT NOT NULL,
+            sender_role TEXT NOT NULL,
+            category TEXT NOT NULL CHECK(category IN ('Borrowing', 'Due Date', 'Overdue Fine', 'Book Request', 'General')),
+            subject TEXT NOT NULL,
+            body TEXT NOT NULL,
+            fine_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+            is_read INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS contact_inquiries (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL,
+            student_id TEXT DEFAULT '',
+            subject TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_books_cat_type ON books(category, resourceType)",
+        "CREATE INDEX IF NOT EXISTS idx_books_status ON books(status)",
+        "CREATE INDEX IF NOT EXISTS idx_books_added ON books(addedAt DESC, id DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_bookmarks_user ON bookmarks(userId)",
+        "CREATE INDEX IF NOT EXISTS idx_book_requests_user ON book_requests(userId)",
+        "CREATE INDEX IF NOT EXISTS idx_messages_student_user ON messages(student_user_id, is_read)",
+    ]
+    for stmt in ddl_statements:
+        conn.execute(stmt)
+
+    if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+        conn.execute(
+            """
+            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            ("USR-2000", "Dr. Tariq Mehmood", "admin@kiu.edu.pk", None, "admin.kiu", _hash_password("Admin@123"), "admin", "Library Administration", "Central Library", "Staff", "Active", "2026-08-15"),
+        )
+        pw_hash = _hash_password("Student@123")
+        seeded_students = [
+            ("USR-1000", "Sakina Manzoor", "sakina.manzoor@kiu.edu.pk", "2025-KIU-BS0001", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-01"),
+            ("USR-1001", "Samana Ulfat", "samana.ulfat@kiu.edu.pk", "2025-KIU-BS0002", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-02"),
+            ("USR-1002", "Saqib Rahim", "saqib.rahim@kiu.edu.pk", "2025-KIU-BS0003", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-03"),
+            ("USR-1003", "Uzma Sharif", "uzma.sharif@kiu.edu.pk", "2025-KIU-BS0004", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-04"),
+            ("USR-1004", "Zeeshan Ali", "zeeshan.ali@kiu.edu.pk", "2025-KIU-BS0005", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-05"),
+            ("USR-1005", "Zainab Noor", "zainab.noor@kiu.edu.pk", "2025-KIU-BS0006", "BS Software Engineering", "Computer Science & AI", "Semester 5", "Active", "2026-09-06"),
+            ("USR-1006", "Shahida Murad", "shahida.murad@kiu.edu.pk", "2025-KIU-BS0007", "BS Mathematics", "Mathematics", "Semester 4", "Inactive", "2026-09-07"),
+            ("USR-1007", "Zuneera Wali", "zuneera.wali@kiu.edu.pk", "2025-KIU-BS0008", "BS English Literature", "Literature & Humanities", "Semester 2", "Active", "2026-09-08"),
+            ("USR-1008", "Ibadullah Khan", "ibadullah.khan@kiu.edu.pk", "2025-KIU-BS0009", "BE Civil Engineering", "Engineering", "Semester 6", "Inactive", "2026-09-09"),
+        ]
+        conn.executemany(
+            """
+            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
+            VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, ?)
+            """,
+            [(uid, name, email, sid, pw_hash, prog, dept, sem, st, created) for uid, name, email, sid, prog, dept, sem, st, created in seeded_students],
+        )
+
+    if conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] < 1108:
+        existing_book_ids = {r["id"] for r in conn.execute("SELECT id FROM books").fetchall()}
+        existing_isbns = {r["isbn"] for r in conn.execute("SELECT isbn FROM books").fetchall()}
+        to_insert = []
+        for row in _build_full_catalog_780() + _build_extra_300_books() + _build_programming_cs_books():
+            if row[0] in existing_book_ids or row[3] in existing_isbns:
+                continue
+            existing_book_ids.add(row[0])
+            existing_isbns.add(row[3])
+            to_insert.append(row)
+        if to_insert:
+            conn.executemany(
+                "INSERT INTO books (id, title, author, isbn, category, resourceType, status, addedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                to_insert,
+            )
+
+    if conn.execute("SELECT COUNT(*) FROM borrowings").fetchone()[0] == 0:
+        synced_borrowings = [
+            ("BR-1021", "2025-KIU-BS0001", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned", "", "Collected", 0),
+            ("BR-1022", "2025-KIU-BS0002", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue", "", "Collected", 0),
+            ("BR-1023", "2025-KIU-BS0001", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon", "", "Collected", 0),
+            ("BR-1024", "2025-KIU-BS0003", "BK-1029", "2026-11-28", "2026-12-12", None, "Pending Approval", "Morning pickup at Central Circulation Desk", "Online Request", 0),
+            ("BR-1025", "2025-KIU-BS0003", "BK-2106", "2026-10-25", "2026-11-08", "2026-11-07", "Returned", "", "Collected", 0),
+            ("BR-1026", "2025-KIU-BS0005", "BK-2104", "2026-11-15", "2026-11-30", None, "Due Soon", "", "Collected", 0),
+            ("BR-1027", "2025-KIU-BS0006", "BK-2105", "2026-11-04", "2026-11-18", None, "Overdue", "", "Collected", 0),
+            ("BR-1028", "2025-KIU-BS0004", "BK-1004", "2026-11-22", "2026-12-06", None, "Active", "", "Collected", 0),
+            ("BR-1029", "2025-KIU-BS0007", "BK-1005", "2026-10-12", "2026-10-26", "2026-10-25", "Returned", "", "Collected", 0),
+            ("BR-1030", "2025-KIU-BS0006", "BK-2108", "2026-11-01", "2026-11-15", "2026-11-14", "Returned", "", "Collected", 0),
+            ("BR-1031", "2025-KIU-BS0005", "BK-1030", "2026-11-23", "2026-12-07", None, "Active", "", "Online Request", 0),
+            ("BR-1032", "2025-KIU-BS0008", "BK-1023", "2026-11-21", "2026-12-05", None, "Active", "", "Collected", 0),
+            ("BR-1033", "2025-KIU-BS0008", "BK-1010", "2026-10-18", "2026-11-01", "2026-10-31", "Returned", "", "Collected", 0),
+            ("BR-1034", "2025-KIU-BS0009", "BK-1007", "2026-10-10", "2026-10-24", "2026-10-23", "Returned", "", "Collected", 0),
+        ]
+        conn.executemany(
+            "INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status, pickup_note, pickup_status, fine_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            synced_borrowings,
+        )
+        conn.execute("UPDATE books SET status = 'Borrowed' WHERE id IN (SELECT bookId FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue'))")
+
+    if conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0] == 0:
+        conn.executemany(
+            "INSERT INTO notifications (id, title, message, type, tag, image, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(ntf_id, title, msg, nt_type, tag, img, created) for ntf_id, title, msg, nt_type, tag, created, img in SEED_NOTIFICATIONS],
+        )
+
+
 def init_db() -> None:
     with get_connection() as conn:
+        if _using_postgres():
+            _init_postgres_db(conn)
+            return
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -2236,7 +2606,7 @@ def delete_notification(notif_id: str) -> bool:
 def list_user_bookmark_ids(user_id: str) -> list[str]:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+            "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, id DESC",
             (user_id,),
         ).fetchall()
         return [str(r["bookId"]) for r in rows]
@@ -2264,7 +2634,7 @@ def toggle_bookmark(user_id: str, book_id: str) -> dict[str, Any]:
         ids = [
             str(r["bookId"])
             for r in conn.execute(
-                "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+                "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, id DESC",
                 (user_id,),
             ).fetchall()
         ]
@@ -2280,7 +2650,7 @@ def remove_bookmark(user_id: str, book_id: str) -> dict[str, Any]:
         ids = [
             str(r["bookId"])
             for r in conn.execute(
-                "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+                "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, id DESC",
                 (user_id,),
             ).fetchall()
         ]
@@ -2359,7 +2729,7 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
             FROM bookmarks bm
             INNER JOIN books bk ON bm.bookId = bk.id
             WHERE bm.userId = ?
-            ORDER BY bm.createdAt DESC, bm.rowid DESC
+            ORDER BY bm.createdAt DESC, bm.id DESC
             """,
             (user_id,),
         ).fetchall()
@@ -2369,7 +2739,7 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
             """
             SELECT * FROM book_requests
             WHERE userId = ?
-            ORDER BY createdAt DESC, rowid DESC
+            ORDER BY createdAt DESC, id DESC
             """,
             (user_id,),
         ).fetchall()
@@ -2379,7 +2749,7 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
             """
             SELECT * FROM messages
             WHERE student_user_id = ?
-            ORDER BY created_at DESC, rowid DESC
+            ORDER BY created_at DESC, id DESC
             """,
             (user_id,),
         ).fetchall()
@@ -2465,7 +2835,7 @@ def create_book_request(user: dict[str, Any], payload: dict[str, Any]) -> dict[s
 def list_user_book_requests(user_id: str) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM book_requests WHERE userId = ? ORDER BY createdAt DESC, rowid DESC",
+            "SELECT * FROM book_requests WHERE userId = ? ORDER BY createdAt DESC, id DESC",
             (user_id,),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -3269,7 +3639,7 @@ def list_all_book_requests_admin(status: str | None = None, query: str | None = 
         like = f"%{query.strip()}%"
         sql += " AND (bookTitle LIKE ? OR author LIKE ? OR studentName LIKE ? OR studentId LIKE ?)"
         params.extend([like, like, like, like])
-    sql += " ORDER BY createdAt DESC, rowid DESC"
+    sql += " ORDER BY createdAt DESC, id DESC"
     with get_connection() as conn:
         return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
@@ -3366,7 +3736,7 @@ def send_student_message(admin_user: dict[str, Any], payload: dict[str, Any]) ->
 def list_student_messages(user_id: str) -> dict[str, Any]:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM messages WHERE student_user_id = ? ORDER BY created_at DESC, rowid DESC",
+            "SELECT * FROM messages WHERE student_user_id = ? ORDER BY created_at DESC, id DESC",
             (user_id,),
         ).fetchall()
         msgs = [dict(r) for r in rows]
@@ -3399,7 +3769,7 @@ def list_sent_messages_admin(limit: int = 60) -> list[dict[str, Any]]:
             SELECT m.*, u.fullName AS studentName
             FROM messages m
             LEFT JOIN users u ON m.student_user_id = u.id
-            ORDER BY m.created_at DESC, m.rowid DESC
+            ORDER BY m.created_at DESC, m.id DESC
             LIMIT ?
             """,
             (max(1, min(200, int(limit or 60))),),
@@ -3549,7 +3919,7 @@ def get_management_analytics() -> dict[str, Any]:
             FROM borrowings b
             LEFT JOIN books bk ON b.bookId = bk.id
             LEFT JOIN users u ON b.studentId = u.studentId
-            ORDER BY b.rowid DESC
+            ORDER BY b.id DESC
             LIMIT 8
             """
         ).fetchall()
@@ -3569,7 +3939,7 @@ def get_management_analytics() -> dict[str, Any]:
             )
 
         recent_reqs = conn.execute(
-            "SELECT id, studentName, studentId, bookTitle, status, createdAt FROM book_requests ORDER BY rowid DESC LIMIT 5"
+            "SELECT id, studentName, studentId, bookTitle, status, createdAt FROM book_requests ORDER BY id DESC LIMIT 5"
         ).fetchall()
         for req in recent_reqs:
             activity.append(
@@ -3584,7 +3954,7 @@ def get_management_analytics() -> dict[str, Any]:
             )
 
         recent_stu = conn.execute(
-            "SELECT id, fullName, studentId, program, createdAt FROM users WHERE role = 'student' ORDER BY rowid DESC LIMIT 5"
+            "SELECT id, fullName, studentId, program, createdAt FROM users WHERE role = 'student' ORDER BY id DESC LIMIT 5"
         ).fetchall()
         for stu in recent_stu:
             activity.append(
@@ -3599,7 +3969,7 @@ def get_management_analytics() -> dict[str, Any]:
             )
 
         recent_msgs = conn.execute(
-            "SELECT id, student_id_code, category, subject, created_at FROM messages ORDER BY rowid DESC LIMIT 5"
+            "SELECT id, student_id_code, category, subject, created_at FROM messages ORDER BY id DESC LIMIT 5"
         ).fetchall()
         for m in recent_msgs:
             activity.append(
