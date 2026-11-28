@@ -13,6 +13,14 @@ from typing import Any
 
 DB_PATH = Path(__file__).resolve().parent / "kiu_library.db"
 STAFF_AUTH_CODE = "KIU-STAFF-2026"
+STUDENT_ID_RE = re.compile(r"^\d{4}-KIU-[A-Z]{2}\d{4}$")
+
+
+def normalize_student_id(raw: Any) -> str:
+    sid = str(raw or "").strip().upper()
+    if not STUDENT_ID_RE.match(sid):
+        raise ValueError("Student ID must follow YYYY-KIU-XX0000 (e.g., 2025-KIU-BS0042).")
+    return sid
 
 CATEGORIES = (
     "Computer Science",
@@ -1066,14 +1074,14 @@ def init_db() -> None:
         user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if user_count == 0:
             seed_users = [
-                ("USR-1000", "Amina Karim", "student@kiu.edu.pk", "KIU-2024-CS-101", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "5th", "Active", "2026-09-01"),
+                ("USR-1000", "Amina Karim", "student@kiu.edu.pk", "2025-KIU-BS0001", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "5th", "Active", "2026-09-01"),
                 ("USR-2000", "Dr. Tariq Mehmood", "admin@kiu.edu.pk", None, "admin.kiu", _hash_password("Admin@123"), "admin", "Library Administration", "Central Library", "Staff", "Active", "2026-08-15"),
-                ("USR-1001", "Zainab Abbas", "zainab.abbas@kiu.edu.pk", "KIU-2023-CS-014", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "7th", "Active", "2026-09-02"),
-                ("USR-1002", "Hamza Ali Shah", "hamza.shah@kiu.edu.pk", "KIU-2024-EE-029", None, _hash_password("Student@123"), "student", "BS Electrical Engineering", "Engineering", "5th", "Active", "2026-09-03"),
-                ("USR-1003", "Sanaullah Baig", "sanaullah.baig@kiu.edu.pk", "KIU-2025-MT-008", None, _hash_password("Student@123"), "student", "BS Mathematics", "Mathematics", "3rd", "Active", "2026-09-05"),
-                ("USR-1004", "Mehwish Jan", "mehwish.jan@kiu.edu.pk", "KIU-2023-PH-041", None, _hash_password("Student@123"), "student", "BS Physics", "Science", "7th", "Active", "2026-09-07"),
-                ("USR-1005", "Bilal Hussain", "bilal.hussain@kiu.edu.pk", "KIU-2024-IR-019", None, _hash_password("Student@123"), "student", "BS International Relations", "Social Sciences", "5th", "Active", "2026-09-10"),
-                ("USR-1006", "Fariha Noor", "fariha.noor@kiu.edu.pk", "KIU-2025-EN-033", None, _hash_password("Student@123"), "student", "BS English Literature", "Literature", "3rd", "Inactive", "2026-09-12"),
+                ("USR-1001", "Zainab Abbas", "zainab.abbas@kiu.edu.pk", "2025-KIU-BS0002", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "7th", "Active", "2026-09-02"),
+                ("USR-1002", "Hamza Ali Shah", "hamza.shah@kiu.edu.pk", "2025-KIU-BS0003", None, _hash_password("Student@123"), "student", "BS Electrical Engineering", "Engineering", "5th", "Active", "2026-09-03"),
+                ("USR-1003", "Sanaullah Baig", "sanaullah.baig@kiu.edu.pk", "2025-KIU-BS0004", None, _hash_password("Student@123"), "student", "BS Mathematics", "Mathematics", "3rd", "Active", "2026-09-05"),
+                ("USR-1004", "Mehwish Jan", "mehwish.jan@kiu.edu.pk", "2025-KIU-BS0005", None, _hash_password("Student@123"), "student", "BS Physics", "Science", "7th", "Active", "2026-09-07"),
+                ("USR-1005", "Bilal Hussain", "bilal.hussain@kiu.edu.pk", "2025-KIU-BS0006", None, _hash_password("Student@123"), "student", "BS International Relations", "Social Sciences", "5th", "Active", "2026-09-10"),
+                ("USR-1006", "Fariha Noor", "fariha.noor@kiu.edu.pk", "2025-KIU-BS0007", None, _hash_password("Student@123"), "student", "BS English Literature", "Literature", "3rd", "Inactive", "2026-09-12"),
             ]
             conn.executemany(
                 """
@@ -1135,16 +1143,16 @@ def init_db() -> None:
         if borrowing_count < 8:
             existing_br_ids = {r["id"] for r in conn.execute("SELECT id FROM borrowings").fetchall()}
             seed_borrowings = [
-                ("BR-1021", "KIU-2024-CS-101", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned"),
-                ("BR-1022", "KIU-2023-CS-014", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue"),
-                ("BR-1023", "KIU-2024-CS-101", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon"),
-                ("BR-1024", "KIU-2025-MT-008", "BK-1004", "2026-11-22", "2026-12-06", None, "Active"),
-                ("BR-1025", "KIU-2024-EE-029", "BK-1006", "2026-11-25", "2026-12-09", None, "Active"),
-                ("BR-1026", "KIU-2023-PH-041", "BK-1008", "2026-11-14", "2026-11-28", None, "Due Soon"),
-                ("BR-1027", "KIU-2024-IR-019", "BK-1007", "2026-11-04", "2026-11-18", None, "Overdue"),
-                ("BR-1028", "KIU-2025-MT-008", "BK-1005", "2026-11-20", "2026-12-10", None, "Active"),
-                ("BR-1029", "KIU-2025-EN-033", "BK-1010", "2026-11-06", "2026-11-20", "2026-11-19", "Returned"),
-                ("BR-1030", "KIU-2024-IR-019", "BK-1012", "2026-11-01", "2026-11-15", "2026-11-14", "Returned"),
+                ("BR-1021", "2025-KIU-BS0001", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned"),
+                ("BR-1022", "2025-KIU-BS0002", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue"),
+                ("BR-1023", "2025-KIU-BS0001", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon"),
+                ("BR-1024", "2025-KIU-BS0004", "BK-1004", "2026-11-22", "2026-12-06", None, "Active"),
+                ("BR-1025", "2025-KIU-BS0003", "BK-1006", "2026-11-25", "2026-12-09", None, "Active"),
+                ("BR-1026", "2025-KIU-BS0005", "BK-1008", "2026-11-14", "2026-11-28", None, "Due Soon"),
+                ("BR-1027", "2025-KIU-BS0006", "BK-1007", "2026-11-04", "2026-11-18", None, "Overdue"),
+                ("BR-1028", "2025-KIU-BS0004", "BK-1005", "2026-11-20", "2026-12-10", None, "Active"),
+                ("BR-1029", "2025-KIU-BS0007", "BK-1010", "2026-11-06", "2026-11-20", "2026-11-19", "Returned"),
+                ("BR-1030", "2025-KIU-BS0006", "BK-1012", "2026-11-01", "2026-11-15", "2026-11-14", "Returned"),
             ]
             inserted_brs = [row for row in seed_borrowings if row[0] not in existing_br_ids]
             if inserted_brs:
@@ -1158,6 +1166,71 @@ def init_db() -> None:
                 for _, _, book_id, _, _, _, br_status in inserted_brs:
                     if br_status != "Returned":
                         conn.execute("UPDATE books SET status = 'Borrowed' WHERE id = ?", (book_id,))
+
+        # Safe migration: clean up unreferenced duplicate test student accounts & standardize all Student IDs to YYYY-KIU-XX0000
+        stu_rows = conn.execute(
+            "SELECT id, fullName, email, studentId FROM users WHERE role = 'student' ORDER BY createdAt ASC, id ASC"
+        ).fetchall()
+        # Keep only one unreferenced duplicate if identical fullName has multiple test signups without borrowings/requests/bookmarks
+        seen_names_with_activity: dict[str, list[sqlite3.Row]] = {}
+        for r in stu_rows:
+            name_key = (r["fullName"] or "").strip().lower()
+            seen_names_with_activity.setdefault(name_key, []).append(r)
+        for name_key, group in seen_names_with_activity.items():
+            if len(group) > 1:
+                for cand in group[:-1]:
+                    uid = cand["id"]
+                    sid = cand["studentId"] or ""
+                    has_br = conn.execute("SELECT 1 FROM borrowings WHERE studentId = ?", (sid,)).fetchone()
+                    has_req = conn.execute("SELECT 1 FROM book_requests WHERE userId = ?", (uid,)).fetchone()
+                    has_bm = conn.execute("SELECT 1 FROM bookmarks WHERE userId = ?", (uid,)).fetchone()
+                    if not has_br and not has_req and not has_bm and not uid.startswith("USR-100"):
+                        conn.execute("DELETE FROM sessions WHERE userId = ?", (uid,))
+                        conn.execute("DELETE FROM users WHERE id = ?", (uid,))
+
+        preferred_map = {
+            "USR-1000": "2025-KIU-BS0001",
+            "USR-1001": "2025-KIU-BS0002",
+            "USR-1002": "2025-KIU-BS0003",
+            "USR-1003": "2025-KIU-BS0004",
+            "USR-1004": "2025-KIU-BS0005",
+            "USR-1005": "2025-KIU-BS0006",
+            "USR-1006": "2025-KIU-BS0007",
+        }
+        remaining_students = conn.execute(
+            "SELECT id, studentId FROM users WHERE role = 'student' ORDER BY id ASC"
+        ).fetchall()
+        used_official = {
+            str(r["studentId"] or "").strip().upper()
+            for r in remaining_students
+            if STUDENT_ID_RE.match(str(r["studentId"] or "").strip().upper())
+        }
+        next_seq = 1
+        for r in remaining_students:
+            uid = r["id"]
+            old_sid = str(r["studentId"] or "").strip()
+            if STUDENT_ID_RE.match(old_sid.upper()):
+                if old_sid != old_sid.upper():
+                    new_sid = old_sid.upper()
+                else:
+                    continue
+            else:
+                target = preferred_map.get(uid)
+                if target and target not in used_official:
+                    new_sid = target
+                else:
+                    while True:
+                        candidate = f"2025-KIU-BS{next_seq:04d}"
+                        next_seq += 1
+                        if candidate not in used_official:
+                            new_sid = candidate
+                            break
+                used_official.add(new_sid)
+
+            conn.execute("UPDATE users SET studentId = ? WHERE id = ?", (new_sid, uid))
+            if old_sid:
+                conn.execute("UPDATE borrowings SET studentId = ? WHERE studentId = ?", (new_sid, old_sid))
+                conn.execute("UPDATE book_requests SET studentId = ? WHERE studentId = ?", (new_sid, old_sid))
 
         # Safely insert any missing seed notifications even if kiu_library.db already existed
         existing_notifs = {
@@ -1276,8 +1349,9 @@ def register_student(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
     semester = str(payload.get("semester", "")).strip()
     password = str(payload.get("password", ""))
 
-    if not full_name or not email or not student_id or not program or not department or not semester:
+    if not full_name or not email or not str(payload.get("studentId", "")).strip() or not program or not department or not semester:
         raise ValueError("Please complete all required student registration fields.")
+    student_id = normalize_student_id(payload.get("studentId"))
     if not _is_valid_university_email(email):
         raise ValueError("Please use a valid university email address (@kiu.edu.pk).")
     pw_err = _validate_password_strength(password)
@@ -1524,8 +1598,10 @@ def create_user(payload: dict[str, Any]) -> dict[str, Any]:
 
     student_id = str(payload.get("studentId") or "").strip() or None
     username = str(payload.get("username") or "").strip() or None
-    if role == "student" and not student_id:
-        raise ValueError("studentId is required for student accounts")
+    if role == "student":
+        if not student_id:
+            raise ValueError("studentId is required for student accounts")
+        student_id = normalize_student_id(student_id)
     if role in ("admin", "staff") and not username:
         username = email.split("@")[0]
 
@@ -1558,25 +1634,36 @@ def create_user(payload: dict[str, Any]) -> dict[str, Any]:
 
 def update_user(user_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
     allowed = ("fullName", "email", "studentId", "username", "role", "program", "department", "semester", "status")
-    updates: list[str] = []
-    params: list[Any] = []
-    for field in allowed:
-        if field in payload:
-            updates.append(f"{field} = ?")
-            val = payload[field]
-            if field == "email" and isinstance(val, str):
-                val = val.strip().lower()
-            params.append(val)
-    if payload.get("password"):
-        updates.append("password = ?")
-        params.append(_hash_password(str(payload["password"])))
-    if not updates:
-        return get_user(user_id)
-    params.append(user_id)
     with get_connection() as conn:
-        cur = conn.execute(f"UPDATE users SET {', '.join(updates)} WHERE id = ?", params)
-        if cur.rowcount == 0:
+        existing = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not existing:
             return None
+        old_sid = str(existing["studentId"] or "").strip()
+        target_role = str(payload.get("role") or existing["role"]).strip()
+
+        updates: list[str] = []
+        params: list[Any] = []
+        new_sid: str | None = None
+        for field in allowed:
+            if field in payload:
+                val = payload[field]
+                if field == "email" and isinstance(val, str):
+                    val = val.strip().lower()
+                elif field == "studentId" and target_role == "student":
+                    val = normalize_student_id(val)
+                    new_sid = val
+                updates.append(f"{field} = ?")
+                params.append(val)
+        if payload.get("password"):
+            updates.append("password = ?")
+            params.append(_hash_password(str(payload["password"])))
+        if not updates:
+            return sanitize_user(existing)
+        params.append(user_id)
+        conn.execute(f"UPDATE users SET {', '.join(updates)} WHERE id = ?", params)
+        if new_sid and old_sid and new_sid != old_sid:
+            conn.execute("UPDATE borrowings SET studentId = ? WHERE studentId = ?", (new_sid, old_sid))
+            conn.execute("UPDATE book_requests SET studentId = ? WHERE studentId = ?", (new_sid, old_sid))
         return sanitize_user(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
 
 
@@ -2228,8 +2315,9 @@ def create_student_admin(payload: dict[str, Any]) -> dict[str, Any]:
     password = str(payload.get("password") or "").strip() or "Student@123"
     status = str(payload.get("status") or "Active").strip()
 
-    if not full_name or not email or not student_id:
+    if not full_name or not email or not str(payload.get("studentId") or "").strip():
         raise ValueError("Student ID, Full Name, and University Email are required")
+    student_id = normalize_student_id(student_id)
     if status not in ("Active", "Inactive"):
         status = "Active"
 

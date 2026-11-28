@@ -28,17 +28,21 @@ export function renderNavbar(currentPath, navigate) {
   const isDark = store.theme === "dark";
   const roleLabel = user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : "";
 
-  const studentsTarget = !user ? "/login" : user.role === "student" ? "/student-profile" : "/students";
+  const isStaff = store.isAdminOrStaff();
+  const isStudent = Boolean(user && user.role === "student");
+  const visibleLinks = NAV_LINKS.filter((item) => {
+    if (isStaff && item.path === "/students") return false;
+    if (isStudent && (item.path === "/borrowing" || item.path === "/management")) return false;
+    return true;
+  });
 
-  const linksHtml = NAV_LINKS.map((item) => {
+  const studentsTarget = !user ? "/login" : isStudent ? "/student-profile" : "/management";
+
+  const linksHtml = visibleLinks.map((item) => {
     const targetPath = item.path === "/students" ? studentsTarget : item.path;
     const isStudentsActive =
       item.path === "/students" &&
-      (user
-        ? user.role === "student"
-          ? currentPath === "/student-profile"
-          : currentPath === "/students"
-        : currentPath === "/login");
+      (isStudent ? currentPath === "/student-profile" : currentPath === "/login");
     const active = currentPath === item.path || isStudentsActive ? "active" : "";
     return `<a href="${targetPath}" class="nav-link ${active}" data-nav="${targetPath}">${item.label}</a>`;
   }).join("");

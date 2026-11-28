@@ -68,123 +68,150 @@ export async function renderBorrowingAdminPage(mount, navigate) {
   };
 
   mount.innerHTML = `
-    <section class="page-banner admin-hero-banner">
-      <img
-        src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1800&q=85"
-        alt=""
-        class="catalog-hero-bg"
-        aria-hidden="true"
-        onerror="this.style.display='none'"
-      />
-      <div class="catalog-hero-overlay" aria-hidden="true"></div>
-      <div class="container admin-hero-inner">
-        <div>
-          <span class="section-kicker catalog-hero-kicker">Administration · Circulation</span>
-          <h1 class="catalog-hero-title">Borrowing Management</h1>
-          <p class="page-banner-sub catalog-hero-sub">
-            Manage issued books, returns, borrowing records, and overdue items.
-          </p>
-        </div>
-        <div class="admin-hero-actions">
-          <button type="button" class="btn btn-gold-solid" id="br-issue-btn">+ Issue Book</button>
-          <button type="button" class="btn lms-ghost-btn" id="br-return-btn">↩ Return Book</button>
-          <button type="button" class="btn admin-overdue-cta" id="br-view-overdue-btn">⚠ View Overdue Books</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="band-white admin-main-section">
-      <div class="container">
-        <div class="admin-stats-grid" id="br-stats-grid">
-          <div class="card lms-stat-card lms-stat-card--navy">
-            <div class="lms-stat-label">Active Borrowings</div>
-            <div class="lms-stat-value" id="br-stat-active">—</div>
-            <div class="lms-stat-sub">Checked out in circulation</div>
+    <div class="borrowing-page-canvas">
+      <section class="page-banner br-hero-banner">
+        <img
+          src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1800&q=85"
+          alt=""
+          class="catalog-hero-bg"
+          aria-hidden="true"
+          onerror="this.style.display='none'"
+        />
+        <div class="br-hero-overlay" aria-hidden="true"></div>
+        <div class="container br-hero-inner">
+          <div>
+            <span class="section-kicker catalog-hero-kicker">KIU Central Library · Circulation</span>
+            <h1 class="catalog-hero-title">Borrowing &amp; Circulation Desk</h1>
+            <p class="page-banner-sub catalog-hero-sub">
+              Manage issued physical books, campus returns, due-date extensions, and overdue reminders.
+            </p>
           </div>
-          <div class="card lms-stat-card lms-stat-card--gold">
-            <div class="lms-stat-label">Due Today</div>
-            <div class="lms-stat-value" id="br-stat-duetoday">—</div>
-            <div class="lms-stat-sub">Scheduled for return today</div>
-          </div>
-          <div class="card lms-stat-card lms-stat-card--alert">
-            <div class="lms-stat-label">Overdue</div>
-            <div class="lms-stat-value" id="br-stat-overdue">—</div>
-            <div class="lms-stat-sub">Requires follow-up return</div>
-          </div>
-          <div class="card lms-stat-card lms-stat-card--teal">
-            <div class="lms-stat-label">Returned This Month</div>
-            <div class="lms-stat-value" id="br-stat-returned">—</div>
-            <div class="lms-stat-sub">Cleared returns this month</div>
-          </div>
-        </div>
-
-        <div class="card lms-workspace-card admin-workspace-card" id="br-workspace">
-          <div class="lms-tabs-bar" role="tablist" aria-label="Borrowing Management Tabs">
-            <button type="button" class="lms-tab-btn active" data-br-tab="current" role="tab">
-              Current Borrowings
-            </button>
-            <button type="button" class="lms-tab-btn" data-br-tab="overdue" role="tab">
-              Overdue Alerts <span class="lms-tab-count" id="br-overdue-tab-count">0</span>
-            </button>
-            <button type="button" class="lms-tab-btn" data-br-tab="history" role="tab">
-              Borrowing History
+          <div class="br-hero-actions">
+            <button type="button" class="btn btn-gold-gloss" id="br-issue-btn">+ Issue Book</button>
+            <button type="button" class="btn br-frost-btn" id="br-return-btn">↩ Return Book</button>
+            <button type="button" class="btn br-overdue-btn" id="br-view-overdue-btn">
+              <span>⚠ Overdue Alerts</span>
+              <span class="br-hero-count-pill" id="br-hero-overdue-pill">0</span>
             </button>
           </div>
+        </div>
+      </section>
 
-          <div class="lms-tab-panel">
-            <div class="card catalog-toolbar catalog-toolbar--dark admin-filter-bar" style="margin-bottom: 18px;">
-              <div class="admin-br-controls-row" id="br-filters-row">
+      <section class="br-content-section">
+        <div class="container">
+          <!-- 4 Deep-Toned KPI Gradient Stat Cards -->
+          <div class="br-kpi-grid" id="br-stats-grid">
+            <div class="br-kpi-card br-kpi--navy">
+              <div class="br-kpi-top">
+                <span class="br-kpi-label">Active Borrowings</span>
+                <span class="br-kpi-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                </span>
+              </div>
+              <div class="br-kpi-value" id="br-stat-active">—</div>
+              <div class="br-kpi-sub">Checked out in circulation</div>
+            </div>
+
+            <div class="br-kpi-card br-kpi--teal">
+              <div class="br-kpi-top">
+                <span class="br-kpi-label">Due Today</span>
+                <span class="br-kpi-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </span>
+              </div>
+              <div class="br-kpi-value" id="br-stat-duetoday">—</div>
+              <div class="br-kpi-sub">Scheduled for return today</div>
+            </div>
+
+            <div class="br-kpi-card br-kpi--crimson">
+              <div class="br-kpi-top">
+                <span class="br-kpi-label">Overdue Books</span>
+                <span class="br-kpi-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </span>
+              </div>
+              <div class="br-kpi-value" id="br-stat-overdue">—</div>
+              <div class="br-kpi-sub">Require follow-up return</div>
+            </div>
+
+            <div class="br-kpi-card br-kpi--emerald">
+              <div class="br-kpi-top">
+                <span class="br-kpi-label">Returned This Month</span>
+                <span class="br-kpi-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                </span>
+              </div>
+              <div class="br-kpi-value" id="br-stat-returned">—</div>
+              <div class="br-kpi-sub">Cleared returns this month</div>
+            </div>
+          </div>
+
+          <!-- Structured Dark-Trimmed Circulation Workspace Panel -->
+          <div class="br-workspace-panel" id="br-workspace">
+            <div class="br-navy-header-bar">
+              <div class="br-tabs-row" role="tablist" aria-label="Borrowing Management Tabs">
+                <button type="button" class="br-tab-pill active" data-br-tab="current" role="tab">
+                  Current Borrowings
+                </button>
+                <button type="button" class="br-tab-pill" data-br-tab="overdue" role="tab">
+                  Overdue Alerts <span class="br-tab-badge" id="br-overdue-tab-count">0</span>
+                </button>
+                <button type="button" class="br-tab-pill" data-br-tab="history" role="tab">
+                  Borrowing History
+                </button>
+              </div>
+
+              <div class="br-filters-cluster">
                 <input
                   type="search"
                   id="br-search-input"
-                  class="form-input"
-                  placeholder="Search by Borrowing ID, Student, or Book title..."
+                  class="form-input br-bar-search"
+                  placeholder="Search ID, Student, 2025-KIU-BS0000, or Book..."
                   aria-label="Search borrowings"
                 />
-                <select id="br-status-select" class="form-select" aria-label="Filter by Status">
-                  <option value="">All Statuses</option>
+                <select id="br-status-select" class="form-select br-bar-select" aria-label="Filter by Status">
+                  <option value="">All Active</option>
                   <option value="Active">Active</option>
                   <option value="Due Soon">Due Soon</option>
                   <option value="Overdue">Overdue</option>
-                  <option value="Returned">Returned</option>
                 </select>
                 <input
                   type="month"
                   id="br-date-input"
-                  class="form-input"
+                  class="form-input br-bar-date"
                   aria-label="Filter by month"
                   title="Filter by issue, due, or return month"
                   hidden
                 />
-                <button type="button" id="br-clear-btn" class="btn btn-outline catalog-clear-btn">Clear Filters</button>
+                <button type="button" id="br-clear-btn" class="btn br-bar-clear-btn">Clear</button>
               </div>
             </div>
 
-            <div id="br-overdue-banner" class="admin-overdue-panel" hidden>
-              <div class="admin-overdue-head">
+            <div class="br-workspace-body">
+              <div id="br-overdue-banner" class="br-overdue-callout" hidden>
                 <div>
                   <h3>Overdue Circulation Alerts</h3>
-                  <p>Students below have passed their library return due date. Process returns or dispatch a notice to their alert feed.</p>
+                  <p>Students below have passed their due date. Process returns or dispatch an automated reminder notice.</p>
                 </div>
               </div>
-            </div>
 
-            <div class="admin-table-meta">
-              <div id="br-count-label" class="admin-count-text">Loading circulation records...</div>
-            </div>
+              <div class="br-meta-strip">
+                <div id="br-count-label" class="br-count-text">Loading circulation records...</div>
+              </div>
 
-            <div class="lms-table-wrap">
-              <table class="lms-table admin-data-table" id="br-table">
-                <thead id="br-table-head"></thead>
-                <tbody id="br-table-body"></tbody>
-              </table>
-            </div>
+              <div class="lms-table-wrap br-table-shell">
+                <table class="lms-table br-data-table" id="br-table">
+                  <thead id="br-table-head"></thead>
+                  <tbody id="br-table-body"></tbody>
+                </table>
+              </div>
 
-            <nav id="br-pagination" class="catalog-pagination" aria-label="Borrowings pagination"></nav>
+              <nav id="br-pagination" class="catalog-pagination" aria-label="Borrowings pagination"></nav>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   `;
 
   const workspaceEl = mount.querySelector("#br-workspace");
@@ -203,12 +230,8 @@ export async function renderBorrowingAdminPage(mount, navigate) {
     tabBtns.forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-br-tab") === state.tab);
     });
-    if (overdueBanner) {
-      overdueBanner.hidden = state.tab !== "overdue";
-    }
-    if (dateInput) {
-      dateInput.hidden = state.tab !== "history";
-    }
+    if (overdueBanner) overdueBanner.hidden = state.tab !== "overdue";
+    if (dateInput) dateInput.hidden = state.tab !== "history";
     if (statusSelect) {
       if (state.tab === "overdue") {
         statusSelect.hidden = true;
@@ -268,13 +291,18 @@ export async function renderBorrowingAdminPage(mount, navigate) {
 
     modalMount.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true">
-        <div class="modal-dialog request-modal-dialog" style="max-width:600px;">
-          <div class="request-modal-gold-bar" aria-hidden="true"></div>
-          <div class="modal-header">
-            <h2>Loading Issue Interface...</h2>
-            <button type="button" class="modal-close" id="modal-close-btn">×</button>
+        <div class="modal-dialog br-modal-dialog" style="max-width:620px;">
+          <div class="br-modal-gold-strip" aria-hidden="true"></div>
+          <div class="br-modal-navy-head">
+            <div>
+              <span class="br-modal-kicker">Physical Shelf Circulation</span>
+              <h2>Loading Issue Interface...</h2>
+            </div>
+            <button type="button" class="modal-close br-modal-close" id="modal-close-btn">×</button>
           </div>
-          <p style="color:var(--text-muted);">Loading active students and available physical textbooks...</p>
+          <div class="br-modal-body">
+            <p style="color:var(--text-muted); margin:0;">Loading active students and available physical books...</p>
+          </div>
         </div>
       </div>
     `;
@@ -298,76 +326,80 @@ export async function renderBorrowingAdminPage(mount, navigate) {
     const issueDefault = todayIso();
     const dueDefault = addDaysIso(issueDefault, 14);
     const bookMap = new Map(availableBooks.map((b) => [b.id, b]));
+    const studentMap = new Map(students.map((s) => [s.studentId, s]));
 
     modalMount.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="issue-modal-title">
-        <div class="modal-dialog request-modal-dialog" style="max-width:620px;">
-          <div class="request-modal-gold-bar" aria-hidden="true"></div>
-          <div class="modal-header" style="margin-bottom:12px;">
+        <div class="modal-dialog br-modal-dialog" style="max-width:640px;">
+          <div class="br-modal-gold-strip" aria-hidden="true"></div>
+          <div class="br-modal-navy-head">
             <div>
-              <span class="section-kicker" style="margin-bottom:4px;">Physical Shelf Circulation</span>
-              <h2 id="issue-modal-title" style="font-size:1.3rem;">Issue Book to Student</h2>
+              <span class="br-modal-kicker">Physical Shelf Circulation</span>
+              <h2 id="issue-modal-title">Issue Book to Student</h2>
             </div>
-            <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close">×</button>
+            <button type="button" class="modal-close br-modal-close" id="modal-close-btn" aria-label="Close">×</button>
           </div>
 
-          <div id="issue-modal-error" class="alert alert-error auth-compact-alert" hidden></div>
+          <div class="br-modal-body">
+            <div id="issue-modal-error" class="alert alert-error auth-compact-alert" hidden></div>
 
-          <form id="issue-book-form" novalidate>
-            <div class="form-group">
-              <label class="form-label" for="issue-stu-filter">Find &amp; Select Active Student *</label>
-              <input id="issue-stu-filter" type="search" class="form-input" placeholder="Filter students by name or ID..." style="margin-bottom:8px;" />
-              <select id="issue-stu-select" name="studentId" class="form-select" required>
-                <option value="">Choose a student...</option>
-                ${students
-                  .map(
-                    (s) =>
-                      `<option value="${escapeHtml(s.studentId)}">${escapeHtml(s.fullName)} (${escapeHtml(s.studentId)}) — ${escapeHtml(s.department || "KIU")}</option>`
-                  )
-                  .join("")}
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="issue-book-filter">Find &amp; Select Available Physical Book *</label>
-              <input id="issue-book-filter" type="search" class="form-input" placeholder="Filter available books by title, author, or ISBN..." style="margin-bottom:8px;" />
-              <select id="issue-book-select" name="bookId" class="form-select" required>
-                <option value="">Choose an available physical book (${availableBooks.length} available)...</option>
-                ${availableBooks
-                  .map(
-                    (b) =>
-                      `<option value="${escapeHtml(b.id)}">${escapeHtml(b.title)} — ${escapeHtml(b.author)} (${escapeHtml(b.id)})</option>`
-                  )
-                  .join("")}
-              </select>
-            </div>
-
-            <div class="admin-issue-preview" id="issue-book-preview" hidden>
-              <div class="admin-preview-kicker">Selected Physical Book Details</div>
-              <div class="admin-preview-grid">
-                <div><strong>Title:</strong> <span id="prev-book-title">—</span></div>
-                <div><strong>Author:</strong> <span id="prev-book-author">—</span></div>
-                <div><strong>ISBN:</strong> <code id="prev-book-isbn">—</code></div>
-                <div><strong>Category:</strong> <span id="prev-book-cat">—</span></div>
-              </div>
-            </div>
-
-            <div class="auth-grid-2">
+            <form id="issue-book-form" novalidate>
               <div class="form-group">
-                <label class="form-label" for="issue-date">Issue Date</label>
-                <input id="issue-date" name="issueDate" type="date" class="form-input" value="${issueDefault}" required />
+                <label class="form-label" for="issue-stu-filter">Find &amp; Select Active Student *</label>
+                <input id="issue-stu-filter" type="search" class="form-input" placeholder="Search by name or 2025-KIU-BS0000..." style="margin-bottom:8px;" />
+                <select id="issue-stu-select" name="studentId" class="form-select" required>
+                  <option value="">Choose a student...</option>
+                  ${students
+                    .map(
+                      (s) =>
+                        `<option value="${escapeHtml(s.studentId)}">${escapeHtml(s.fullName)} (${escapeHtml(s.studentId)}) — ${escapeHtml(s.department || "KIU")}</option>`
+                    )
+                    .join("")}
+                </select>
               </div>
-              <div class="form-group">
-                <label class="form-label" for="due-date">Due Date (Default +14 days)</label>
-                <input id="due-date" name="dueDate" type="date" class="form-input" value="${dueDefault}" required />
-              </div>
-            </div>
 
-            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:14px;">
-              <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-              <button type="submit" class="btn btn-auth-primary" id="issue-submit-btn">Confirm Issue →</button>
-            </div>
-          </form>
+              <div class="form-group">
+                <label class="form-label" for="issue-book-filter">Find &amp; Select Available Physical Book *</label>
+                <input id="issue-book-filter" type="search" class="form-input" placeholder="Filter available books by title, author, or ISBN..." style="margin-bottom:8px;" />
+                <select id="issue-book-select" name="bookId" class="form-select" required>
+                  <option value="">Choose an available physical book (${availableBooks.length} available)...</option>
+                  ${availableBooks
+                    .map(
+                      (b) =>
+                        `<option value="${escapeHtml(b.id)}">${escapeHtml(b.title)} — ${escapeHtml(b.author)} (${escapeHtml(b.id)})</option>`
+                    )
+                    .join("")}
+                </select>
+              </div>
+
+              <div class="br-modal-preview-box" id="issue-book-preview" hidden>
+                <div class="admin-preview-kicker">Issue Verification Preview</div>
+                <div class="admin-preview-grid">
+                  <div><strong>Student ID:</strong> <code class="stu-id-badge" id="prev-stu-id">—</code></div>
+                  <div><strong>Category:</strong> <span id="prev-book-cat">—</span></div>
+                  <div><strong>Title:</strong> <span id="prev-book-title">—</span></div>
+                  <div><strong>Author:</strong> <span id="prev-book-author">—</span></div>
+                  <div style="grid-column: 1 / -1;"><strong>ISBN:</strong> <code id="prev-book-isbn">—</code></div>
+                </div>
+              </div>
+
+              <div class="auth-grid-2">
+                <div class="form-group">
+                  <label class="form-label" for="issue-date">Issue Date</label>
+                  <input id="issue-date" name="issueDate" type="date" class="form-input" value="${issueDefault}" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="due-date">Due Date (Default +14 days)</label>
+                  <input id="due-date" name="dueDate" type="date" class="form-input" value="${dueDefault}" required />
+                </div>
+              </div>
+
+              <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+                <button type="submit" class="btn btn-gold-gloss" id="issue-submit-btn">Confirm Issue →</button>
+              </div>
+            </form>
+          </div>
         </div>
       </div>
     `;
@@ -381,12 +413,25 @@ export async function renderBorrowingAdminPage(mount, navigate) {
     const errBox = modalMount.querySelector("#issue-modal-error");
     const submitBtn = modalMount.querySelector("#issue-submit-btn");
 
+    const syncPreview = () => {
+      const bk = bookMap.get(bookSelect?.value);
+      const st = studentMap.get(stuSelect?.value);
+      if ((!bk && !st) || !previewBox) {
+        if (previewBox) previewBox.hidden = true;
+        return;
+      }
+      previewBox.hidden = false;
+      modalMount.querySelector("#prev-stu-id").textContent = st ? st.studentId : "Select student";
+      modalMount.querySelector("#prev-book-title").textContent = bk ? bk.title : "Select book";
+      modalMount.querySelector("#prev-book-author").textContent = bk ? bk.author : "—";
+      modalMount.querySelector("#prev-book-isbn").textContent = bk ? bk.isbn : "—";
+      modalMount.querySelector("#prev-book-cat").textContent = bk ? bk.category : "—";
+    };
+
     stuFilter?.addEventListener("input", () => {
       const q = stuFilter.value.trim().toLowerCase();
       const matched = students.filter(
-        (s) =>
-          !q ||
-          `${s.fullName} ${s.studentId} ${s.email} ${s.department}`.toLowerCase().includes(q)
+        (s) => !q || `${s.fullName} ${s.studentId} ${s.email} ${s.department}`.toLowerCase().includes(q)
       );
       stuSelect.innerHTML =
         `<option value="">${matched.length ? `Choose a student (${matched.length})...` : "No matching students"}</option>` +
@@ -397,20 +442,8 @@ export async function renderBorrowingAdminPage(mount, navigate) {
           )
           .join("");
       if (matched.length === 1) stuSelect.value = matched[0].studentId;
+      syncPreview();
     });
-
-    const syncPreview = () => {
-      const bk = bookMap.get(bookSelect?.value);
-      if (!bk || !previewBox) {
-        if (previewBox) previewBox.hidden = true;
-        return;
-      }
-      previewBox.hidden = false;
-      modalMount.querySelector("#prev-book-title").textContent = bk.title;
-      modalMount.querySelector("#prev-book-author").textContent = bk.author;
-      modalMount.querySelector("#prev-book-isbn").textContent = bk.isbn;
-      modalMount.querySelector("#prev-book-cat").textContent = bk.category;
-    };
 
     bookFilter?.addEventListener("input", () => {
       const q = bookFilter.value.trim().toLowerCase();
@@ -429,6 +462,7 @@ export async function renderBorrowingAdminPage(mount, navigate) {
       syncPreview();
     });
 
+    stuSelect?.addEventListener("change", syncPreview);
     bookSelect?.addEventListener("change", syncPreview);
 
     modalMount.querySelector("#issue-book-form")?.addEventListener("submit", async (e) => {
@@ -476,13 +510,18 @@ export async function renderBorrowingAdminPage(mount, navigate) {
 
     modalMount.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true">
-        <div class="modal-dialog request-modal-dialog" style="max-width:580px;">
-          <div class="request-modal-gold-bar" aria-hidden="true"></div>
-          <div class="modal-header">
-            <h2>Loading Return Interface...</h2>
-            <button type="button" class="modal-close" id="modal-close-btn">×</button>
+        <div class="modal-dialog br-modal-dialog" style="max-width:600px;">
+          <div class="br-modal-gold-strip" aria-hidden="true"></div>
+          <div class="br-modal-navy-head">
+            <div>
+              <span class="br-modal-kicker">Circulation Desk Check-In</span>
+              <h2>Loading Return Interface...</h2>
+            </div>
+            <button type="button" class="modal-close br-modal-close" id="modal-close-btn">×</button>
           </div>
-          <p style="color:var(--text-muted);">Loading active &amp; overdue circulation records...</p>
+          <div class="br-modal-body">
+            <p style="color:var(--text-muted); margin:0;">Loading active &amp; overdue circulation records...</p>
+          </div>
         </div>
       </div>
     `;
@@ -502,60 +541,64 @@ export async function renderBorrowingAdminPage(mount, navigate) {
 
     modalMount.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ret-modal-title">
-        <div class="modal-dialog request-modal-dialog" style="max-width:580px;">
-          <div class="request-modal-gold-bar" aria-hidden="true"></div>
-          <div class="modal-header" style="margin-bottom:12px;">
+        <div class="modal-dialog br-modal-dialog" style="max-width:600px;">
+          <div class="br-modal-gold-strip" aria-hidden="true"></div>
+          <div class="br-modal-navy-head">
             <div>
-              <span class="section-kicker" style="margin-bottom:4px;">Circulation Desk Check-In</span>
-              <h2 id="ret-modal-title" style="font-size:1.3rem;">Return Borrowed Book</h2>
+              <span class="br-modal-kicker">Circulation Desk Check-In</span>
+              <h2 id="ret-modal-title">Return Borrowed Book</h2>
             </div>
-            <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close">×</button>
+            <button type="button" class="modal-close br-modal-close" id="modal-close-btn" aria-label="Close">×</button>
           </div>
 
-          <div id="ret-modal-error" class="alert alert-error auth-compact-alert" hidden></div>
+          <div class="br-modal-body">
+            <div id="ret-modal-error" class="alert alert-error auth-compact-alert" hidden></div>
 
-          ${
-            !activeRecords.length
-              ? `
-              <p style="color:var(--text-muted); margin-bottom:20px;">There are currently no active or overdue books checked out.</p>
-              <div style="display:flex; justify-content:flex-end;">
-                <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Close</button>
-              </div>
-            `
-              : `
-              <form id="ret-book-form" novalidate>
-                <div class="form-group">
-                  <label class="form-label" for="ret-filter">Search by Borrowing ID, Student, or Book *</label>
-                  <input id="ret-filter" type="search" class="form-input" placeholder="e.g., BR-1022, Zainab, Algorithms..." style="margin-bottom:8px;" />
-                  <select id="ret-select" name="borrowingId" class="form-select" required>
-                    <option value="">Select borrowing record (${activeRecords.length} active)...</option>
-                    ${activeRecords
-                      .map(
-                        (r) =>
-                          `<option value="${escapeHtml(r.id)}" ${preselectBorrowing?.id === r.id ? "selected" : ""}>${escapeHtml(r.id)} — ${escapeHtml(r.studentName || r.studentId)} · ${escapeHtml(r.bookTitle || r.bookId)} [${escapeHtml(r.effectiveStatus)}]</option>`
-                      )
-                      .join("")}
-                  </select>
+            ${
+              !activeRecords.length
+                ? `
+                <p style="color:var(--text-muted); margin:0 0 20px;">There are currently no active or overdue books checked out.</p>
+                <div style="display:flex; justify-content:flex-end;">
+                  <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Close</button>
                 </div>
-
-                <div class="admin-issue-preview" id="ret-preview" hidden>
-                  <div class="admin-preview-kicker">Borrowing Verification Summary</div>
-                  <div class="admin-preview-grid">
-                    <div><strong>Student:</strong> <span id="ret-prev-stu">—</span></div>
-                    <div><strong>Book:</strong> <span id="ret-prev-book">—</span></div>
-                    <div><strong>Issued:</strong> <span id="ret-prev-issue">—</span></div>
-                    <div><strong>Due:</strong> <span id="ret-prev-due">—</span></div>
-                    <div style="grid-column: 1 / -1;"><strong>Current Status:</strong> <span id="ret-prev-status">—</span></div>
+              `
+                : `
+                <form id="ret-book-form" novalidate>
+                  <div class="form-group">
+                    <label class="form-label" for="ret-filter">Search by Borrowing ID, Student, 2025-KIU-BS0000, or Book *</label>
+                    <input id="ret-filter" type="search" class="form-input" placeholder="e.g., BR-1022, 2025-KIU-BS0002, Algorithms..." style="margin-bottom:8px;" />
+                    <select id="ret-select" name="borrowingId" class="form-select" required>
+                      <option value="">Select borrowing record (${activeRecords.length} active)...</option>
+                      ${activeRecords
+                        .map(
+                          (r) =>
+                            `<option value="${escapeHtml(r.id)}" ${preselectBorrowing?.id === r.id ? "selected" : ""}>${escapeHtml(r.id)} — ${escapeHtml(r.studentName || r.studentId)} (${escapeHtml(r.studentId)}) · ${escapeHtml(r.bookTitle || r.bookId)} [${escapeHtml(r.effectiveStatus)}]</option>`
+                        )
+                        .join("")}
+                    </select>
                   </div>
-                </div>
 
-                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
-                  <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-                  <button type="submit" class="btn btn-auth-primary" id="ret-submit-btn">Confirm Return ✓</button>
-                </div>
-              </form>
-            `
-          }
+                  <div class="br-modal-preview-box" id="ret-preview" hidden>
+                    <div class="admin-preview-kicker">Borrowing Verification Summary</div>
+                    <div class="admin-preview-grid">
+                      <div><strong>Student:</strong> <span id="ret-prev-stu">—</span></div>
+                      <div><strong>Student ID:</strong> <code class="stu-id-badge" id="ret-prev-sid">—</code></div>
+                      <div><strong>Book Title:</strong> <span id="ret-prev-book">—</span></div>
+                      <div><strong>ISBN:</strong> <code id="ret-prev-isbn">—</code></div>
+                      <div><strong>Issued:</strong> <span id="ret-prev-issue">—</span></div>
+                      <div><strong>Due Date:</strong> <span id="ret-prev-due">—</span></div>
+                      <div style="grid-column: 1 / -1;"><strong>Current Status:</strong> <span id="ret-prev-status">—</span></div>
+                    </div>
+                  </div>
+
+                  <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                    <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+                    <button type="submit" class="btn btn-auth-primary" id="ret-submit-btn">Confirm Return ✓</button>
+                  </div>
+                </form>
+              `
+            }
+          </div>
         </div>
       </div>
     `;
@@ -576,8 +619,10 @@ export async function renderBorrowingAdminPage(mount, navigate) {
         return;
       }
       previewBox.hidden = false;
-      modalMount.querySelector("#ret-prev-stu").textContent = `${rec.studentName || rec.studentId} (${rec.studentId})`;
+      modalMount.querySelector("#ret-prev-stu").textContent = rec.studentName || "KIU Student";
+      modalMount.querySelector("#ret-prev-sid").textContent = rec.studentId;
       modalMount.querySelector("#ret-prev-book").textContent = rec.bookTitle || rec.bookId;
+      modalMount.querySelector("#ret-prev-isbn").textContent = rec.bookIsbn || rec.bookId;
       modalMount.querySelector("#ret-prev-issue").textContent = rec.issueDate;
       modalMount.querySelector("#ret-prev-due").textContent = rec.dueDate;
       modalMount.querySelector("#ret-prev-status").innerHTML = renderBorrowStatusBadge(rec.effectiveStatus);
@@ -595,7 +640,7 @@ export async function renderBorrowingAdminPage(mount, navigate) {
         matched
           .map(
             (r) =>
-              `<option value="${escapeHtml(r.id)}">${escapeHtml(r.id)} — ${escapeHtml(r.studentName || r.studentId)} · ${escapeHtml(r.bookTitle || r.bookId)} [${escapeHtml(r.effectiveStatus)}]</option>`
+              `<option value="${escapeHtml(r.id)}">${escapeHtml(r.id)} — ${escapeHtml(r.studentName || r.studentId)} (${escapeHtml(r.studentId)}) · ${escapeHtml(r.bookTitle || r.bookId)} [${escapeHtml(r.effectiveStatus)}]</option>`
           )
           .join("");
       if (matched.length === 1) selectEl.value = matched[0].id;
@@ -655,6 +700,8 @@ export async function renderBorrowingAdminPage(mount, navigate) {
       mount.querySelector("#br-stat-overdue").textContent = String(stats.overdue ?? 0);
       mount.querySelector("#br-stat-returned").textContent = String(stats.returnedThisMonth ?? 0);
       mount.querySelector("#br-overdue-tab-count").textContent = String(stats.overdue ?? 0);
+      const heroPill = mount.querySelector("#br-hero-overdue-pill");
+      if (heroPill) heroPill.textContent = String(stats.overdue ?? 0);
 
       const records = data.borrowings || [];
       const total = Number(data.total || 0);
@@ -727,12 +774,12 @@ export async function renderBorrowingAdminPage(mount, navigate) {
         tbody.innerHTML = records
           .map(
             (r) => `
-            <tr class="admin-row-overdue">
-              <td><code>${escapeHtml(r.id)}</code></td>
+            <tr class="br-row-overdue">
+              <td><code class="br-id-pill">${escapeHtml(r.id)}</code></td>
               <td>
                 <div class="lms-book-cell">
                   <strong>${escapeHtml(r.studentName || r.studentId)}</strong>
-                  <span>${escapeHtml(r.studentId)}</span>
+                  <span class="stu-id-badge">${escapeHtml(r.studentId)}</span>
                 </div>
               </td>
               <td>
@@ -741,7 +788,7 @@ export async function renderBorrowingAdminPage(mount, navigate) {
                   <span>${escapeHtml(r.bookAuthor || r.bookIsbn || r.bookId)}</span>
                 </div>
               </td>
-              <td>${escapeHtml(r.dueDate)}</td>
+              <td style="white-space:nowrap;">${escapeHtml(r.dueDate)}</td>
               <td>
                 <span class="lms-countdown lms-countdown--danger">${r.daysOverdue} ${r.daysOverdue === 1 ? "day" : "days"} overdue</span>
               </td>
@@ -760,12 +807,12 @@ export async function renderBorrowingAdminPage(mount, navigate) {
           .map(
             (r) => `
             <tr>
-              <td>${escapeHtml(r.returnDate || r.issueDate)}</td>
-              <td><code>${escapeHtml(r.id)}</code></td>
+              <td style="white-space:nowrap;">${escapeHtml(r.returnDate || r.issueDate)}</td>
+              <td><code class="br-id-pill">${escapeHtml(r.id)}</code></td>
               <td>
                 <div class="lms-book-cell">
                   <strong>${escapeHtml(r.studentName || r.studentId)}</strong>
-                  <span>${escapeHtml(r.studentId)}</span>
+                  <span class="stu-id-badge">${escapeHtml(r.studentId)}</span>
                 </div>
               </td>
               <td>
@@ -774,7 +821,7 @@ export async function renderBorrowingAdminPage(mount, navigate) {
                   <span>${escapeHtml(r.bookAuthor || r.bookIsbn || r.bookId)}</span>
                 </div>
               </td>
-              <td>${escapeHtml(r.dueDate)}</td>
+              <td style="white-space:nowrap;">${escapeHtml(r.dueDate)}</td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus)}</td>
             </tr>
           `
@@ -785,11 +832,11 @@ export async function renderBorrowingAdminPage(mount, navigate) {
           .map(
             (r) => `
             <tr>
-              <td><code>${escapeHtml(r.id)}</code></td>
+              <td><code class="br-id-pill">${escapeHtml(r.id)}</code></td>
               <td>
                 <div class="lms-book-cell">
                   <strong>${escapeHtml(r.studentName || r.studentId)}</strong>
-                  <span>${escapeHtml(r.studentId)}</span>
+                  <span class="stu-id-badge">${escapeHtml(r.studentId)}</span>
                 </div>
               </td>
               <td>
@@ -798,14 +845,14 @@ export async function renderBorrowingAdminPage(mount, navigate) {
                   <span>${escapeHtml(r.bookAuthor || r.bookIsbn || r.bookId)}</span>
                 </div>
               </td>
-              <td>${escapeHtml(r.issueDate)}</td>
-              <td>${escapeHtml(r.dueDate)}</td>
+              <td style="white-space:nowrap;">${escapeHtml(r.issueDate)}</td>
+              <td style="white-space:nowrap;">${escapeHtml(r.dueDate)}</td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus)}</td>
               <td style="text-align:right; white-space:nowrap;">
                 <div class="admin-action-cluster">
                   <button type="button" class="admin-row-btn is-teal" data-br-return="${escapeHtml(r.id)}">Return</button>
                   <button type="button" class="admin-row-btn" data-br-extend="${escapeHtml(r.id)}">Extend +7d</button>
-                  <button type="button" class="admin-row-btn is-danger" data-br-delete="${escapeHtml(r.id)}">Delete</button>
+                  <button type="button" class="admin-row-btn is-gold" data-br-remind="${escapeHtml(r.id)}">Remind</button>
                 </div>
               </td>
             </tr>
@@ -855,27 +902,11 @@ export async function renderBorrowingAdminPage(mount, navigate) {
           btn.disabled = true;
           try {
             await store.sendOverdueReminder(rec.id);
-            showToast(`Overdue reminder sent for ${rec.studentName || rec.studentId} (saved to Library Notifications).`);
-            btn.textContent = "Reminder Sent ✓";
+            showToast(`Reminder sent for ${rec.studentName || rec.studentId} (saved to Library Notifications).`);
+            btn.textContent = "Sent ✓";
           } catch (err) {
             btn.disabled = false;
             showToast(err.message || "Could not send reminder.");
-          }
-        });
-      });
-
-      tbody.querySelectorAll("[data-br-delete]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const rec = recMap.get(btn.getAttribute("data-br-delete"));
-          if (!rec) return;
-          btn.disabled = true;
-          try {
-            await store.deleteBorrowing(rec.id);
-            showToast(`Deleted borrowing record ${rec.id}.`);
-            await loadBorrowings();
-          } catch (err) {
-            btn.disabled = false;
-            showToast(err.message || "Could not delete borrowing.");
           }
         });
       });

@@ -386,7 +386,7 @@ export function renderStudentLoginPage(mount, navigate) {
             name="identifier"
             type="text"
             class="form-input"
-            placeholder="e.g., KIU-2024-CS-101 or student@kiu.edu.pk"
+            placeholder="e.g., 2025-KIU-BS0001 or student@kiu.edu.pk"
             autocomplete="username"
             required
           />
@@ -537,7 +537,8 @@ export function renderStudentSignupPage(mount, navigate) {
 
           <div class="form-group">
             <label class="form-label" for="su-sid">Student ID</label>
-            <input id="su-sid" name="studentId" type="text" class="form-input" placeholder="e.g., 2024-AI-015" required />
+            <input id="su-sid" name="studentId" type="text" class="form-input" placeholder="e.g., 2025-KIU-BS0042" required />
+            <div class="field-hint-muted">Format: <code>YYYY-KIU-XX0000</code> (e.g., <code>2025-KIU-BS0042</code>, <code>2024-KIU-BE0108</code>)</div>
           </div>
 
           <div class="form-group">
@@ -763,7 +764,7 @@ export function renderStudentSignupPage(mount, navigate) {
     const fd = new FormData(step1Form);
     const fullName = String(fd.get("fullName") || "").trim();
     const email = String(fd.get("email") || "").trim();
-    const studentId = String(fd.get("studentId") || "").trim();
+    const studentId = String(fd.get("studentId") || "").trim().toUpperCase();
     const program = String(fd.get("program") || "").trim();
     const department = String(fd.get("department") || "").trim();
     const semester = String(fd.get("semester") || "").trim();
@@ -772,6 +773,10 @@ export function renderStudentSignupPage(mount, navigate) {
 
     if (!fullName || !email || !studentId || !program || !department || !semester) {
       showAuthError(errBox, "Please fill in all required student registration fields.");
+      return;
+    }
+    if (!/^\d{4}-KIU-[A-Z]{2}\d{4}$/.test(studentId)) {
+      showAuthError(errBox, "Student ID must follow YYYY-KIU-XX0000 (e.g., 2025-KIU-BS0042).");
       return;
     }
     if (!isValidUniversityEmail(email)) {

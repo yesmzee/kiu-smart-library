@@ -296,7 +296,8 @@ export async function renderStudentsAdminPage(mount, navigate) {
             <div class="auth-grid-2">
               <div class="form-group">
                 <label class="form-label" for="ms-sid">Student ID *</label>
-                <input id="ms-sid" name="studentId" type="text" class="form-input" value="${escapeHtml(existing?.studentId || "")}" placeholder="e.g., KIU-2026-CS-112" required />
+                <input id="ms-sid" name="studentId" type="text" class="form-input" value="${escapeHtml(existing?.studentId || "")}" placeholder="e.g., 2025-KIU-BS0042" required />
+                <div class="field-hint-muted">Format: <code>YYYY-KIU-XX0000</code></div>
               </div>
               <div class="form-group">
                 <label class="form-label" for="ms-name">Full Name *</label>
@@ -372,7 +373,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
       if (errBox) errBox.hidden = true;
       const fd = new FormData(form);
       const payload = {
-        studentId: String(fd.get("studentId") || "").trim(),
+        studentId: String(fd.get("studentId") || "").trim().toUpperCase(),
         fullName: String(fd.get("fullName") || "").trim(),
         email: String(fd.get("email") || "").trim(),
         program: String(fd.get("program") || "").trim(),
@@ -388,6 +389,13 @@ export async function renderStudentsAdminPage(mount, navigate) {
       if (!payload.studentId || !payload.fullName || !payload.email) {
         if (errBox) {
           errBox.textContent = "Student ID, Full Name, and University Email are required.";
+          errBox.hidden = false;
+        }
+        return;
+      }
+      if (!/^\d{4}-KIU-[A-Z]{2}\d{4}$/.test(payload.studentId)) {
+        if (errBox) {
+          errBox.textContent = "Student ID must follow YYYY-KIU-XX0000 (e.g., 2025-KIU-BS0042).";
           errBox.hidden = false;
         }
         return;
@@ -606,7 +614,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
         .map(
           (s) => `
           <tr>
-            <td><code>${escapeHtml(s.studentId || s.id)}</code></td>
+            <td><code class="stu-id-badge">${escapeHtml(s.studentId || s.id)}</code></td>
             <td>
               <div class="lms-book-cell">
                 <strong>${escapeHtml(s.fullName)}</strong>

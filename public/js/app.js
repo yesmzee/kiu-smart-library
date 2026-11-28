@@ -40,6 +40,13 @@ export function navigate(targetUrl, { replace = false } = {}) {
     return;
   }
 
+  if (path === "/students" && store.isAdminOrStaff()) {
+    window.history.replaceState({}, "", "/management");
+    renderCurrentRoute();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+
   const nextHref = `${path}${url.search}`;
   if (replace) {
     window.history.replaceState({}, "", nextHref);
@@ -60,6 +67,11 @@ async function renderCurrentRoute() {
       "Please sign in with an Administrator or Library Staff account to access management tools."
     );
     window.history.replaceState({}, "", "/admin-login");
+    return renderCurrentRoute();
+  }
+
+  if (path === "/students" && store.isAdminOrStaff()) {
+    window.history.replaceState({}, "", "/management");
     return renderCurrentRoute();
   }
 

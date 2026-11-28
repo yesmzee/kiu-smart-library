@@ -295,7 +295,7 @@ export function renderSignupPage(mount, { isAdmin = false }, navigate) {
               </div>
               <div class="form-group">
                 <label class="form-label" for="su-${isAdmin ? "username" : "sid"}">${isAdmin ? "Staff Username" : "Student ID"}</label>
-                <input id="su-${isAdmin ? "username" : "sid"}" name="${isAdmin ? "username" : "studentId"}" type="text" class="form-input" required placeholder="${isAdmin ? "librarian.kiu" : "KIU-2026-CS-105"}" />
+                <input id="su-${isAdmin ? "username" : "sid"}" name="${isAdmin ? "username" : "studentId"}" type="text" class="form-input" required placeholder="${isAdmin ? "librarian.kiu" : "2025-KIU-BS0042"}" />
               </div>
             </div>
 
