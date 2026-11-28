@@ -1178,26 +1178,64 @@ def init_db() -> None:
         if "image" not in notif_cols:
             conn.execute("ALTER TABLE notifications ADD COLUMN image TEXT NOT NULL DEFAULT ''")
 
-        # Seed users idempotently
-        user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-        if user_count == 0:
-            seed_users = [
-                ("USR-1000", "Amina Karim", "student@kiu.edu.pk", "2025-KIU-BS0001", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "5th", "Active", "2026-09-01"),
-                ("USR-2000", "Dr. Tariq Mehmood", "admin@kiu.edu.pk", None, "admin.kiu", _hash_password("Admin@123"), "admin", "Library Administration", "Central Library", "Staff", "Active", "2026-08-15"),
-                ("USR-1001", "Zainab Abbas", "zainab.abbas@kiu.edu.pk", "2025-KIU-BS0002", None, _hash_password("Student@123"), "student", "BS Computer Science", "Computer Science", "7th", "Active", "2026-09-02"),
-                ("USR-1002", "Hamza Ali Shah", "hamza.shah@kiu.edu.pk", "2025-KIU-BS0003", None, _hash_password("Student@123"), "student", "BS Electrical Engineering", "Engineering", "5th", "Active", "2026-09-03"),
-                ("USR-1003", "Sanaullah Baig", "sanaullah.baig@kiu.edu.pk", "2025-KIU-BS0004", None, _hash_password("Student@123"), "student", "BS Mathematics", "Mathematics", "3rd", "Active", "2026-09-05"),
-                ("USR-1004", "Mehwish Jan", "mehwish.jan@kiu.edu.pk", "2025-KIU-BS0005", None, _hash_password("Student@123"), "student", "BS Physics", "Science", "7th", "Active", "2026-09-07"),
-                ("USR-1005", "Bilal Hussain", "bilal.hussain@kiu.edu.pk", "2025-KIU-BS0006", None, _hash_password("Student@123"), "student", "BS International Relations", "Social Sciences", "5th", "Active", "2026-09-10"),
-                ("USR-1006", "Fariha Noor", "fariha.noor@kiu.edu.pk", "2025-KIU-BS0007", None, _hash_password("Student@123"), "student", "BS English Literature", "Literature", "3rd", "Inactive", "2026-09-12"),
-            ]
-            conn.executemany(
+        # Seed users & synchronize exact 9 KIU students roster idempotently
+        seeded_student_defs = [
+            ("USR-1000", "Sakina Manzoor", "sakina.manzoor@kiu.edu.pk", "2025-KIU-BS0001", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-01"),
+            ("USR-1001", "Samana Ulfat", "samana.ulfat@kiu.edu.pk", "2025-KIU-BS0002", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-02"),
+            ("USR-1002", "Saqib Rahim", "saqib.rahim@kiu.edu.pk", "2025-KIU-BS0003", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-03"),
+            ("USR-1003", "Uzma Sharif", "uzma.sharif@kiu.edu.pk", "2025-KIU-BS0004", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-04"),
+            ("USR-1004", "Zeeshan Ali", "zeeshan.ali@kiu.edu.pk", "2025-KIU-BS0005", "BS Artificial Intelligence", "Computer Science & AI", "Semester 3", "Active", "2026-09-05"),
+            ("USR-1005", "Zainab Noor", "zainab.noor@kiu.edu.pk", "2025-KIU-BS0006", "BS Software Engineering", "Computer Science & AI", "Semester 5", "Active", "2026-09-06"),
+            ("USR-1006", "Shahida Murad", "shahida.murad@kiu.edu.pk", "2025-KIU-BS0007", "BS Mathematics", "Mathematics", "Semester 4", "Inactive", "2026-09-07"),
+            ("USR-1007", "Zuneera Wali", "zuneera.wali@kiu.edu.pk", "2025-KIU-BS0008", "BS English Literature", "Literature & Humanities", "Semester 2", "Active", "2026-09-08"),
+            ("USR-1008", "Ibadullah Khan", "ibadullah.khan@kiu.edu.pk", "2025-KIU-BS0009", "BE Civil Engineering", "Engineering", "Semester 6", "Inactive", "2026-09-09"),
+        ]
+
+        has_admin = conn.execute("SELECT 1 FROM users WHERE role IN ('admin', 'staff') LIMIT 1").fetchone()
+        if not has_admin:
+            conn.execute(
                 """
                 INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                seed_users,
+                ("USR-2000", "Dr. Tariq Mehmood", "admin@kiu.edu.pk", None, "admin.kiu", _hash_password("Admin@123"), "admin", "Library Administration", "Central Library", "Staff", "Active", "2026-08-15"),
             )
+
+        roster_synced = (
+            conn.execute("SELECT 1 FROM users WHERE email = 'sakina.manzoor@kiu.edu.pk' AND studentId = '2025-KIU-BS0001'").fetchone()
+            and conn.execute("SELECT 1 FROM users WHERE email = 'ibadullah.khan@kiu.edu.pk' AND studentId = '2025-KIU-BS0009' AND status = 'Inactive'").fetchone()
+            and not conn.execute("SELECT 1 FROM users WHERE email = 'student@kiu.edu.pk'").fetchone()
+        )
+        if not roster_synced:
+            # Preserve any bookmarks/book_requests from previous Zeeshan Ali account if migrating
+            old_zeeshan = conn.execute(
+                "SELECT id FROM users WHERE role = 'student' AND (email = 'xeeshanali@kiu.edu.pk' OR fullName = 'Zeeshan Ali') AND id != 'USR-1004'"
+            ).fetchone()
+            if old_zeeshan:
+                old_zid = old_zeeshan["id"]
+                conn.execute("DELETE FROM bookmarks WHERE userId = 'USR-1004'")
+                conn.execute("UPDATE bookmarks SET userId = 'USR-1004' WHERE userId = ?", (old_zid,))
+                conn.execute("UPDATE book_requests SET userId = 'USR-1004', studentId = '2025-KIU-BS0005', studentName = 'Zeeshan Ali' WHERE userId = ?", (old_zid,))
+
+            # Remove all legacy/duplicate student rows (preserving admin & staff accounts)
+            conn.execute("PRAGMA foreign_keys = OFF;")
+            conn.execute("DELETE FROM sessions WHERE userId IN (SELECT id FROM users WHERE role = 'student')")
+            conn.execute("DELETE FROM users WHERE role = 'student'")
+            conn.execute("PRAGMA foreign_keys = ON;")
+
+            pw_hash = _hash_password("Student@123")
+            conn.executemany(
+                """
+                INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
+                VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, ?)
+                """,
+                [
+                    (uid, name, email, sid, pw_hash, prog, dept, sem, st, created)
+                    for uid, name, email, sid, prog, dept, sem, st, created in seeded_student_defs
+                ],
+            )
+            conn.execute("DELETE FROM bookmarks WHERE userId NOT IN (SELECT id FROM users)")
+            conn.execute("DELETE FROM book_requests WHERE userId NOT IN (SELECT id FROM users)")
 
         # Safely seed full 780-item A-Z catalog + 300 real books + 28 programming CS books (1,108 total) preserving user-added rows
         current_book_count = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
@@ -1246,99 +1284,141 @@ def init_db() -> None:
                     to_insert,
                 )
 
-        # Seed diverse 2026 borrowings idempotently (ensure at least 10 realistic records & synced book statuses)
-        borrowing_count = conn.execute("SELECT COUNT(*) FROM borrowings").fetchone()[0]
-        if borrowing_count < 8:
-            existing_br_ids = {r["id"] for r in conn.execute("SELECT id FROM borrowings").fetchall()}
-            seed_borrowings = [
-                ("BR-1021", "2025-KIU-BS0001", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned"),
-                ("BR-1022", "2025-KIU-BS0002", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue"),
-                ("BR-1023", "2025-KIU-BS0001", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon"),
-                ("BR-1024", "2025-KIU-BS0004", "BK-1004", "2026-11-22", "2026-12-06", None, "Active"),
-                ("BR-1025", "2025-KIU-BS0003", "BK-1006", "2026-11-25", "2026-12-09", None, "Active"),
-                ("BR-1026", "2025-KIU-BS0005", "BK-1008", "2026-11-14", "2026-11-28", None, "Due Soon"),
-                ("BR-1027", "2025-KIU-BS0006", "BK-1007", "2026-11-04", "2026-11-18", None, "Overdue"),
-                ("BR-1028", "2025-KIU-BS0004", "BK-1005", "2026-11-20", "2026-12-10", None, "Active"),
-                ("BR-1029", "2025-KIU-BS0007", "BK-1010", "2026-11-06", "2026-11-20", "2026-11-19", "Returned"),
-                ("BR-1030", "2025-KIU-BS0006", "BK-1012", "2026-11-01", "2026-11-15", "2026-11-14", "Returned"),
+        # Sync realistic subject-matched borrowings & re-link messages/books when student roster was updated
+        if not roster_synced:
+            conn.execute("DELETE FROM borrowings")
+            synced_borrowings = [
+                ("BR-1021", "2025-KIU-BS0001", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned", "", "Collected", 0),
+                ("BR-1022", "2025-KIU-BS0002", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue", "", "Collected", 0),
+                ("BR-1023", "2025-KIU-BS0001", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon", "", "Collected", 0),
+                ("BR-1024", "2025-KIU-BS0003", "BK-1029", "2026-11-28", "2026-12-12", None, "Pending Approval", "Morning pickup at Central Circulation Desk", "Online Request", 0),
+                ("BR-1025", "2025-KIU-BS0003", "BK-2106", "2026-10-25", "2026-11-08", "2026-11-07", "Returned", "", "Collected", 0),
+                ("BR-1026", "2025-KIU-BS0005", "BK-2104", "2026-11-15", "2026-11-30", None, "Due Soon", "", "Collected", 0),
+                ("BR-1027", "2025-KIU-BS0006", "BK-2105", "2026-11-04", "2026-11-18", None, "Overdue", "", "Collected", 0),
+                ("BR-1028", "2025-KIU-BS0004", "BK-1004", "2026-11-22", "2026-12-06", None, "Active", "", "Collected", 0),
+                ("BR-1029", "2025-KIU-BS0007", "BK-1005", "2026-10-12", "2026-10-26", "2026-10-25", "Returned", "", "Collected", 0),
+                ("BR-1030", "2025-KIU-BS0006", "BK-2108", "2026-11-01", "2026-11-15", "2026-11-14", "Returned", "", "Collected", 0),
+                ("BR-1031", "2025-KIU-BS0005", "BK-1030", "2026-11-23", "2026-12-07", None, "Active", "", "Online Request", 0),
+                ("BR-1032", "2025-KIU-BS0008", "BK-1023", "2026-11-21", "2026-12-05", None, "Active", "", "Collected", 0),
+                ("BR-1033", "2025-KIU-BS0008", "BK-1010", "2026-10-18", "2026-11-01", "2026-10-31", "Returned", "", "Collected", 0),
+                ("BR-1034", "2025-KIU-BS0009", "BK-1007", "2026-10-10", "2026-10-24", "2026-10-23", "Returned", "", "Collected", 0),
             ]
-            inserted_brs = [row for row in seed_borrowings if row[0] not in existing_br_ids]
-            if inserted_brs:
-                conn.executemany(
-                    """
-                    INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    inserted_brs,
+            conn.executemany(
+                """
+                INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status, pickup_note, pickup_status, fine_amount)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                synced_borrowings,
+            )
+
+            # Flip all books to Available first, then mark only active non-pending loans as Borrowed
+            conn.execute("UPDATE books SET status = 'Available'")
+            conn.execute(
+                """
+                UPDATE books SET status = 'Borrowed'
+                WHERE id IN (
+                    SELECT bookId FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')
                 )
-                for _, _, book_id, _, _, _, br_status in inserted_brs:
-                    if br_status != "Returned":
-                        conn.execute("UPDATE books SET status = 'Borrowed' WHERE id = ?", (book_id,))
+                """
+            )
 
-        # Safe migration: clean up unreferenced duplicate test student accounts & standardize all Student IDs to YYYY-KIU-XX0000
-        stu_rows = conn.execute(
-            "SELECT id, fullName, email, studentId FROM users WHERE role = 'student' ORDER BY createdAt ASC, id ASC"
-        ).fetchall()
-        # Keep only one unreferenced duplicate if identical fullName has multiple test signups without borrowings/requests/bookmarks
-        seen_names_with_activity: dict[str, list[sqlite3.Row]] = {}
-        for r in stu_rows:
-            name_key = (r["fullName"] or "").strip().lower()
-            seen_names_with_activity.setdefault(name_key, []).append(r)
-        for name_key, group in seen_names_with_activity.items():
-            if len(group) > 1:
-                for cand in group[:-1]:
-                    uid = cand["id"]
-                    sid = cand["studentId"] or ""
-                    has_br = conn.execute("SELECT 1 FROM borrowings WHERE studentId = ?", (sid,)).fetchone()
-                    has_req = conn.execute("SELECT 1 FROM book_requests WHERE userId = ?", (uid,)).fetchone()
-                    has_bm = conn.execute("SELECT 1 FROM bookmarks WHERE userId = ?", (uid,)).fetchone()
-                    if not has_br and not has_req and not has_bm and not uid.startswith("USR-100"):
-                        conn.execute("DELETE FROM sessions WHERE userId = ?", (uid,))
-                        conn.execute("DELETE FROM users WHERE id = ?", (uid,))
-
-        preferred_map = {
-            "USR-1000": "2025-KIU-BS0001",
-            "USR-1001": "2025-KIU-BS0002",
-            "USR-1002": "2025-KIU-BS0003",
-            "USR-1003": "2025-KIU-BS0004",
-            "USR-1004": "2025-KIU-BS0005",
-            "USR-1005": "2025-KIU-BS0006",
-            "USR-1006": "2025-KIU-BS0007",
-        }
-        remaining_students = conn.execute(
-            "SELECT id, studentId FROM users WHERE role = 'student' ORDER BY id ASC"
-        ).fetchall()
-        used_official = {
-            str(r["studentId"] or "").strip().upper()
-            for r in remaining_students
-            if STUDENT_ID_RE.match(str(r["studentId"] or "").strip().upper())
-        }
-        next_seq = 1
-        for r in remaining_students:
-            uid = r["id"]
-            old_sid = str(r["studentId"] or "").strip()
-            if STUDENT_ID_RE.match(old_sid.upper()):
-                if old_sid != old_sid.upper():
-                    new_sid = old_sid.upper()
-                else:
-                    continue
-            else:
-                target = preferred_map.get(uid)
-                if target and target not in used_official:
-                    new_sid = target
-                else:
-                    while True:
-                        candidate = f"2025-KIU-BS{next_seq:04d}"
-                        next_seq += 1
-                        if candidate not in used_official:
-                            new_sid = candidate
-                            break
-                used_official.add(new_sid)
-
-            conn.execute("UPDATE users SET studentId = ? WHERE id = ?", (new_sid, uid))
-            if old_sid:
-                conn.execute("UPDATE borrowings SET studentId = ? WHERE studentId = ?", (new_sid, old_sid))
-                conn.execute("UPDATE book_requests SET studentId = ? WHERE studentId = ?", (new_sid, old_sid))
+            # Cleanly re-link messages to the valid 9-student roster (zero orphan IDs)
+            conn.execute("DELETE FROM messages")
+            seeded_msgs = [
+                (
+                    "MSG-1001",
+                    "USR-1004",
+                    "2025-KIU-BS0005",
+                    "Dr. Tariq Mehmood",
+                    "Admin",
+                    "Borrowing",
+                    "Online Book Borrowing Confirmed: Blockchain & Distributed Ledgers",
+                    "Your online booking BR-1031 for Blockchain & Distributed Ledgers — Textbook & Reference is ready at the Circulation Desk. Due date: 2026-12-07.",
+                    0,
+                    0,
+                    "2026-11-23 10:30:00",
+                ),
+                (
+                    "MSG-1002",
+                    "USR-1001",
+                    "2025-KIU-BS0002",
+                    "Dr. Tariq Mehmood",
+                    "Admin",
+                    "Overdue Fine",
+                    "Overdue Notice & Fine Assessment: Introduction to Algorithms",
+                    "Reminder: Introduction to Algorithms (BR-1022) was due on 2026-11-16. Please return the copy to KIU Central Library (Rs. 50/day fine applies).",
+                    650,
+                    0,
+                    "2026-11-28 09:15:00",
+                ),
+                (
+                    "MSG-1003",
+                    "USR-1005",
+                    "2025-KIU-BS0006",
+                    "Dr. Tariq Mehmood",
+                    "Admin",
+                    "Overdue Fine",
+                    "Overdue Notice & Fine Assessment: Head First Design Patterns",
+                    "Your borrowed copy of Head First Design Patterns (BR-1027) is past due (2026-11-18). Please return promptly to settle accrued overdue fines.",
+                    550,
+                    0,
+                    "2026-11-28 09:20:00",
+                ),
+                (
+                    "MSG-1004",
+                    "USR-1000",
+                    "2025-KIU-BS0001",
+                    "Aleem Khan",
+                    "Staff",
+                    "Due Date",
+                    "Upcoming Return Reminder: Database Management Systems",
+                    "Friendly notice: Database Management Systems (BR-1023) is due on 2026-11-30. Renew or return on time to avoid Rs. 50/day late fees.",
+                    0,
+                    0,
+                    "2026-11-28 11:00:00",
+                ),
+                (
+                    "MSG-1005",
+                    "USR-1004",
+                    "2025-KIU-BS0005",
+                    "Aleem Khan",
+                    "Staff",
+                    "Book Request",
+                    "Book Request Received: Multimedia Techniques",
+                    "We have received your acquisition request REQ-2610A13F for Multimedia Techniques. Track updates in My Book Requests.",
+                    0,
+                    1,
+                    "2026-11-27 14:20:00",
+                ),
+            ]
+            conn.executemany(
+                """
+                INSERT INTO messages (id, student_user_id, student_id_code, sender_name, sender_role, category, subject, body, fine_amount, is_read, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                seeded_msgs,
+            )
+        else:
+            # Ensure even existing DBs keep 100% consistent Available/Borrowed status if no active loans remain for Inactive students
+            borrowing_count = conn.execute("SELECT COUNT(*) FROM borrowings").fetchone()[0]
+            if borrowing_count < 8:
+                existing_br_ids = {r["id"] for r in conn.execute("SELECT id FROM borrowings").fetchall()}
+                seed_borrowings = [
+                    ("BR-1021", "2025-KIU-BS0001", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned"),
+                    ("BR-1022", "2025-KIU-BS0002", "BK-1001", "2026-11-02", "2026-11-16", None, "Overdue"),
+                    ("BR-1023", "2025-KIU-BS0001", "BK-1002", "2026-11-16", "2026-11-30", None, "Due Soon"),
+                    ("BR-1024", "2025-KIU-BS0004", "BK-1004", "2026-11-22", "2026-12-06", None, "Active"),
+                    ("BR-1025", "2025-KIU-BS0003", "BK-2106", "2026-10-25", "2026-11-08", "2026-11-07", "Returned"),
+                    ("BR-1026", "2025-KIU-BS0005", "BK-2104", "2026-11-15", "2026-11-30", None, "Due Soon"),
+                    ("BR-1027", "2025-KIU-BS0006", "BK-2105", "2026-11-04", "2026-11-18", None, "Overdue"),
+                    ("BR-1028", "2025-KIU-BS0008", "BK-1023", "2026-11-21", "2026-12-05", None, "Active"),
+                ]
+                inserted_brs = [row for row in seed_borrowings if row[0] not in existing_br_ids]
+                if inserted_brs:
+                    conn.executemany(
+                        "INSERT INTO borrowings (id, studentId, bookId, issueDate, dueDate, returnDate, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        inserted_brs,
+                    )
 
         # Safely insert any missing seed notifications even if kiu_library.db already existed
         existing_notifs = {

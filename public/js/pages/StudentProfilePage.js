@@ -690,6 +690,7 @@ export async function renderStudentProfilePage(mount, navigate) {
                   <span class="portal-active-dot" aria-hidden="true"></span>
                   <span>${escapeHtml(user.program || user.department || "Active Student")}</span>
                 </div>
+                ${user.email ? `<div class="portal-program-line" style="font-size:0.72rem; opacity:0.8; word-break:break-all;">${escapeHtml(user.email)}</div>` : ""}
               </div>
             </div>
             <button type="button" class="portal-collapse-btn" id="portal-collapse-btn" title="${isCollapsed ? "Expand sidebar" : "Collapse sidebar"}" aria-label="Toggle sidebar">
@@ -742,6 +743,7 @@ export async function renderStudentProfilePage(mount, navigate) {
               </div>
             </div>
             <div class="portal-topbar-right">
+              ${user.email ? `<span style="font-size:0.84rem; color:var(--text-muted);">${escapeHtml(user.email)}</span>` : ""}
               <span class="portal-topbar-id">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</span>
               <a href="/books" class="btn btn-primary btn-sm" data-portal-nav="/books">Browse Catalog →</a>
             </div>

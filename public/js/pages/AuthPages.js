@@ -426,7 +426,7 @@ export function renderStudentLoginPage(mount, navigate) {
       <div class="auth-demo-pill">
         <div class="auth-demo-info">
           <span class="auth-demo-label">Demo:</span>
-          <code>student@kiu.edu.pk</code> / <code>Student@123</code>
+          <code>zeeshan.ali@kiu.edu.pk</code> / <code>Student@123</code>
         </div>
         <button type="button" class="btn btn-outline btn-sm auth-demo-fill-btn" id="fill-student-demo">Fill Demo</button>
       </div>
@@ -444,7 +444,7 @@ export function renderStudentLoginPage(mount, navigate) {
   const submitBtn = mount.querySelector("#sl-submit-btn");
 
   mount.querySelector("#fill-student-demo")?.addEventListener("click", () => {
-    if (identInput) identInput.value = "student@kiu.edu.pk";
+    if (identInput) identInput.value = "zeeshan.ali@kiu.edu.pk";
     if (passInput) passInput.value = "Student@123";
     hideBox(errBox);
     identInput?.focus();
