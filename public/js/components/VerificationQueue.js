@@ -1,7 +1,9 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "./Navbar.js";
-import { renderEmptyState, renderSkeletonCards } from "./PortalUI.js";
+import { openBulkMessageModal } from "./AdminSidebar.js";
+import { renderEmptyState, renderSkeletonTableRows } from "./PortalUI.js";
 import { formatDisplayDate } from "../../demo-data.js";
+import { applyStaggeredCardEntrances } from "../utils/motion.js";
 
 function renderVerificationBadge(status) {
   const s = String(status || "Verified").trim();
@@ -82,6 +84,7 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
   const filterState = {
     status: "Pending Verification",
     q: "",
+    selectedIds: new Set(),
   };
 
   bodyEl.innerHTML = `
@@ -107,18 +110,28 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
         </div>
       </div>
 
+      <div id="ver-bulk-bar" class="kiu-bulk-bar" hidden></div>
+
       <div id="ver-cards-mount">
-        ${renderSkeletonCards(3)}
+        <div class="lms-table-wrap br-table-shell">
+          <table class="lms-table">
+            <tbody>${renderSkeletonTableRows(6, 4)}</tbody>
+          </table>
+        </div>
       </div>
     </div>
   `;
 
+  applyStaggeredCardEntrances(bodyEl);
+
   const cardsMount = bodyEl.querySelector("#ver-cards-mount");
+  const bulkBar = bodyEl.querySelector("#ver-bulk-bar");
   const searchInput = bodyEl.querySelector("#ver-search-input");
 
   const resetFilters = () => {
     filterState.q = "";
     filterState.status = "Pending Verification";
+    filterState.selectedIds.clear();
     if (searchInput) searchInput.value = "";
     bodyEl.querySelectorAll("[data-ver-status]").forEach((p) => {
       p.classList.toggle("is-active", p.getAttribute("data-ver-status") === "Pending Verification");
@@ -126,9 +139,105 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
     loadQueue();
   };
 
+  function syncBulkBar(list = []) {
+    if (!bulkBar) return;
+    const visibleIds = new Set(list.map((s) => s.id));
+    for (const id of Array.from(filterState.selectedIds)) {
+      if (!visibleIds.has(id)) filterState.selectedIds.delete(id);
+    }
+
+    const selectAllEl = cardsMount.querySelector("#ver-select-all");
+    if (selectAllEl) {
+      const checkedCount = list.filter((s) => filterState.selectedIds.has(s.id)).length;
+      selectAllEl.checked = list.length > 0 && checkedCount === list.length;
+      selectAllEl.indeterminate = checkedCount > 0 && checkedCount < list.length;
+    }
+
+    if (filterState.selectedIds.size === 0) {
+      bulkBar.hidden = true;
+      bulkBar.innerHTML = "";
+      return;
+    }
+
+    const selectedStudents = list.filter((s) => filterState.selectedIds.has(s.id));
+    const approvable = selectedStudents.filter((s) => (s.verification_status || "Verified") !== "Verified");
+
+    bulkBar.hidden = false;
+    bulkBar.innerHTML = `
+      <div class="kiu-bulk-bar-left">
+        <span class="kiu-bulk-count">${selectedStudents.length} selected</span>
+      </div>
+      <div class="kiu-bulk-bar-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="ver-bulk-approve-btn" ${approvable.length === 0 ? "disabled" : ""}>✓ Approve Selected${approvable.length > 0 ? ` (${approvable.length})` : ""}</button>
+        <button type="button" class="btn btn-gold-gloss btn-sm" id="ver-bulk-msg-btn">✉ Message Selected</button>
+        <button type="button" class="btn btn-outline btn-sm" id="ver-bulk-clear-btn">Clear selection</button>
+      </div>
+    `;
+
+    bulkBar.querySelector("#ver-bulk-clear-btn")?.addEventListener("click", () => {
+      filterState.selectedIds.clear();
+      cardsMount.querySelectorAll("[data-ver-select]").forEach((cb) => {
+        cb.checked = false;
+      });
+      syncBulkBar(list);
+    });
+
+    bulkBar.querySelector("#ver-bulk-approve-btn")?.addEventListener("click", async () => {
+      const btn = bulkBar.querySelector("#ver-bulk-approve-btn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Approving...";
+      }
+      let approved = 0;
+      let failed = 0;
+      for (const stu of approvable) {
+        try {
+          await store.approveStudentVerification(stu.id);
+          approved += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      filterState.selectedIds.clear();
+      showToast(
+        failed > 0
+          ? `Approved ${approved} student(s); ${failed} failed.`
+          : `Verified ${approved} student${approved === 1 ? "" : "s"} & sent Welcome inbox notices.`
+      );
+      await Promise.all([loadQueue(), shell?.refreshCounts?.(), onUpdated?.()]);
+    });
+
+    bulkBar.querySelector("#ver-bulk-msg-btn")?.addEventListener("click", () => {
+      openBulkMessageModal({
+        recipients: selectedStudents.map((stu) => ({
+          studentUserId: stu.id,
+          studentId: stu.studentId || "",
+          studentName: stu.fullName,
+        })),
+        defaultCategory: "General",
+        defaultSubject: "KIU Smart Library Registration & Portal Notice",
+        defaultBody: "Assalam-o-Alaikum, this is an official registration and portal verification notice from KIU Central Library Reference & Student Support.",
+        title: "Message Selected Student Registrations",
+        onSent: () => {
+          filterState.selectedIds.clear();
+          syncBulkBar(list);
+          shell?.refreshCounts?.();
+        },
+      });
+    });
+  }
+
   async function loadQueue() {
     if (!document.body.contains(bodyEl)) return;
-    cardsMount.innerHTML = renderSkeletonCards(3);
+    filterState.selectedIds.clear();
+    syncBulkBar([]);
+    cardsMount.innerHTML = `
+      <div class="lms-table-wrap br-table-shell">
+        <table class="lms-table">
+          <tbody>${renderSkeletonTableRows(6, 4)}</tbody>
+        </table>
+      </div>
+    `;
     try {
       const data = await store.listStudentVerifications({
         status: filterState.status,
@@ -158,70 +267,100 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
           showClear: hasFilters,
         });
         cardsMount.querySelector("[data-clear-filters]")?.addEventListener("click", resetFilters);
+        syncBulkBar([]);
         return;
       }
 
       cardsMount.innerHTML = `
-        <div class="ver-cards-grid">
-          ${list
-            .map((stu) => {
-              const vs = stu.verification_status || "Verified";
-              const isPending = vs === "Pending Verification";
-              const isRejected = vs === "Rejected";
-              return `
-                <article class="ver-card ${isPending ? "is-pending" : isRejected ? "is-rejected" : "is-verified"}" data-ver-card="${escapeHtml(stu.id)}">
-                  <div class="ver-card-head">
-                    <div>
-                      <div class="ver-card-name-row">
-                        <strong>${escapeHtml(stu.fullName)}</strong>
+        <div class="lms-table-wrap br-table-shell">
+          <table class="lms-table">
+            <thead>
+              <tr>
+                <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="ver-select-all" aria-label="Select all student verifications" /></th>
+                <th>Student</th>
+                <th>Academic Program</th>
+                <th>Registered</th>
+                <th>Status</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list
+                .map((stu) => {
+                  const vs = stu.verification_status || "Verified";
+                  const isPending = vs === "Pending Verification";
+                  const isRejected = vs === "Rejected";
+                  return `
+                    <tr data-ver-card="${escapeHtml(stu.id)}">
+                      <td class="kiu-check-col"><input type="checkbox" class="kiu-table-check" data-ver-select="${escapeHtml(stu.id)}" aria-label="Select ${escapeHtml(stu.fullName)}" /></td>
+                      <td>
+                        <div class="lms-book-cell">
+                          <strong>${escapeHtml(stu.fullName)}</strong>
+                          <span><code class="stu-id-badge">${escapeHtml(stu.studentId || "—")}</code> · ${escapeHtml(stu.email)}</span>
+                          <small style="color:var(--text-muted); font-size:0.75rem;">
+                            ${stu.otpCompleted === false ? "Email OTP Pending" : "Email Confirmed"}
+                            ${stu.verified_by ? ` · Reviewed by ${escapeHtml(stu.verified_by)}` : ""}
+                          </small>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="lms-book-cell">
+                          <strong>${escapeHtml(stu.program || "—")}</strong>
+                          <span>${escapeHtml(stu.department || "—")} · ${escapeHtml(stu.semester || "—")}</span>
+                        </div>
+                      </td>
+                      <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(stu.createdAt))}</td>
+                      <td>
                         ${renderVerificationBadge(vs)}
-                      </div>
-                      <div class="ver-card-id-line">
-                        <span class="stu-id-badge">${escapeHtml(stu.studentId || "—")}</span>
-                        <span class="ver-email-chip">${escapeHtml(stu.email)}</span>
-                        ${
-                          stu.otpCompleted === false
-                            ? `<span class="ver-otp-tag is-wait">Email OTP Pending</span>`
-                            : `<span class="ver-otp-tag is-ok">Email Confirmed</span>`
-                        }
-                      </div>
-                    </div>
-                    <span class="ver-date-chip kiu-date-cell">Registered ${escapeHtml(formatDisplayDate(stu.createdAt))}</span>
-                  </div>
-
-                  <div class="ver-meta-strip">
-                    <span><strong>Program:</strong> ${escapeHtml(stu.program || "—")}</span>
-                    <span><strong>Department:</strong> ${escapeHtml(stu.department || "—")}</span>
-                    <span><strong>Semester:</strong> ${escapeHtml(stu.semester || "—")}</span>
-                  </div>
-
-                  ${
-                    stu.verified_by || stu.rejection_reason
-                      ? `<div class="ver-audit-line">
-                          ${stu.verified_by ? `<span>Reviewed by <strong>${escapeHtml(stu.verified_by)}</strong></span>` : ""}
-                          ${stu.rejection_reason ? `<span class="ver-rej-note">Reason: ${escapeHtml(stu.rejection_reason)}</span>` : ""}
-                        </div>`
-                      : ""
-                  }
-
-                  <div class="ver-card-actions">
-                    ${
-                      isPending || isRejected
-                        ? `<button type="button" class="btn btn-primary btn-sm" data-ver-approve="${escapeHtml(stu.id)}">✓ Approve &amp; Assign Portal</button>`
-                        : `<span class="ver-done-note">Portal Assigned (${escapeHtml(stu.status || "Active")})</span>`
-                    }
-                    ${
-                      isPending
-                        ? `<button type="button" class="btn admin-btn-danger btn-sm" data-ver-reject="${escapeHtml(stu.id)}">✕ Reject</button>`
-                        : ""
-                    }
-                  </div>
-                </article>
-              `;
-            })
-            .join("")}
+                        ${stu.rejection_reason ? `<div class="ver-rej-note" style="font-size:0.74rem; margin-top:4px;">${escapeHtml(stu.rejection_reason)}</div>` : ""}
+                      </td>
+                      <td style="text-align:right; white-space:nowrap;">
+                        <div class="admin-action-cluster" style="justify-content:flex-end;">
+                          ${
+                            isPending || isRejected
+                              ? `<button type="button" class="admin-row-btn is-teal" data-ver-approve="${escapeHtml(stu.id)}">✓ Approve</button>`
+                              : `<span class="ver-done-note">Portal Assigned</span>`
+                          }
+                          ${
+                            isPending
+                              ? `<button type="button" class="admin-row-btn is-danger" data-ver-reject="${escapeHtml(stu.id)}">✕ Reject</button>`
+                              : ""
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join("")}
+            </tbody>
+          </table>
         </div>
       `;
+
+      const selectAllCheckbox = cardsMount.querySelector("#ver-select-all");
+      selectAllCheckbox?.addEventListener("change", () => {
+        if (selectAllCheckbox.checked) {
+          list.forEach((s) => filterState.selectedIds.add(s.id));
+        } else {
+          filterState.selectedIds.clear();
+        }
+        cardsMount.querySelectorAll("[data-ver-select]").forEach((cb) => {
+          cb.checked = selectAllCheckbox.checked;
+        });
+        syncBulkBar(list);
+      });
+
+      cardsMount.querySelectorAll("[data-ver-select]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const id = cb.getAttribute("data-ver-select");
+          if (!id) return;
+          if (cb.checked) filterState.selectedIds.add(id);
+          else filterState.selectedIds.delete(id);
+          syncBulkBar(list);
+        });
+      });
+
+      syncBulkBar(list);
 
       cardsMount.querySelectorAll("[data-ver-approve]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -234,7 +373,7 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
             await Promise.all([loadQueue(), shell?.refreshCounts?.(), onUpdated?.()]);
           } catch (err) {
             btn.disabled = false;
-            btn.textContent = "✓ Approve & Assign Portal";
+            btn.textContent = "✓ Approve";
             showToast(err.message || "Could not approve registration.");
           }
         });

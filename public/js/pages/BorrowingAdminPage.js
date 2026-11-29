@@ -1,8 +1,9 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { openBulkMessageModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
 import { renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
 import { formatDisplayDate } from "../../demo-data.js";
+import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -107,13 +108,15 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
     date: "",
     studentId: "",
     page: 1,
+    selectedIds: new Set(),
   };
+  let initialKpiAnimated = false;
 
   if (!workspaceBodyEl) return;
 
   workspaceBodyEl.innerHTML = `
     <div class="br-kpi-grid" id="br-stats-grid">
-      <div class="br-kpi-card br-kpi--navy">
+      <div class="br-kpi-card br-kpi--navy" id="br-card-active">
         <div class="br-kpi-top">
           <span class="br-kpi-label">Active Borrowings</span>
           <span class="br-kpi-icon" aria-hidden="true">
@@ -124,7 +127,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
         <div class="br-kpi-sub">Checked out in circulation</div>
       </div>
 
-      <div class="br-kpi-card br-kpi--teal">
+      <div class="br-kpi-card br-kpi--slate" id="br-card-pending">
         <div class="br-kpi-top">
           <span class="br-kpi-label">Pending Online Requests</span>
           <span class="br-kpi-icon" aria-hidden="true">
@@ -135,7 +138,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
         <div class="br-kpi-sub">Online bookings to confirm (<span id="br-stat-duetoday">0</span> due today)</div>
       </div>
 
-      <div class="br-kpi-card br-kpi--crimson">
+      <div class="br-kpi-card br-kpi--slate" id="br-card-overdue">
         <div class="br-kpi-top">
           <span class="br-kpi-label">
             Due Alerts &amp; Fines
@@ -149,7 +152,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
         <div class="br-kpi-sub">Follow-up alerts &amp; desk returns</div>
       </div>
 
-      <div class="br-kpi-card br-kpi--emerald">
+      <div class="br-kpi-card br-kpi--navy" id="br-card-returned">
         <div class="br-kpi-top">
           <span class="br-kpi-label">Returned This Month</span>
           <span class="br-kpi-icon" aria-hidden="true">
@@ -216,6 +219,8 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
           <div id="br-count-label" class="br-count-text"><span class="kiu-skeleton kiu-skeleton-line" style="width:190px; height:14px;"></span></div>
         </div>
 
+        <div id="br-bulk-bar" class="kiu-bulk-bar" hidden></div>
+
         <div class="lms-table-wrap br-table-shell">
           <table class="lms-table br-data-table" id="br-table">
             <thead id="br-table-head"></thead>
@@ -230,6 +235,8 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
     </div>
   `;
 
+  applyStaggeredCardEntrances(workspaceBodyEl);
+
   const workspaceEl = mount.querySelector("#br-workspace");
   const tabBtns = Array.from(mount.querySelectorAll("[data-br-tab]"));
   const searchInput = mount.querySelector("#br-search-input");
@@ -238,6 +245,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
   const clearBtn = mount.querySelector("#br-clear-btn");
   const overdueBanner = mount.querySelector("#br-overdue-banner");
   const countLabel = mount.querySelector("#br-count-label");
+  const bulkBar = mount.querySelector("#br-bulk-bar");
   const thead = mount.querySelector("#br-table-head");
   const tbody = mount.querySelector("#br-table-body");
   const paginationEl = mount.querySelector("#br-pagination");
@@ -754,15 +762,121 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
     state.date = "";
     state.studentId = "";
     state.page = 1;
+    state.selectedIds.clear();
     if (searchInput) searchInput.value = "";
     if (statusSelect) statusSelect.value = "";
     if (dateInput) dateInput.value = "";
     loadBorrowings();
   }
 
+  function syncBulkSelectionUi(records = []) {
+    if (!bulkBar) return;
+    const isSelectableTab = state.tab === "pending" || state.tab === "overdue";
+    const visibleIds = new Set(records.map((r) => r.id));
+    for (const id of Array.from(state.selectedIds)) {
+      if (!visibleIds.has(id)) state.selectedIds.delete(id);
+    }
+
+    const selectAllEl = thead?.querySelector("#br-select-all");
+    if (selectAllEl) {
+      const checkedCount = records.filter((r) => state.selectedIds.has(r.id)).length;
+      selectAllEl.checked = records.length > 0 && checkedCount === records.length;
+      selectAllEl.indeterminate = checkedCount > 0 && checkedCount < records.length;
+    }
+
+    if (!isSelectableTab || state.selectedIds.size === 0) {
+      bulkBar.hidden = true;
+      bulkBar.innerHTML = "";
+      return;
+    }
+
+    const count = state.selectedIds.size;
+    bulkBar.hidden = false;
+    bulkBar.innerHTML = `
+      <div class="kiu-bulk-bar-left">
+        <span class="kiu-bulk-count">${count} selected</span>
+      </div>
+      <div class="kiu-bulk-bar-actions">
+        ${
+          state.tab === "pending"
+            ? `<button type="button" class="btn btn-primary btn-sm" id="br-bulk-approve-btn">✓ Approve Selected</button>`
+            : ""
+        }
+        <button type="button" class="btn btn-gold-gloss btn-sm" id="br-bulk-msg-btn">✉ Message Selected</button>
+        <button type="button" class="btn btn-outline btn-sm" id="br-bulk-clear-btn">Clear selection</button>
+      </div>
+    `;
+
+    const selectedRecords = records.filter((r) => state.selectedIds.has(r.id));
+
+    bulkBar.querySelector("#br-bulk-clear-btn")?.addEventListener("click", () => {
+      state.selectedIds.clear();
+      tbody.querySelectorAll("[data-br-select]").forEach((cb) => {
+        cb.checked = false;
+      });
+      syncBulkSelectionUi(records);
+    });
+
+    bulkBar.querySelector("#br-bulk-approve-btn")?.addEventListener("click", async () => {
+      const approveBtn = bulkBar.querySelector("#br-bulk-approve-btn");
+      if (approveBtn) {
+        approveBtn.disabled = true;
+        approveBtn.textContent = "Approving...";
+      }
+      let approved = 0;
+      let skipped = 0;
+      for (const rec of selectedRecords) {
+        try {
+          await store.approveBorrowing(rec.id);
+          approved += 1;
+        } catch {
+          skipped += 1;
+        }
+      }
+      state.selectedIds.clear();
+      showToast(
+        skipped > 0
+          ? `Approved ${approved} online request(s); ${skipped} could not be approved.`
+          : `Approved ${approved} online borrow request${approved === 1 ? "" : "s"} & notified students.`
+      );
+      await loadBorrowings();
+    });
+
+    bulkBar.querySelector("#br-bulk-msg-btn")?.addEventListener("click", () => {
+      const isOverdueTab = state.tab === "overdue";
+      openBulkMessageModal({
+        recipients: selectedRecords.map((r) => {
+          const calc = store.calculateFine(r.dueDate, r.status, r.returnDate);
+          const fineVal = Number(r.calculatedFine ?? calc.fine ?? 0);
+          return {
+            studentId: r.studentId,
+            studentName: r.studentName || r.studentId,
+            fineAmount: isOverdueTab ? fineVal : 0,
+          };
+        }),
+        defaultCategory: isOverdueTab ? "Overdue Fine" : "Borrowing",
+        defaultSubject: isOverdueTab
+          ? "Overdue Library Book Notice & Fine Reminder"
+          : "Update on Your Online Library Borrow Request",
+        defaultBody: isOverdueTab
+          ? "Your borrowed KIU Library textbook is overdue. In accordance with KIU Library rules, a fine of Rs. 50 per day applies until the copy is returned to the Circulation Desk."
+          : "Assalam-o-Alaikum, please check your KIU Student Portal for the latest status of your online book pickup reservation.",
+        useRecipientFines: isOverdueTab,
+        title: isOverdueTab ? "Send Overdue Notice to Selected" : "Message Selected Borrow Requests",
+        onSent: () => {
+          state.selectedIds.clear();
+          syncBulkSelectionUi(records);
+          shell.refreshCounts();
+        },
+      });
+    });
+  }
+
   async function loadBorrowings() {
     if (!document.body.contains(workspaceBodyEl)) return;
-    tbody.innerHTML = renderSkeletonTableRows(state.tab === "current" ? 7 : 6, 5);
+    state.selectedIds.clear();
+    syncBulkSelectionUi([]);
+    tbody.innerHTML = renderSkeletonTableRows(state.tab === "history" ? 6 : 7, 5);
     try {
       const data = await store.listBorrowingsAdmin({
         tab: state.tab,
@@ -777,16 +891,38 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
 
       const stats = data.stats || {};
       const pendingOnlineTotal = Number(stats.pendingOnlineCount ?? stats.pendingOnline ?? 0);
-      mount.querySelector("#br-stat-active").textContent = String(stats.activeBorrowings ?? 0);
+      const activeTotal = Number(stats.activeBorrowings ?? 0);
+      const overdueTotal = Number(stats.overdue ?? 0);
+      const totalFines = Number(stats.totalOverdueFines ?? 0);
+      const returnedTotal = Number(stats.returnedThisMonth ?? 0);
+
+      mount.querySelector("#br-stat-active").textContent = String(activeTotal);
       mount.querySelector("#br-stat-duetoday").textContent = String(stats.dueToday ?? 0);
       mount.querySelector("#br-stat-pending").textContent = String(pendingOnlineTotal);
-      mount.querySelector("#br-stat-overdue").textContent = `${stats.overdue ?? 0} overdue · Rs. ${Number(stats.totalOverdueFines ?? 0).toLocaleString("en-US")}`;
-      mount.querySelector("#br-stat-returned").textContent = String(stats.returnedThisMonth ?? 0);
-      mount.querySelector("#br-overdue-tab-count").textContent = String(stats.overdue ?? 0);
+      mount.querySelector("#br-stat-overdue").textContent = `${overdueTotal} overdue · Rs. ${totalFines.toLocaleString("en-US")}`;
+      mount.querySelector("#br-stat-returned").textContent = String(returnedTotal);
+
+      mount.querySelector("#br-card-active")?.classList.toggle("is-kpi-quiet", activeTotal === 0);
+      mount.querySelector("#br-card-pending")?.classList.toggle("is-kpi-quiet", pendingOnlineTotal === 0);
+      mount.querySelector("#br-card-returned")?.classList.toggle("is-kpi-quiet", returnedTotal === 0);
+      const overdueCard = mount.querySelector("#br-card-overdue");
+      const hasOverdueAlert = overdueTotal > 0 || totalFines > 0;
+      if (overdueCard) {
+        overdueCard.classList.toggle("br-kpi--crimson", hasOverdueAlert);
+        overdueCard.classList.toggle("br-kpi--slate", !hasOverdueAlert);
+        overdueCard.classList.toggle("is-kpi-quiet", !hasOverdueAlert);
+      }
+
+      if (!initialKpiAnimated) {
+        initialKpiAnimated = true;
+        animateKpiCountUp(workspaceBodyEl, ".br-kpi-value");
+      }
+
+      mount.querySelector("#br-overdue-tab-count").textContent = String(overdueTotal);
       const pendingTabBadge = mount.querySelector("#br-pending-tab-count");
       if (pendingTabBadge) pendingTabBadge.textContent = String(pendingOnlineTotal);
       const heroPill = mount.querySelector("#br-hero-overdue-pill");
-      if (heroPill) heroPill.textContent = String(stats.overdue ?? 0);
+      if (heroPill) heroPill.textContent = String(overdueTotal);
       shell.refreshCounts();
 
       const records = data.borrowings || [];
@@ -806,6 +942,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       if (state.tab === "pending") {
         thead.innerHTML = `
           <tr>
+            <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="br-select-all" aria-label="Select all requests" /></th>
             <th>Request ID</th>
             <th>Student</th>
             <th>Book</th>
@@ -817,6 +954,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       } else if (state.tab === "overdue") {
         thead.innerHTML = `
           <tr>
+            <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="br-select-all" aria-label="Select all overdue loans" /></th>
             <th>Borrowing ID</th>
             <th>Student</th>
             <th>Book</th>
@@ -851,7 +989,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       }
 
       const hasActiveFilters = Boolean(state.q || state.status || state.date || state.studentId);
-      const colSpan = state.tab === "current" ? 7 : 6;
+      const colSpan = state.tab === "history" ? 6 : 7;
       if (!records.length) {
         tbody.innerHTML = renderTableEmptyState(colSpan, {
           icon: state.tab === "overdue" ? "shield" : "book",
@@ -872,6 +1010,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
           showClear: hasActiveFilters,
         });
         tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetFilters);
+        syncBulkSelectionUi([]);
         renderPagination(1, 1);
         return;
       }
@@ -881,6 +1020,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
           .map(
             (r) => `
             <tr>
+              <td class="kiu-check-col"><input type="checkbox" class="kiu-table-check" data-br-select="${escapeHtml(r.id)}" aria-label="Select ${escapeHtml(r.id)}" /></td>
               <td><code class="br-id-pill">${escapeHtml(r.id)}</code></td>
               <td>
                 <div class="lms-book-cell">
@@ -917,6 +1057,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
             const estFine = Number(r.calculatedFine ?? calc.fine ?? 0);
             return `
             <tr class="br-row-overdue">
+              <td class="kiu-check-col"><input type="checkbox" class="kiu-table-check" data-br-select="${escapeHtml(r.id)}" aria-label="Select ${escapeHtml(r.id)}" /></td>
               <td><code class="br-id-pill">${escapeHtml(r.id)}</code></td>
               <td>
                 <div class="lms-book-cell">
@@ -1006,6 +1147,31 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       }
 
       const recMap = new Map(records.map((r) => [r.id, r]));
+
+      const selectAllCheckbox = thead?.querySelector("#br-select-all");
+      selectAllCheckbox?.addEventListener("change", () => {
+        if (selectAllCheckbox.checked) {
+          records.forEach((r) => state.selectedIds.add(r.id));
+        } else {
+          records.forEach((r) => state.selectedIds.delete(r.id));
+        }
+        tbody.querySelectorAll("[data-br-select]").forEach((cb) => {
+          cb.checked = selectAllCheckbox.checked;
+        });
+        syncBulkSelectionUi(records);
+      });
+
+      tbody.querySelectorAll("[data-br-select]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const id = cb.getAttribute("data-br-select");
+          if (!id) return;
+          if (cb.checked) state.selectedIds.add(id);
+          else state.selectedIds.delete(id);
+          syncBulkSelectionUi(records);
+        });
+      });
+
+      syncBulkSelectionUi(records);
 
       tbody.querySelectorAll("[data-br-approve]").forEach((btn) => {
         btn.addEventListener("click", async () => {

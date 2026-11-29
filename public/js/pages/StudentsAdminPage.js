@@ -1,8 +1,9 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { TRASH_ICON, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { TRASH_ICON, openBulkMessageModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
 import { renderEmptyState, renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
 import { formatDisplayDate } from "../../demo-data.js";
+import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
 
 const DEFAULT_PROGRAMS = [
   "BS Artificial Intelligence",
@@ -102,7 +103,9 @@ export async function renderStudentsAdminPage(mount, navigate) {
     semester: "",
     status: "",
     page: 1,
+    selectedIds: new Set(),
   };
+  let initialKpiAnimated = false;
 
   const shell = renderAdminSidebarShell(
     mount,
@@ -124,22 +127,22 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
   workspaceBodyEl.innerHTML = `
     <div class="br-kpi-grid" id="stu-stats-grid">
-      <div class="br-kpi-card br-kpi--navy">
+      <div class="br-kpi-card br-kpi--navy" id="stu-card-total">
         <div class="br-kpi-top"><span class="br-kpi-label">Total Students</span></div>
         <div class="br-kpi-value" id="stu-stat-total">—</div>
         <div class="br-kpi-sub">Registered student accounts</div>
       </div>
-      <div class="br-kpi-card br-kpi--teal">
+      <div class="br-kpi-card br-kpi--slate" id="stu-card-active">
         <div class="br-kpi-top"><span class="br-kpi-label">Active Students</span></div>
         <div class="br-kpi-value" id="stu-stat-active">—</div>
         <div class="br-kpi-sub">Eligible for circulation</div>
       </div>
-      <div class="br-kpi-card br-kpi--emerald">
+      <div class="br-kpi-card br-kpi--navy" id="stu-card-borrowing">
         <div class="br-kpi-top"><span class="br-kpi-label">Currently Borrowing</span></div>
         <div class="br-kpi-value" id="stu-stat-borrowing">—</div>
         <div class="br-kpi-sub">Students with active loans</div>
       </div>
-      <div class="br-kpi-card br-kpi--crimson">
+      <div class="br-kpi-card br-kpi--slate" id="stu-card-overdue">
         <div class="br-kpi-top"><span class="br-kpi-label">Overdue</span></div>
         <div class="br-kpi-value" id="stu-stat-overdue">—</div>
         <div class="br-kpi-sub">Accounts with overdue books</div>
@@ -180,10 +183,13 @@ export async function renderStudentsAdminPage(mount, navigate) {
           <div id="stu-count-label" class="br-count-text"><span class="kiu-skeleton kiu-skeleton-line" style="width:180px; height:14px;"></span></div>
         </div>
 
+        <div id="stu-bulk-bar" class="kiu-bulk-bar" hidden></div>
+
         <div class="lms-table-wrap br-table-shell">
           <table class="lms-table admin-data-table">
             <thead>
               <tr>
+                <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="stu-select-all" aria-label="Select all students" /></th>
                 <th>Student ID</th>
                 <th>Full Name</th>
                 <th>Program</th>
@@ -194,7 +200,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
               </tr>
             </thead>
             <tbody id="stu-table-body">
-              ${renderSkeletonTableRows(7, 6)}
+              ${renderSkeletonTableRows(8, 6)}
             </tbody>
           </table>
         </div>
@@ -204,6 +210,8 @@ export async function renderStudentsAdminPage(mount, navigate) {
     </div>
   `;
 
+  applyStaggeredCardEntrances(workspaceBodyEl);
+
   const searchInput = mount.querySelector("#stu-search-input");
   const deptSelect = mount.querySelector("#stu-dept-select");
   const progSelect = mount.querySelector("#stu-prog-select");
@@ -211,6 +219,8 @@ export async function renderStudentsAdminPage(mount, navigate) {
   const statusSelect = mount.querySelector("#stu-status-select");
   const clearBtn = mount.querySelector("#stu-clear-btn");
   const countLabel = mount.querySelector("#stu-count-label");
+  const bulkBar = mount.querySelector("#stu-bulk-bar");
+  const selectAllEl = mount.querySelector("#stu-select-all");
   const tbody = mount.querySelector("#stu-table-body");
   const paginationEl = mount.querySelector("#stu-pagination");
 
@@ -551,9 +561,70 @@ export async function renderStudentsAdminPage(mount, navigate) {
     });
   }
 
+  function syncBulkBar(students = []) {
+    if (!bulkBar) return;
+    const visibleIds = new Set(students.map((s) => s.id));
+    for (const id of Array.from(state.selectedIds)) {
+      if (!visibleIds.has(id)) state.selectedIds.delete(id);
+    }
+
+    if (selectAllEl) {
+      const checkedCount = students.filter((s) => state.selectedIds.has(s.id)).length;
+      selectAllEl.checked = students.length > 0 && checkedCount === students.length;
+      selectAllEl.indeterminate = checkedCount > 0 && checkedCount < students.length;
+    }
+
+    if (state.selectedIds.size === 0) {
+      bulkBar.hidden = true;
+      bulkBar.innerHTML = "";
+      return;
+    }
+
+    const selectedStudents = students.filter((s) => state.selectedIds.has(s.id));
+    bulkBar.hidden = false;
+    bulkBar.innerHTML = `
+      <div class="kiu-bulk-bar-left">
+        <span class="kiu-bulk-count">${selectedStudents.length} selected</span>
+      </div>
+      <div class="kiu-bulk-bar-actions">
+        <button type="button" class="btn btn-gold-gloss btn-sm" id="stu-bulk-msg-btn">✉ Message Selected</button>
+        <button type="button" class="btn btn-outline btn-sm" id="stu-bulk-clear-btn">Clear selection</button>
+      </div>
+    `;
+
+    bulkBar.querySelector("#stu-bulk-clear-btn")?.addEventListener("click", () => {
+      state.selectedIds.clear();
+      tbody.querySelectorAll("[data-stu-select]").forEach((cb) => {
+        cb.checked = false;
+      });
+      syncBulkBar(students);
+    });
+
+    bulkBar.querySelector("#stu-bulk-msg-btn")?.addEventListener("click", () => {
+      openBulkMessageModal({
+        recipients: selectedStudents.map((s) => ({
+          studentUserId: s.id,
+          studentId: s.studentId || s.id,
+          studentName: s.fullName,
+        })),
+        defaultCategory: "General",
+        defaultSubject: "KIU Central Library Official Notice",
+        defaultBody: "Assalam-o-Alaikum, please review your KIU Student Library Portal for an important update regarding your account and circulation records.",
+        title: "Message Selected Students",
+        onSent: () => {
+          state.selectedIds.clear();
+          syncBulkBar(students);
+          shell.refreshCounts();
+        },
+      });
+    });
+  }
+
   async function loadStudents() {
     if (!document.body.contains(workspaceBodyEl)) return;
-    tbody.innerHTML = renderSkeletonTableRows(7, 6);
+    state.selectedIds.clear();
+    syncBulkBar([]);
+    tbody.innerHTML = renderSkeletonTableRows(8, 6);
     try {
       const data = await store.listStudentsAdmin({
         q: state.q,
@@ -567,10 +638,30 @@ export async function renderStudentsAdminPage(mount, navigate) {
       if (!document.body.contains(mount)) return;
 
       const stats = data.stats || {};
-      mount.querySelector("#stu-stat-total").textContent = String(stats.totalStudents ?? 0);
-      mount.querySelector("#stu-stat-active").textContent = String(stats.activeStudents ?? 0);
-      mount.querySelector("#stu-stat-borrowing").textContent = String(stats.currentlyBorrowing ?? 0);
-      mount.querySelector("#stu-stat-overdue").textContent = String(stats.overdue ?? 0);
+      const totalStu = Number(stats.totalStudents ?? 0);
+      const activeStu = Number(stats.activeStudents ?? 0);
+      const borrowingStu = Number(stats.currentlyBorrowing ?? 0);
+      const overdueStu = Number(stats.overdue ?? 0);
+
+      mount.querySelector("#stu-stat-total").textContent = String(totalStu);
+      mount.querySelector("#stu-stat-active").textContent = String(activeStu);
+      mount.querySelector("#stu-stat-borrowing").textContent = String(borrowingStu);
+      mount.querySelector("#stu-stat-overdue").textContent = String(overdueStu);
+
+      mount.querySelector("#stu-card-total")?.classList.toggle("is-kpi-quiet", totalStu === 0);
+      mount.querySelector("#stu-card-active")?.classList.toggle("is-kpi-quiet", activeStu === 0);
+      mount.querySelector("#stu-card-borrowing")?.classList.toggle("is-kpi-quiet", borrowingStu === 0);
+      const overdueCard = mount.querySelector("#stu-card-overdue");
+      if (overdueCard) {
+        overdueCard.classList.toggle("br-kpi--crimson", overdueStu > 0);
+        overdueCard.classList.toggle("br-kpi--slate", overdueStu === 0);
+        overdueCard.classList.toggle("is-kpi-quiet", overdueStu === 0);
+      }
+
+      if (!initialKpiAnimated) {
+        initialKpiAnimated = true;
+        animateKpiCountUp(workspaceBodyEl, ".br-kpi-value");
+      }
 
       if (data.filterOptions) {
         lastFilterOptions = data.filterOptions;
@@ -596,7 +687,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
       );
 
       if (!students.length) {
-        tbody.innerHTML = renderTableEmptyState(7, {
+        tbody.innerHTML = renderTableEmptyState(8, {
           icon: "users",
           title: hasActiveFilters ? "No students matched your filters" : "No student records yet",
           message: hasActiveFilters
@@ -605,6 +696,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
           showClear: hasActiveFilters,
         });
         tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetFilters);
+        syncBulkBar([]);
         renderPagination(1, 1);
         return;
       }
@@ -613,6 +705,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
         .map(
           (s) => `
           <tr>
+            <td class="kiu-check-col"><input type="checkbox" class="kiu-table-check" data-stu-select="${escapeHtml(s.id)}" aria-label="Select ${escapeHtml(s.fullName)}" /></td>
             <td><code class="stu-id-badge">${escapeHtml(s.studentId || s.id)}</code></td>
             <td>
               <div class="lms-book-cell">
@@ -658,6 +751,32 @@ export async function renderStudentsAdminPage(mount, navigate) {
         .join("");
 
       const stuMap = new Map(students.map((s) => [s.id, s]));
+
+      if (selectAllEl) {
+        selectAllEl.onchange = () => {
+          if (selectAllEl.checked) {
+            students.forEach((s) => state.selectedIds.add(s.id));
+          } else {
+            state.selectedIds.clear();
+          }
+          tbody.querySelectorAll("[data-stu-select]").forEach((cb) => {
+            cb.checked = selectAllEl.checked;
+          });
+          syncBulkBar(students);
+        };
+      }
+
+      tbody.querySelectorAll("[data-stu-select]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const id = cb.getAttribute("data-stu-select");
+          if (!id) return;
+          if (cb.checked) state.selectedIds.add(id);
+          else state.selectedIds.delete(id);
+          syncBulkBar(students);
+        });
+      });
+
+      syncBulkBar(students);
 
       const closeAllMenus = () => {
         tbody.querySelectorAll(".admin-more-menu").forEach((m) => {

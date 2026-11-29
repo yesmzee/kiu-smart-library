@@ -742,13 +742,15 @@ export async function renderStudentProfilePage(mount, navigate) {
       </div>
     `;
 
+    const accountStatusLabel = `${user.status || "Active"} · ${user.verification_status || "Verified"}`;
     const settingsHtml = `
       <div class="portal-panel-box">
         <div class="portal-panel-head">
           <div>
             <h3>Account &amp; Academic Profile Settings</h3>
-            <p>Update your program details or change your account password.</p>
+            <p>Your official KIU library identity, academic details, and password settings.</p>
           </div>
+          <span class="status-badge ${user.status === "Active" ? "status-available" : "status-inactive"}">${escapeHtml(accountStatusLabel)}</span>
         </div>
         <form id="lms-settings-form" class="lms-settings-form" novalidate>
           <div id="lms-settings-success" class="alert alert-success" hidden></div>
@@ -766,6 +768,10 @@ export async function renderStudentProfilePage(mount, navigate) {
             <div class="form-group">
               <label class="form-label">University Email</label>
               <input type="email" class="form-input" value="${escapeHtml(user.email || "")}" disabled />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Account Status</label>
+              <input type="text" class="form-input" value="${escapeHtml(accountStatusLabel)}" disabled />
             </div>
             <div class="form-group">
               <label class="form-label" for="prof-program">Academic Program</label>
@@ -851,18 +857,10 @@ export async function renderStudentProfilePage(mount, navigate) {
 
           <aside class="portal-sidebar" aria-label="Student Portal Navigation">
             <div class="portal-sidebar-top">
-              <div class="portal-identity-box">
+              <div class="portal-identity-box portal-identity-box--compact">
                 <div class="portal-avatar" id="stu-shell-avatar">${escapeHtml(initials)}</div>
                 <div class="portal-identity-copy">
                   <div class="portal-identity-name" id="stu-shell-name">${escapeHtml(user.fullName || "KIU Student")}</div>
-                  <div class="portal-id-row">
-                    <code class="portal-id-code" id="stu-shell-id">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</code>
-                  </div>
-                  <div class="portal-program-line">
-                    <span class="portal-active-dot" aria-hidden="true"></span>
-                    <span id="stu-shell-program">${escapeHtml(user.program || user.department || "Active Student")}</span>
-                  </div>
-                  ${user.email ? `<div class="portal-program-line" style="font-size:0.72rem; opacity:0.8; word-break:break-all;">${escapeHtml(user.email)}</div>` : ""}
                 </div>
               </div>
               <button type="button" class="portal-collapse-btn" id="portal-collapse-btn" title="${isCollapsed ? "Expand sidebar" : "Collapse sidebar"}" aria-label="Toggle sidebar">
@@ -890,10 +888,6 @@ export async function renderStudentProfilePage(mount, navigate) {
             </nav>
 
             <div class="portal-sidebar-footer">
-              <a href="/books" class="portal-footer-catalog" data-portal-nav="/books">
-                <span>Browse Books Catalog</span>
-                <span>→</span>
-              </a>
               <button type="button" class="portal-footer-logout" id="lms-logout-btn">Logout</button>
             </div>
           </aside>
@@ -912,8 +906,6 @@ export async function renderStudentProfilePage(mount, navigate) {
               </div>
               <div class="portal-topbar-right">
                 <span class="demo-data-badge">Demo data</span>
-                ${user.email ? `<span style="font-size:0.84rem; color:var(--text-muted);">${escapeHtml(user.email)}</span>` : ""}
-                <span class="portal-topbar-id">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</span>
                 <a href="/books" class="btn btn-primary btn-sm" data-portal-nav="/books">Browse Catalog →</a>
               </div>
             </header>
@@ -963,8 +955,8 @@ export async function renderStudentProfilePage(mount, navigate) {
       existingShell.classList.toggle("is-sidebar-collapsed", isCollapsed);
       existingShell.classList.toggle("is-mobile-drawer-open", mobileDrawerOpen);
 
-      const progEl = existingShell.querySelector("#stu-shell-program");
-      if (progEl) progEl.textContent = user.program || user.department || "Active Student";
+      const nameEl = existingShell.querySelector("#stu-shell-name");
+      if (nameEl) nameEl.textContent = user.fullName || "KIU Student";
 
       const headingEl = existingShell.querySelector("#student-portal-heading");
       if (headingEl) headingEl.textContent = currentItem.label;
@@ -1100,6 +1092,41 @@ export async function renderStudentProfilePage(mount, navigate) {
         }
       });
     });
+
+    const activeBorrowMap = new Map(activeBorrowings.map((b) => [b.id, b]));
+    bodyEl.querySelectorAll("[data-stu-renew]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const rec = activeBorrowMap.get(btn.getAttribute("data-stu-renew"));
+        if (!rec || btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = "Renewing...";
+        try {
+          const res = await store.renewStudentBorrowing(rec.id);
+          profileData = await store.getStudentProfile();
+          syncStoreBadge();
+          const newDue = formatDisplayDate(res.borrowing?.dueDate || rec.dueDate);
+          showToast(`Renewed "${rec.bookTitle || rec.bookId}" (+7 days) — due ${newDue}.`);
+          renderPortal();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Renew +7d";
+          showToast(err.message || "Could not renew loan.");
+        }
+      });
+    });
+
+    bodyEl.querySelectorAll("[data-stu-return]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rec = activeBorrowMap.get(btn.getAttribute("data-stu-return"));
+        if (rec) openConfirmReturnModal(rec);
+      });
+    });
+
+    if (!initialMotionDone) {
+      initialMotionDone = true;
+      applyStaggeredCardEntrances(mount);
+      animateKpiCountUp(mount, ".portal-kpi-value");
+    }
 
     const settingsForm = bodyEl.querySelector("#lms-settings-form");
     settingsForm?.addEventListener("submit", async (e) => {

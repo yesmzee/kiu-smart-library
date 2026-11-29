@@ -502,3 +502,202 @@ export function openSendMessageModal({
     }
   });
 }
+
+export function openBulkMessageModal({
+  recipients = [],
+  defaultCategory = "General",
+  defaultSubject = "",
+  defaultBody = "",
+  defaultFine = 0,
+  useRecipientFines = false,
+  title = "Send Message to Selected Students",
+  onSent = null,
+} = {}) {
+  const modalMount = document.getElementById("modal-mount");
+  if (!modalMount || !recipients.length) return;
+
+  const uniqueMap = new Map();
+  recipients.forEach((r) => {
+    const key = String(r.studentUserId || r.studentId || "").trim();
+    if (!key) return;
+    const prev = uniqueMap.get(key);
+    if (!prev) {
+      uniqueMap.set(key, {
+        studentUserId: r.studentUserId || "",
+        studentId: r.studentId || "",
+        studentName: r.studentName || r.studentId || "Student",
+        fineAmount: Number(r.fineAmount || 0),
+      });
+    } else {
+      prev.fineAmount += Number(r.fineAmount || 0);
+    }
+  });
+  const uniqueList = Array.from(uniqueMap.values());
+  if (!uniqueList.length) return;
+
+  const previewChips = uniqueList
+    .slice(0, 6)
+    .map((u) => `<span class="stu-id-badge">${escapeHtml(u.studentName)}</span>`)
+    .join(" ");
+  const extraCount = uniqueList.length > 6 ? ` <span style="font-size:0.78rem; color:var(--text-muted);">+${uniqueList.length - 6} more</span>` : "";
+
+  modalMount.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bulk-msg-title">
+      <div class="modal-dialog br-modal-dialog" style="max-width:620px;">
+        <div class="br-modal-gold-strip" aria-hidden="true"></div>
+        <div class="br-modal-navy-head">
+          <div>
+            <span class="br-modal-kicker">KIU Library Bulk Inbox Dispatch</span>
+            <h2 id="bulk-msg-title">${escapeHtml(title)} (${uniqueList.length})</h2>
+          </div>
+          <button type="button" class="modal-close modal-close--light" id="modal-close-btn" aria-label="Close">×</button>
+        </div>
+
+        <form id="admin-bulk-msg-form" style="padding:22px 24px;" novalidate>
+          <div id="admin-bulk-msg-error" class="alert alert-error auth-compact-alert" hidden></div>
+
+          <div class="online-borrow-book-summary" style="margin-bottom:14px;">
+            <span style="font-size:0.76rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:700;">Selected Recipients (${uniqueList.length})</span>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${previewChips}${extraCount}</div>
+          </div>
+
+          <div class="msg-template-bar" style="margin-bottom:14px;">
+            <span class="msg-template-label">Templates:</span>
+            ${SMART_MESSAGE_TEMPLATES.map(
+              (tpl) => `<button type="button" class="msg-tpl-chip" data-bulk-tpl="${escapeHtml(tpl.id)}">${escapeHtml(tpl.label)}</button>`
+            ).join("")}
+          </div>
+
+          <div class="auth-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="bm-category">Message Category</label>
+              <select id="bm-category" name="category" class="form-select">
+                ${MESSAGE_CATEGORIES.map(
+                  (c) => `<option value="${escapeHtml(c)}" ${defaultCategory === c ? "selected" : ""}>${escapeHtml(c)}</option>`
+                ).join("")}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="bm-fine">Fine Amount (PKR)</label>
+              <input id="bm-fine" name="fineAmount" type="number" min="0" step="10" class="form-input" value="${Number(defaultFine || 0)}" ${useRecipientFines ? "disabled" : ""} />
+            </div>
+          </div>
+
+          ${
+            useRecipientFines
+              ? `<label class="kiu-bulk-check-line">
+                  <input type="checkbox" id="bm-use-accrued" checked />
+                  <span>Attach each student's calculated overdue fine (Rs. 50/day)</span>
+                </label>`
+              : ""
+          }
+
+          <div class="form-group">
+            <label class="form-label" for="bm-subject">Subject *</label>
+            <input id="bm-subject" name="subject" type="text" class="form-input" value="${escapeHtml(defaultSubject)}" placeholder="Enter message subject" required />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="bm-body">Message Body *</label>
+            <textarea id="bm-body" name="body" rows="4" class="form-input" style="resize:vertical;" placeholder="Write clear library instructions for selected students..." required>${escapeHtml(defaultBody)}</textarea>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+            <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="bm-submit-btn">Send to ${uniqueList.length} Student${uniqueList.length === 1 ? "" : "s"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    modalMount.innerHTML = "";
+  };
+  document.addEventListener("keydown", onKey);
+  modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+  modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+  modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target.id === "modal-backdrop") close();
+  });
+
+  const form = modalMount.querySelector("#admin-bulk-msg-form");
+  const errEl = modalMount.querySelector("#admin-bulk-msg-error");
+  const submitBtn = modalMount.querySelector("#bm-submit-btn");
+  const accruedToggle = modalMount.querySelector("#bm-use-accrued");
+  const fineInput = modalMount.querySelector("#bm-fine");
+
+  accruedToggle?.addEventListener("change", () => {
+    if (fineInput) fineInput.disabled = accruedToggle.checked;
+  });
+
+  modalMount.querySelectorAll("[data-bulk-tpl]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tpl = SMART_MESSAGE_TEMPLATES.find((t) => t.id === btn.getAttribute("data-bulk-tpl"));
+      if (!tpl || !form) return;
+      form.category.value = tpl.category;
+      form.subject.value = tpl.subject;
+      form.body.value = tpl.body;
+      if (!accruedToggle?.checked) {
+        form.fineAmount.value = String(tpl.fineAmount || 0);
+      }
+    });
+  });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errEl.hidden = true;
+    const category = form.category.value;
+    const flatFine = Math.max(0, Number(form.fineAmount.value || 0));
+    const perRecipient = Boolean(accruedToggle?.checked);
+    const subject = form.subject.value.trim();
+    const body = form.body.value.trim();
+
+    if (!subject || !body) {
+      errEl.textContent = "Subject and message body are required.";
+      errEl.hidden = false;
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Sending...";
+    let sentCount = 0;
+    let failCount = 0;
+
+    for (const u of uniqueList) {
+      try {
+        await store.sendStudentMessage({
+          studentUserId: u.studentUserId,
+          studentId: u.studentId,
+          category,
+          subject,
+          body,
+          fineAmount: perRecipient ? Math.max(0, u.fineAmount) : flatFine,
+        });
+        sentCount += 1;
+      } catch {
+        failCount += 1;
+      }
+    }
+
+    if (sentCount === 0) {
+      errEl.textContent = "Could not deliver messages to selected students.";
+      errEl.hidden = false;
+      submitBtn.disabled = false;
+      submitBtn.textContent = `Send to ${uniqueList.length} Student${uniqueList.length === 1 ? "" : "s"}`;
+      return;
+    }
+
+    close();
+    showToast(
+      failCount > 0
+        ? `Sent message to ${sentCount} student(s); ${failCount} skipped.`
+        : `Sent message to ${sentCount} selected student${sentCount === 1 ? "" : "s"}.`
+    );
+    await onSent?.({ sentCount, failCount });
+  });
+}

@@ -3,6 +3,7 @@ import { escapeHtml } from "../components/Navbar.js";
 import { TRASH_ICON, openConfirmDeleteModal } from "../components/AdminSidebar.js";
 import { renderEmptyState, renderSkeletonTableRows, renderSkeletonWorkspace, renderTableEmptyState } from "../components/PortalUI.js";
 import { formatDisplayDate } from "../../demo-data.js";
+import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
 
 const CAT_COLORS = {
   "Computer Science": "#1D4ED8",
@@ -58,7 +59,7 @@ function renderStackedCategoryChart(categoryBreakdown, totalCatalog) {
           const avail = Number(c.available || 0);
           const borrowed = Number(c.borrowed || 0);
           const digital = Number(c.digital || 0);
-          const catSharePct = Math.round((total / grandTotal) * 100);
+          const catSharePct = ((total / grandTotal) * 100).toFixed(1).replace(/\.0$/, "");
           const rowFillPct = Math.max(12, Math.round((total / maxCatTotal) * 100));
           const availW = total > 0 ? (avail / total) * 100 : 0;
           const borrowedW = total > 0 ? (borrowed / total) * 100 : 0;
@@ -69,6 +70,12 @@ function renderStackedCategoryChart(categoryBreakdown, totalCatalog) {
             <div
               class="mgmt-stacked-row"
               tabindex="0"
+              data-cat-name="${escapeHtml(c.category)}"
+              data-cat-total="${total}"
+              data-cat-avail="${avail}"
+              data-cat-borrowed="${borrowed}"
+              data-cat-digital="${digital}"
+              data-cat-pct="${catSharePct}"
               data-cat-tooltip="${escapeHtml(c.category)}: ${total} items (${avail} physical avail, ${borrowed} borrowed, ${digital} digital downloads)"
             >
               <div class="mgmt-stacked-top">
@@ -86,9 +93,9 @@ function renderStackedCategoryChart(categoryBreakdown, totalCatalog) {
               </div>
               <div class="mgmt-stacked-track">
                 <div class="mgmt-stacked-bar-shell" style="width:${rowFillPct}%;">
-                  <span class="mgmt-seg mgmt-seg--avail" style="width:${availW.toFixed(1)}%;" title="Available Physical: ${avail}"></span>
-                  <span class="mgmt-seg mgmt-seg--borrowed" style="width:${borrowedW.toFixed(1)}%;" title="Currently Borrowed: ${borrowed}"></span>
-                  <span class="mgmt-seg mgmt-seg--digital" style="width:${digitalW.toFixed(1)}%;" title="Digital Downloads: ${digital}"></span>
+                  <span class="mgmt-seg mgmt-seg--avail" style="width:${availW.toFixed(1)}%;"></span>
+                  <span class="mgmt-seg mgmt-seg--borrowed" style="width:${borrowedW.toFixed(1)}%;"></span>
+                  <span class="mgmt-seg mgmt-seg--digital" style="width:${digitalW.toFixed(1)}%;"></span>
                 </div>
               </div>
             </div>
@@ -105,9 +112,9 @@ function renderDonutSectionHtml(summary) {
   const digital = Number(summary.digitalResources || 0);
   const total = Math.max(1, avail + borrowed + digital);
 
-  const availPct = Math.round((avail / total) * 100);
-  const borrowedPct = Math.round((borrowed / total) * 100);
-  const digitalPct = Math.max(0, 100 - availPct - borrowedPct);
+  const availPct = ((avail / total) * 100).toFixed(1).replace(/\.0$/, "");
+  const borrowedPct = ((borrowed / total) * 100).toFixed(1).replace(/\.0$/, "");
+  const digitalPct = Math.max(0, 100 - Number(availPct) - Number(borrowedPct)).toFixed(1).replace(/\.0$/, "");
 
   const r = 48;
   const circ = 2 * Math.PI * r;
@@ -124,7 +131,10 @@ function renderDonutSectionHtml(summary) {
           class="mgmt-donut-slice"
           tabindex="0"
           data-slice-val="${avail}"
-          data-slice-label="Available"
+          data-slice-label="Available Physical"
+          data-slice-short="Available"
+          data-slice-pct="${availPct}"
+          data-slice-color="#0E7490"
           stroke-dasharray="${seg1.toFixed(2)} ${(circ - seg1).toFixed(2)}"
           stroke-dashoffset="0" transform="rotate(-90 65 65)"
         />
@@ -133,7 +143,10 @@ function renderDonutSectionHtml(summary) {
           class="mgmt-donut-slice"
           tabindex="0"
           data-slice-val="${borrowed}"
-          data-slice-label="Borrowed"
+          data-slice-label="Currently Borrowed"
+          data-slice-short="Borrowed"
+          data-slice-pct="${borrowedPct}"
+          data-slice-color="#C59B27"
           stroke-dasharray="${seg2.toFixed(2)} ${(circ - seg2).toFixed(2)}"
           stroke-dashoffset="${(-seg1).toFixed(2)}" transform="rotate(-90 65 65)"
         />
@@ -142,7 +155,10 @@ function renderDonutSectionHtml(summary) {
           class="mgmt-donut-slice"
           tabindex="0"
           data-slice-val="${digital}"
-          data-slice-label="Digital"
+          data-slice-label="Digital Downloads"
+          data-slice-short="Digital"
+          data-slice-pct="${digitalPct}"
+          data-slice-color="#1D4ED8"
           stroke-dasharray="${seg3.toFixed(2)} ${(circ - seg3).toFixed(2)}"
           stroke-dashoffset="${(-(seg1 + seg2)).toFixed(2)}" transform="rotate(-90 65 65)"
         />
@@ -151,7 +167,7 @@ function renderDonutSectionHtml(summary) {
       </svg>
 
       <div class="mgmt-legend-cards">
-        <div class="mgmt-legend-card" data-slice-hover="${avail}|Available">
+        <div class="mgmt-legend-card" tabindex="0" data-slice-hover="${avail}|Available|Available Physical|${availPct}|#0E7490">
           <span class="mgmt-legend-dot" style="background:#0E7490;"></span>
           <div>
             <span>Available Physical</span>
@@ -159,7 +175,7 @@ function renderDonutSectionHtml(summary) {
           </div>
           <strong>${avail}</strong>
         </div>
-        <div class="mgmt-legend-card" data-slice-hover="${borrowed}|Borrowed">
+        <div class="mgmt-legend-card" tabindex="0" data-slice-hover="${borrowed}|Borrowed|Currently Borrowed|${borrowedPct}|#C59B27">
           <span class="mgmt-legend-dot" style="background:#C59B27;"></span>
           <div>
             <span>Currently Borrowed</span>
@@ -167,7 +183,7 @@ function renderDonutSectionHtml(summary) {
           </div>
           <strong>${borrowed}</strong>
         </div>
-        <div class="mgmt-legend-card" data-slice-hover="${digital}|Digital">
+        <div class="mgmt-legend-card" tabindex="0" data-slice-hover="${digital}|Digital|Digital Downloads|${digitalPct}|#1D4ED8">
           <span class="mgmt-legend-dot" style="background:#1D4ED8;"></span>
           <div>
             <span>Digital Downloads</span>
@@ -189,11 +205,13 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     catCategory: "",
     catType: "",
     catStatus: "",
+    catSort: "recent",
     catPage: 1,
   };
 
   let analytics;
   let livePollTimer = null;
+  let initialMotionDone = false;
 
   try {
     analytics = await store.getManagementAnalytics();
@@ -202,6 +220,53 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     return;
   }
   if (!document.body.contains(bodyEl)) return;
+
+  function ensureChartTooltip() {
+    let tip = document.getElementById("mgmt-chart-floating-tip");
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.id = "mgmt-chart-floating-tip";
+      tip.className = "mgmt-floating-tooltip";
+      tip.setAttribute("role", "tooltip");
+      tip.hidden = true;
+      document.body.appendChild(tip);
+    }
+    return tip;
+  }
+
+  function hideChartTooltip() {
+    const tip = document.getElementById("mgmt-chart-floating-tip");
+    if (tip) tip.hidden = true;
+  }
+
+  function positionChartTooltip(tip, clientX, clientY) {
+    const pad = 12;
+    const w = tip.offsetWidth || 210;
+    const h = tip.offsetHeight || 76;
+    const left = Math.max(pad, Math.min(window.innerWidth - w - pad, clientX + 14));
+    const fitsBelow = clientY + 14 + h <= window.innerHeight - pad;
+    const top = fitsBelow
+      ? clientY + 14
+      : Math.max(pad, clientY - h - 12);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  function showChartTooltipHtml(html, evtOrEl) {
+    if (!document.body.contains(bodyEl)) {
+      hideChartTooltip();
+      return;
+    }
+    const tip = ensureChartTooltip();
+    tip.innerHTML = html;
+    tip.hidden = false;
+    if (evtOrEl && typeof evtOrEl.clientX === "number" && (evtOrEl.clientX !== 0 || evtOrEl.clientY !== 0)) {
+      positionChartTooltip(tip, evtOrEl.clientX, evtOrEl.clientY);
+    } else if (evtOrEl && typeof evtOrEl.getBoundingClientRect === "function") {
+      const rect = evtOrEl.getBoundingClientRect();
+      positionChartTooltip(tip, rect.left + rect.width * 0.5, rect.top + rect.height * 0.5);
+    }
+  }
 
   function wireDonutHover(containerEl) {
     const valEl = containerEl.querySelector("#mgmt-donut-center-val");
@@ -215,30 +280,107 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
       lblEl.textContent = lbl;
     };
 
+    const renderSliceTip = (label, val, pct, color) => `
+      <div class="mgmt-tip-head">
+        <span class="mgmt-tip-dot" style="background:${escapeHtml(color)};"></span>
+        <strong>${escapeHtml(label)}</strong>
+      </div>
+      <div class="mgmt-tip-row">
+        <span>Count</span>
+        <strong>${Number(val || 0).toLocaleString("en-US")} items</strong>
+      </div>
+      <div class="mgmt-tip-row">
+        <span>Share</span>
+        <strong>${escapeHtml(String(pct))}%</strong>
+      </div>
+    `;
+
     containerEl.querySelectorAll(".mgmt-donut-slice").forEach((slice) => {
       const val = slice.getAttribute("data-slice-val") || defVal;
-      const lbl = slice.getAttribute("data-slice-label") || defLbl;
-      slice.addEventListener("mouseenter", () => setReadout(val, lbl));
-      slice.addEventListener("focus", () => setReadout(val, lbl));
-      slice.addEventListener("mouseleave", () => setReadout(defVal, defLbl));
-      slice.addEventListener("blur", () => setReadout(defVal, defLbl));
+      const shortLbl = slice.getAttribute("data-slice-short") || defLbl;
+      const fullLbl = slice.getAttribute("data-slice-label") || shortLbl;
+      const pct = slice.getAttribute("data-slice-pct") || "0";
+      const color = slice.getAttribute("data-slice-color") || "#0E7490";
+
+      const onEnter = (e) => {
+        setReadout(val, `${shortLbl} · ${pct}%`);
+        showChartTooltipHtml(renderSliceTip(fullLbl, val, pct, color), e);
+      };
+      slice.addEventListener("mouseenter", onEnter);
+      slice.addEventListener("mousemove", (e) => showChartTooltipHtml(renderSliceTip(fullLbl, val, pct, color), e));
+      slice.addEventListener("focus", () => {
+        setReadout(val, `${shortLbl} · ${pct}%`);
+        showChartTooltipHtml(renderSliceTip(fullLbl, val, pct, color), slice);
+      });
+      slice.addEventListener("mouseleave", () => {
+        setReadout(defVal, defLbl);
+        hideChartTooltip();
+      });
+      slice.addEventListener("blur", () => {
+        setReadout(defVal, defLbl);
+        hideChartTooltip();
+      });
     });
 
     containerEl.querySelectorAll("[data-slice-hover]").forEach((card) => {
-      const [val, lbl] = (card.getAttribute("data-slice-hover") || "").split("|");
-      card.addEventListener("mouseenter", () => setReadout(val || defVal, lbl || defLbl));
-      card.addEventListener("mouseleave", () => setReadout(defVal, defLbl));
+      const [val, shortLbl, fullLbl, pct, color] = (card.getAttribute("data-slice-hover") || "").split("|");
+      card.addEventListener("mouseenter", (e) => {
+        setReadout(val || defVal, `${shortLbl || defLbl} · ${pct || 0}%`);
+        showChartTooltipHtml(renderSliceTip(fullLbl || shortLbl, val, pct || 0, color || "#0E7490"), e);
+      });
+      card.addEventListener("mousemove", (e) => {
+        showChartTooltipHtml(renderSliceTip(fullLbl || shortLbl, val, pct || 0, color || "#0E7490"), e);
+      });
+      card.addEventListener("focus", () => {
+        setReadout(val || defVal, `${shortLbl || defLbl} · ${pct || 0}%`);
+        showChartTooltipHtml(renderSliceTip(fullLbl || shortLbl, val, pct || 0, color || "#0E7490"), card);
+      });
+      card.addEventListener("mouseleave", () => {
+        setReadout(defVal, defLbl);
+        hideChartTooltip();
+      });
+      card.addEventListener("blur", () => {
+        setReadout(defVal, defLbl);
+        hideChartTooltip();
+      });
     });
   }
 
   function wireCategoryTooltips(containerEl) {
     const tooltipEl = containerEl.querySelector("#mgmt-bar-tooltip");
+    const renderBarTip = (bar) => {
+      const cat = bar.getAttribute("data-cat-name") || "";
+      const total = Number(bar.getAttribute("data-cat-total") || 0);
+      const avail = Number(bar.getAttribute("data-cat-avail") || 0);
+      const borrowed = Number(bar.getAttribute("data-cat-borrowed") || 0);
+      const digital = Number(bar.getAttribute("data-cat-digital") || 0);
+      const pct = bar.getAttribute("data-cat-pct") || "0";
+      const accent = CAT_COLORS[cat] || "#003C71";
+      return `
+        <div class="mgmt-tip-head">
+          <span class="mgmt-tip-dot" style="background:${escapeHtml(accent)};"></span>
+          <strong>${escapeHtml(cat)}</strong>
+          <span class="mgmt-tip-pct">${escapeHtml(pct)}%</span>
+        </div>
+        <div class="mgmt-tip-row"><span>Total Items</span><strong>${total.toLocaleString("en-US")}</strong></div>
+        <div class="mgmt-tip-row"><span>Physical Available</span><strong>${avail.toLocaleString("en-US")}</strong></div>
+        <div class="mgmt-tip-row"><span>Borrowed</span><strong>${borrowed.toLocaleString("en-US")}</strong></div>
+        <div class="mgmt-tip-row"><span>Digital</span><strong>${digital.toLocaleString("en-US")}</strong></div>
+      `;
+    };
     containerEl.querySelectorAll("[data-cat-tooltip]").forEach((bar) => {
-      const showTip = () => {
+      const showTip = (e) => {
         if (tooltipEl) tooltipEl.textContent = bar.getAttribute("data-cat-tooltip") || "";
+        showChartTooltipHtml(renderBarTip(bar), e);
       };
       bar.addEventListener("mouseenter", showTip);
-      bar.addEventListener("focus", showTip);
+      bar.addEventListener("mousemove", showTip);
+      bar.addEventListener("focus", () => {
+        if (tooltipEl) tooltipEl.textContent = bar.getAttribute("data-cat-tooltip") || "";
+        showChartTooltipHtml(renderBarTip(bar), bar);
+      });
+      bar.addEventListener("mouseleave", hideChartTooltip);
+      bar.addEventListener("blur", hideChartTooltip);
     });
   }
 
@@ -262,6 +404,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     const pendingTotal = Number(s.pendingOnlineBookings || 0) + Number(s.pendingBookRequests || 0);
     const prevPendingTotal =
       Number(prevSummary.pendingOnlineBookings || 0) + Number(prevSummary.pendingBookRequests || 0);
+    const hasOverdue = Number(s.overdueBorrowings || 0) > 0 || Number(s.totalOverdueFines || 0) > 0;
 
     setKpi("#mgmt-kpi-val-catalog", Number(s.totalCatalog || 0).toLocaleString("en-US"), s.totalCatalog !== prevSummary.totalCatalog);
     setKpi("#mgmt-kpi-val-pending", String(pendingTotal), pendingTotal !== prevPendingTotal);
@@ -271,6 +414,16 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
       `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`,
       s.overdueBorrowings !== prevSummary.overdueBorrowings || s.totalOverdueFines !== prevSummary.totalOverdueFines
     );
+
+    bodyEl.querySelector("#mgmt-kpi-catalog-card")?.classList.toggle("is-kpi-quiet", Number(s.totalCatalog || 0) === 0);
+    bodyEl.querySelector("#mgmt-kpi-approvals")?.classList.toggle("is-kpi-quiet", pendingTotal === 0);
+    bodyEl.querySelector("#mgmt-kpi-active-card")?.classList.toggle("is-kpi-quiet", Number(s.activeBorrowings || 0) === 0);
+    const overdueCard = bodyEl.querySelector("#mgmt-kpi-overdue-card");
+    if (overdueCard) {
+      overdueCard.classList.toggle("mgmt-kpi--crimson", hasOverdue);
+      overdueCard.classList.toggle("mgmt-kpi--slate", !hasOverdue);
+      overdueCard.classList.toggle("is-kpi-quiet", !hasOverdue);
+    }
 
     const donutMount = bodyEl.querySelector("#mgmt-donut-mount");
     if (donutMount) {
@@ -288,10 +441,12 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     const qVerify = bodyEl.querySelector("#mgmt-q-verify");
     const qReqs = bodyEl.querySelector("#mgmt-q-reqs");
     const qOverdue = bodyEl.querySelector("#mgmt-q-overdue");
+    const qUnread = bodyEl.querySelector("#mgmt-q-unread");
     if (qOnline) qOnline.textContent = String(s.pendingOnlineBookings || 0);
     if (qVerify) qVerify.textContent = String(s.pendingVerifications || 0);
     if (qReqs) qReqs.textContent = String(s.pendingBookRequests || 0);
     if (qOverdue) qOverdue.textContent = String(s.overdueBorrowings || 0);
+    if (qUnread) qUnread.textContent = String(s.unreadMessages || 0);
     shell.refreshCounts();
   }
 
@@ -307,6 +462,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
       if (!document.body.contains(bodyEl)) {
         clearInterval(livePollTimer);
         livePollTimer = null;
+        hideChartTooltip();
         return;
       }
       if (document.hidden) return;
@@ -596,16 +752,27 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
             <option value="">All Types</option>
             ${RESOURCE_TYPES.map((t) => `<option value="${escapeHtml(t)}" ${state.catType === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
           </select>
-          <select id="mg-status-sel" class="form-select">
+          <select id="mg-status-sel" class="form-select" aria-label="Filter by Status">
             <option value="">All Statuses</option>
             <option value="Available" ${state.catStatus === "Available" ? "selected" : ""}>Available</option>
             <option value="Borrowed" ${state.catStatus === "Borrowed" ? "selected" : ""}>Borrowed</option>
+            <option value="Digital" ${state.catStatus === "Digital" ? "selected" : ""}>Digital</option>
           </select>
-          <button type="button" class="btn btn-primary btn-sm" id="mg-cat-add-btn">+ Add Book / Resource</button>
+          <select id="mg-sort-sel" class="form-select" aria-label="Sort Catalog">
+            <option value="recent" ${state.catSort === "recent" ? "selected" : ""}>Sort: Newest</option>
+            <option value="title_asc" ${state.catSort === "title_asc" ? "selected" : ""}>Sort: Title A–Z</option>
+            <option value="title_desc" ${state.catSort === "title_desc" ? "selected" : ""}>Sort: Title Z–A</option>
+            <option value="category" ${state.catSort === "category" ? "selected" : ""}>Sort: Category</option>
+            <option value="status" ${state.catSort === "status" ? "selected" : ""}>Sort: Status</option>
+          </select>
+          <div class="mgmt-cat-actions-end">
+            <button type="button" class="btn btn-outline btn-sm" id="mg-cat-clear-btn">Clear filters</button>
+            <button type="button" class="btn btn-primary btn-sm" id="mg-cat-add-btn">+ Add Book / Resource</button>
+          </div>
         </div>
-        <div id="mg-cat-count" class="br-count-text" style="margin:12px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
+        <div id="mg-cat-count" class="br-count-text" style="margin:10px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
         <div class="lms-table-wrap br-table-shell">
-          <table class="lms-table">
+          <table class="lms-table mgmt-catalog-table-compact">
             <thead>
               <tr>
                 <th>ID &amp; Title</th>
@@ -628,15 +795,18 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
         state.catCategory = "";
         state.catType = "";
         state.catStatus = "";
+        state.catSort = "recent";
         state.catPage = 1;
         const qEl = tabBody.querySelector("#mg-cat-q");
         const cEl = tabBody.querySelector("#mg-cat-sel");
         const tEl = tabBody.querySelector("#mg-type-sel");
         const sEl = tabBody.querySelector("#mg-status-sel");
+        const sortEl = tabBody.querySelector("#mg-sort-sel");
         if (qEl) qEl.value = "";
         if (cEl) cEl.value = "";
         if (tEl) tEl.value = "";
         if (sEl) sEl.value = "";
+        if (sortEl) sortEl.value = "recent";
         loadCatalogRows();
       };
 
@@ -648,7 +818,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           category: state.catCategory,
           type: state.catType,
           status: state.catStatus,
-          sort: "recent",
+          sort: state.catSort,
           page: state.catPage,
           limit: 10,
         });
@@ -658,7 +828,9 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
         const pagEl = tabBody.querySelector("#mg-cat-pagination");
         if (!tbody || !document.body.contains(tabBody)) return;
 
-        const hasCatFilters = Boolean(state.catQ || state.catCategory || state.catType || state.catStatus);
+        const hasCatFilters = Boolean(
+          state.catQ || state.catCategory || state.catType || state.catStatus || state.catSort !== "recent"
+        );
         countEl.textContent = `Showing ${books.length} of ${Number(res.total || 0).toLocaleString("en-US")} catalog items (Page ${res.page} of ${res.totalPages})`;
         if (!books.length) {
           tbody.innerHTML = renderTableEmptyState(7, {
@@ -672,8 +844,12 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetCatFilters);
         } else {
           tbody.innerHTML = books
-            .map(
-              (b) => `
+            .map((b) => {
+              const isBook = (b.resourceType || "Book") === "Book";
+              const statusBadge = isBook
+                ? `<span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span>`
+                : `<span class="status-badge status-active">Digital</span>`;
+              return `
               <tr>
                 <td>
                   <div class="lms-book-cell">
@@ -684,8 +860,8 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
                 <td>${escapeHtml(b.author)}</td>
                 <td>${escapeHtml(b.category)}</td>
                 <td><span class="status-badge status-active">${escapeHtml(b.resourceType || "Book")}</span></td>
-                <td>${(b.resourceType || "Book") === "Book" && b.isbn ? `<code>${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
-                <td><span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span></td>
+                <td class="mgmt-isbn-cell">${isBook && b.isbn ? `<code class="mgmt-isbn-code">${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
+                <td>${statusBadge}</td>
                 <td style="text-align:right; white-space:nowrap;">
                   <div class="admin-action-cluster">
                     <button type="button" class="admin-row-btn" data-mg-edit="${escapeHtml(b.id)}">Edit</button>
@@ -693,8 +869,8 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
                   </div>
                 </td>
               </tr>
-            `
-            )
+            `;
+            })
             .join("");
 
           const bMap = new Map(books.map((b) => [b.id, b]));
@@ -748,6 +924,12 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
         state.catPage = 1;
         loadCatalogRows();
       });
+      tabBody.querySelector("#mg-sort-sel")?.addEventListener("change", (e) => {
+        state.catSort = e.target.value || "recent";
+        state.catPage = 1;
+        loadCatalogRows();
+      });
+      tabBody.querySelector("#mg-cat-clear-btn")?.addEventListener("click", resetCatFilters);
       tabBody.querySelector("#mg-cat-add-btn")?.addEventListener("click", () => openResourceModal(null));
       await loadCatalogRows();
     } else if (state.activeTab === "announcements") {
@@ -930,10 +1112,10 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     const s = store.getSharedMetrics(analytics.summary || {});
     const catBreakdown = analytics.categoryBreakdown || [];
     const pendingTotal = Number(s.pendingOnlineBookings || 0) + Number(s.pendingBookRequests || 0);
+    const hasOverdue = Number(s.overdueBorrowings || 0) > 0 || Number(s.totalOverdueFines || 0) > 0;
 
     bodyEl.innerHTML = `
       <div class="mgmt-executive-shell">
-        <!-- Hero Banner inside Management Dashboard -->
         <section class="mgmt-hero-banner">
           <div>
             <span class="section-kicker catalog-hero-kicker">KIU SMART LIBRARY · EXECUTIVE COMMAND</span>
@@ -951,27 +1133,26 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           </div>
         </section>
 
-        <!-- Row 1: 4 Deep-Toned Executive KPI Cards -->
         <div class="mgmt-kpi-grid">
-          <div class="mgmt-kpi-card mgmt-kpi--navy">
+          <div class="mgmt-kpi-card mgmt-kpi--navy ${Number(s.totalCatalog || 0) === 0 ? "is-kpi-quiet" : ""}" id="mgmt-kpi-catalog-card">
             <div class="mgmt-kpi-label">Catalog Inventory</div>
             <div class="mgmt-kpi-value" id="mgmt-kpi-val-catalog">${Number(s.totalCatalog || 0).toLocaleString("en-US")}</div>
             <div class="mgmt-kpi-sub">${s.physicalBooks || 0} Physical · ${s.digitalResources || 0} Digital</div>
           </div>
 
-          <button type="button" class="mgmt-kpi-card mgmt-kpi--teal mgmt-kpi-btn" id="mgmt-kpi-approvals">
+          <button type="button" class="mgmt-kpi-card mgmt-kpi--slate mgmt-kpi-btn ${pendingTotal === 0 ? "is-kpi-quiet" : ""}" id="mgmt-kpi-approvals">
             <div class="mgmt-kpi-label">Pending Approvals</div>
             <div class="mgmt-kpi-value" id="mgmt-kpi-val-pending">${pendingTotal}</div>
             <div class="mgmt-kpi-sub">${s.pendingOnlineBookings || 0} Online Bookings · ${s.pendingBookRequests || 0} Book Requests →</div>
           </button>
 
-          <div class="mgmt-kpi-card mgmt-kpi--emerald">
+          <div class="mgmt-kpi-card mgmt-kpi--navy ${Number(s.activeBorrowings || 0) === 0 ? "is-kpi-quiet" : ""}" id="mgmt-kpi-active-card">
             <div class="mgmt-kpi-label">Active Circulation</div>
             <div class="mgmt-kpi-value" id="mgmt-kpi-val-active">${s.activeBorrowings || 0}</div>
             <div class="mgmt-kpi-sub">${s.totalStudents || 0} Registered KIU Students</div>
           </div>
 
-          <div class="mgmt-kpi-card mgmt-kpi--crimson">
+          <div class="mgmt-kpi-card ${hasOverdue ? "mgmt-kpi--crimson" : "mgmt-kpi--slate is-kpi-quiet"}" id="mgmt-kpi-overdue-card">
             <div class="mgmt-kpi-label">
               Due Alerts &amp; Fines
               <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>
@@ -981,7 +1162,6 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           </div>
         </div>
 
-        <!-- Row 2: Reordered Full-Width Stacked Analytics Cards -->
         <div class="mgmt-analytics-stack">
           <div class="portal-panel-box mgmt-analytics-card">
             <div class="mgmt-analytics-headbar">
@@ -1035,12 +1215,20 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
                     <strong class="mgmt-q-num" id="mgmt-q-overdue">${s.overdueBorrowings || 0}</strong>
                     <small>Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")} accrued fines</small>
                   </button>
+
+                  <button type="button" class="mgmt-queue-tile is-slate mgmt-queue-tile--wide" data-mgmt-jump="/management?view=messages">
+                    <span class="mgmt-q-tile-top">
+                      <span class="mgmt-q-label">Unread Student Inbox Notices</span>
+                      <span class="mgmt-q-arrow">→</span>
+                    </span>
+                    <strong class="mgmt-q-num" id="mgmt-q-unread">${s.unreadMessages || 0}</strong>
+                    <small>Open Messages &amp; Alerts Center</small>
+                  </button>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- CARD 2 (SECOND): Catalog Distribution by Academic Category -->
           <div class="portal-panel-box mgmt-analytics-card">
             <div class="mgmt-analytics-headbar mgmt-analytics-headbar--sub">
               <div>
@@ -1059,7 +1247,6 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           </div>
         </div>
 
-        <!-- Row 3: Tabbed Administration Workspace -->
         <div class="br-workspace-panel" id="mgmt-workspace-panel">
           <div class="br-navy-header-bar">
             <div class="br-tabs-row" role="tablist" aria-label="Management Workspace Tabs">
@@ -1087,11 +1274,29 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     });
 
     bodyEl.querySelectorAll("[data-mgmt-jump]").forEach((btn) => {
-      btn.addEventListener("click", () => navigate(btn.getAttribute("data-mgmt-jump")));
+      btn.addEventListener("click", () => {
+        hideChartTooltip();
+        navigate(btn.getAttribute("data-mgmt-jump"));
+      });
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          hideChartTooltip();
+          navigate(btn.getAttribute("data-mgmt-jump"));
+        }
+      });
     });
 
     wireDonutHover(bodyEl);
     wireCategoryTooltips(bodyEl);
+
+    if (!initialMotionDone) {
+      initialMotionDone = true;
+      applyStaggeredCardEntrances(bodyEl);
+      animateKpiCountUp(bodyEl, ".mgmt-kpi-value");
+    } else {
+      bodyEl.querySelectorAll(".mgmt-kpi-value").forEach((el) => el.setAttribute("data-kpi-counted", "1"));
+    }
 
     const tabBodyEl = bodyEl.querySelector("#mgmt-tab-body");
     bodyEl.querySelectorAll("[data-mgmt-tab]").forEach((btn) => {

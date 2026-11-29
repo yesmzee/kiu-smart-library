@@ -1,11 +1,12 @@
 import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { TRASH_ICON, openConfirmDeleteModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { TRASH_ICON, openBulkMessageModal, openConfirmDeleteModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
 import { renderEmptyState, renderSkeletonCards, renderSkeletonTableRows, renderSkeletonWorkspace, renderTableEmptyState } from "../components/PortalUI.js";
 import { renderBookRequestsQueueView, renderMessagesCenterView } from "./AdminPortalPages.js";
 import { renderBorrowingWorkbench } from "./BorrowingAdminPage.js";
 import { formatDisplayDate } from "../../demo-data.js";
+import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
 
 const KPI_SVGS = {
   book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
@@ -227,29 +228,47 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
 
   let openTaskCount = 0;
   let kpiCards = [];
+  let dutyCounts = [];
   if (duty === "Circulation Desk") {
     openTaskCount = Number(s.pendingOnlineBookings || 0) + Number(s.overdueBorrowings || 0);
+    const hasOverdue = Number(s.overdueBorrowings || 0) > 0 || Number(s.totalOverdueFines || 0) > 0;
     kpiCards = [
-      { tone: "gold", label: "Online Borrow Requests", value: s.pendingOnlineBookings || 0, sub: "Awaiting pickup confirmation", svg: KPI_SVGS.clock },
-      { tone: "navy", label: "Active Circulation", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
-      { tone: s.overdueBorrowings > 0 ? "danger" : "teal", label: `Due Alerts & Fines <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>`, value: `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`, sub: Number(s.overdueBorrowings || 0) > 0 ? "Overdue notice follow-up needed" : "All active loans within due date", svg: KPI_SVGS.alert, isHtmlLabel: true, duo: true },
-      { tone: "teal", label: "Student Inbox Notices", value: s.sentMessages || 0, sub: "Direct pickup & fine alerts", svg: KPI_SVGS.mail },
+      { tone: "navy", quiet: Number(s.pendingOnlineBookings || 0) === 0, label: "Online Borrow Requests", value: s.pendingOnlineBookings || 0, sub: "Awaiting pickup confirmation", svg: KPI_SVGS.clock },
+      { tone: "slate", quiet: Number(s.activeBorrowings || 0) === 0, label: "Active Circulation", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
+      { tone: hasOverdue ? "danger" : "slate", quiet: !hasOverdue, label: `Due Alerts & Fines <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>`, value: `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`, sub: Number(s.overdueBorrowings || 0) > 0 ? "Overdue notice follow-up needed" : "All active loans within due date", svg: KPI_SVGS.alert, isHtmlLabel: true, duo: true },
+      { tone: "navy", quiet: Number(s.sentMessages || 0) === 0, label: "Student Inbox Notices", value: s.sentMessages || 0, sub: "Direct pickup & fine alerts", svg: KPI_SVGS.mail },
+    ];
+    dutyCounts = [
+      Number(s.pendingOnlineBookings || 0),
+      Number(s.activeBorrowings || 0),
+      Number(s.overdueBorrowings || 0),
+      Number(s.unreadMessages || 0),
     ];
   } else if (duty === "Technical & Cataloging") {
     openTaskCount = Number(s.pendingBookRequests || 0);
     kpiCards = [
-      { tone: "navy", label: "Total Books & Inventory", value: Number(s.totalCatalog || 0).toLocaleString("en-US"), sub: "Physical & digital resources", svg: KPI_SVGS.layers },
-      { tone: "teal", label: "Physical Shelf Volumes", value: s.physicalBooks || 0, sub: `${s.availablePhysical || 0} currently on shelf`, svg: KPI_SVGS.book },
-      { tone: "navy", label: "Digital PDF & DOCX", value: s.digitalResources || 0, sub: "Instant online downloads", svg: KPI_SVGS.layers },
-      { tone: "gold", label: "Missing Book Requests", value: s.pendingBookRequests || 0, sub: "Student submissions queued", svg: KPI_SVGS.clock },
+      { tone: "navy", quiet: Number(s.totalCatalog || 0) === 0, label: "Total Books & Inventory", value: Number(s.totalCatalog || 0).toLocaleString("en-US"), sub: "Physical & digital resources", svg: KPI_SVGS.layers },
+      { tone: "slate", quiet: Number(s.physicalBooks || 0) === 0, label: "Physical Shelf Volumes", value: s.physicalBooks || 0, sub: `${s.availablePhysical || 0} currently on shelf`, svg: KPI_SVGS.book },
+      { tone: "navy", quiet: Number(s.digitalResources || 0) === 0, label: "Digital PDF & DOCX", value: s.digitalResources || 0, sub: "Instant online downloads", svg: KPI_SVGS.layers },
+      { tone: "slate", quiet: Number(s.pendingBookRequests || 0) === 0, label: "Missing Book Requests", value: s.pendingBookRequests || 0, sub: "Student submissions queued", svg: KPI_SVGS.clock },
+    ];
+    dutyCounts = [
+      Number(s.totalCatalog || 0),
+      Number(s.physicalBooks || 0),
+      Number(s.pendingBookRequests || 0),
     ];
   } else {
     openTaskCount = Number(s.pendingVerifications || 0) + Number(s.inquiriesCount || 0);
     kpiCards = [
-      { tone: Number(s.pendingVerifications || 0) > 0 ? "gold" : "teal", label: "Pending Verifications", value: s.pendingVerifications || 0, sub: "New student accounts awaiting approval", svg: KPI_SVGS.shield },
-      { tone: "teal", label: "Total Students", value: s.totalStudents || 0, sub: `${s.activeStudents || 0} active · ${s.pendingVerifications || 0} pending`, svg: KPI_SVGS.users },
-      { tone: "navy", label: "Contact Inquiries (/about)", value: s.inquiriesCount || 0, sub: "Campus & reference inquiries", svg: KPI_SVGS.mail },
-      { tone: "navy", label: "OPAC Support Notices", value: s.sentMessages || 0, sub: "Delivered to Student Inbox", svg: KPI_SVGS.mail },
+      { tone: "navy", quiet: Number(s.pendingVerifications || 0) === 0, label: "Pending Verifications", value: s.pendingVerifications || 0, sub: "New student accounts awaiting approval", svg: KPI_SVGS.shield },
+      { tone: "slate", quiet: Number(s.totalStudents || 0) === 0, label: "Total Students", value: s.totalStudents || 0, sub: `${s.activeStudents || 0} active · ${s.pendingVerifications || 0} pending`, svg: KPI_SVGS.users },
+      { tone: "navy", quiet: Number(s.inquiriesCount || 0) === 0, label: "Contact Inquiries (/about)", value: s.inquiriesCount || 0, sub: "Campus & reference inquiries", svg: KPI_SVGS.mail },
+      { tone: "slate", quiet: Number(s.sentMessages || 0) === 0, label: "OPAC Support Notices", value: s.sentMessages || 0, sub: "Delivered to Student Inbox", svg: KPI_SVGS.mail },
+    ];
+    dutyCounts = [
+      Number(s.pendingVerifications || 0),
+      Number(s.openInquiries || s.inquiriesCount || 0),
+      Number(s.totalStudents || 0),
     ];
   }
 
@@ -278,7 +297,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
         ${kpiCards
           .map(
             (card) => `
-            <div class="portal-kpi-card portal-kpi-card--${card.tone} portal-kpi--exec">
+            <div class="portal-kpi-card portal-kpi-card--${card.tone} portal-kpi--exec ${card.quiet ? "is-kpi-quiet" : ""}">
               <div class="portal-kpi-watermark" aria-hidden="true">${card.svg}</div>
               <div class="portal-kpi-label">${card.isHtmlLabel ? card.label : escapeHtml(card.label)}</div>
               <div class="portal-kpi-value ${card.duo ? "portal-kpi-value--duo" : ""}">${escapeHtml(String(card.value))}</div>
@@ -300,11 +319,11 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
         <div class="staff-modules-grid">
           ${cfg.responsibilities
             .map(
-              (item) => `
-              <a href="${item.href}" class="staff-module-card" data-stf-jump="${item.href}">
+              (item, idx) => `
+              <a href="${item.href}" class="staff-module-card" role="button" tabindex="0" data-stf-jump="${item.href}">
                 <div class="staff-module-top">
                   <strong>${escapeHtml(item.title)}</strong>
-                  <span>Open →</span>
+                  <span>${dutyCounts[idx] != null ? `${Number(dutyCounts[idx]).toLocaleString("en-US")} · ` : ""}Open →</span>
                 </div>
                 <p>${escapeHtml(item.desc)}</p>
               </a>
@@ -320,16 +339,25 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     </div>
   `;
 
+  applyStaggeredCardEntrances(bodyEl);
+  animateKpiCountUp(bodyEl, ".portal-kpi-value");
+
   bodyEl.querySelectorAll("[data-stf-jump]").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.preventDefault();
       navigate(el.getAttribute("data-stf-jump"));
     });
+    el.addEventListener("keydown", (e) => {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        navigate(el.getAttribute("data-stf-jump"));
+      }
+    });
   });
 }
 
 async function renderStaffCatalogManager(mount, bodyEl, shell) {
-  const state = { q: "", category: "", type: "", status: "", page: 1 };
+  const state = { q: "", category: "", type: "", status: "", sort: "recent", page: 1 };
 
   function openBookFormModal(existingBook = null) {
     const modalMount = document.getElementById("modal-mount");
@@ -471,17 +499,27 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
           <option value="">All Types</option>
           ${RESOURCE_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("")}
         </select>
-        <select id="stf-status-sel" class="form-select">
+        <select id="stf-status-sel" class="form-select" aria-label="Filter by Status">
           <option value="">All Statuses</option>
           <option value="Available">Available</option>
           <option value="Borrowed">Borrowed</option>
+          <option value="Digital">Digital</option>
         </select>
-        <button type="button" class="btn btn-outline btn-sm" id="stf-cat-reset">Reset</button>
+        <select id="stf-sort-sel" class="form-select" aria-label="Sort Catalog">
+          <option value="recent">Sort: Newest</option>
+          <option value="title_asc">Sort: Title A–Z</option>
+          <option value="title_desc">Sort: Title Z–A</option>
+          <option value="category">Sort: Category</option>
+          <option value="status">Sort: Status</option>
+        </select>
+        <div class="mgmt-cat-actions-end">
+          <button type="button" class="btn btn-outline btn-sm" id="stf-cat-reset">Clear filters</button>
+        </div>
       </div>
 
-      <div id="stf-cat-count" class="br-count-text" style="margin:12px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
+      <div id="stf-cat-count" class="br-count-text" style="margin:10px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
       <div class="lms-table-wrap br-table-shell">
-        <table class="lms-table">
+        <table class="lms-table mgmt-catalog-table-compact">
           <thead>
             <tr>
               <th>ID &amp; Title</th>
@@ -500,6 +538,8 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
     </div>
   `;
 
+  applyStaggeredCardEntrances(bodyEl);
+
   const tbody = bodyEl.querySelector("#stf-cat-tbody");
   const countEl = bodyEl.querySelector("#stf-cat-count");
   const pagEl = bodyEl.querySelector("#stf-cat-pagination");
@@ -509,11 +549,13 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
     state.category = "";
     state.type = "";
     state.status = "";
+    state.sort = "recent";
     state.page = 1;
     bodyEl.querySelector("#stf-cat-q").value = "";
     bodyEl.querySelector("#stf-cat-sel").value = "";
     bodyEl.querySelector("#stf-type-sel").value = "";
     bodyEl.querySelector("#stf-status-sel").value = "";
+    bodyEl.querySelector("#stf-sort-sel").value = "recent";
     loadCatalogRows();
   };
 
@@ -524,13 +566,13 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
       category: state.category,
       type: state.type,
       status: state.status,
-      sort: "recent",
+      sort: state.sort,
       page: state.page,
       limit: 10,
     });
     if (!document.body.contains(bodyEl)) return;
     const books = res.books || [];
-    const hasFilters = Boolean(state.q || state.category || state.type || state.status);
+    const hasFilters = Boolean(state.q || state.category || state.type || state.status || state.sort !== "recent");
     countEl.textContent = `Showing ${books.length} of ${Number(res.total || 0).toLocaleString("en-US")} catalog items (Page ${res.page} of ${res.totalPages})`;
 
     if (!books.length) {
@@ -545,8 +587,12 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
       tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetCatalogFilters);
     } else {
       tbody.innerHTML = books
-        .map(
-          (b) => `
+        .map((b) => {
+          const isBook = (b.resourceType || "Book") === "Book";
+          const statusBadge = isBook
+            ? `<span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span>`
+            : `<span class="status-badge status-active">Digital</span>`;
+          return `
           <tr>
             <td>
               <div class="lms-book-cell">
@@ -557,8 +603,8 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
             <td>${escapeHtml(b.author)}</td>
             <td>${escapeHtml(b.category)}</td>
             <td><span class="status-badge status-active">${escapeHtml(b.resourceType || "Book")}</span></td>
-            <td>${(b.resourceType || "Book") === "Book" && b.isbn ? `<code>${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
-            <td><span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span></td>
+            <td class="mgmt-isbn-cell">${isBook && b.isbn ? `<code class="mgmt-isbn-code">${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
+            <td>${statusBadge}</td>
             <td style="text-align:right; white-space:nowrap;">
               <div class="admin-action-cluster">
                 <button type="button" class="admin-row-btn" data-stf-edit="${escapeHtml(b.id)}">Edit</button>
@@ -566,8 +612,8 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
               </div>
             </td>
           </tr>
-        `
-        )
+        `;
+        })
         .join("");
 
       tbody.querySelectorAll("[data-stf-edit]").forEach((btn) => {
@@ -630,6 +676,11 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
   });
   bodyEl.querySelector("#stf-status-sel")?.addEventListener("change", (e) => {
     state.status = e.target.value;
+    state.page = 1;
+    loadCatalogRows();
+  });
+  bodyEl.querySelector("#stf-sort-sel")?.addEventListener("change", (e) => {
+    state.sort = e.target.value || "recent";
     state.page = 1;
     loadCatalogRows();
   });
@@ -792,7 +843,7 @@ async function renderReferenceInquiriesView(mount, bodyEl, shell) {
 }
 
 async function renderReferenceDirectoryView(bodyEl, shell) {
-  const filterState = { q: "", status: "", page: 1 };
+  const filterState = { q: "", status: "", page: 1, selectedIds: new Set() };
 
   bodyEl.innerHTML = `
     <div class="portal-panel-box">
@@ -815,10 +866,13 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
         </div>
       </div>
 
+      <div id="stf-dir-bulk-bar" class="kiu-bulk-bar" hidden></div>
+
       <div class="lms-table-wrap br-table-shell">
         <table class="lms-table">
           <thead>
             <tr>
+              <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="stf-dir-select-all" aria-label="Select all students" /></th>
               <th>Student ID &amp; Name</th>
               <th>Program &amp; Department</th>
               <th>Verification</th>
@@ -827,18 +881,82 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
             </tr>
           </thead>
           <tbody id="stf-dir-tbody">
-            ${renderSkeletonTableRows(5, 5)}
+            ${renderSkeletonTableRows(6, 5)}
           </tbody>
         </table>
       </div>
     </div>
   `;
 
+  applyStaggeredCardEntrances(bodyEl);
+
   const tbody = bodyEl.querySelector("#stf-dir-tbody");
+  const bulkBar = bodyEl.querySelector("#stf-dir-bulk-bar");
+  const selectAllEl = bodyEl.querySelector("#stf-dir-select-all");
+
+  function syncDirBulkBar(students = []) {
+    if (!bulkBar) return;
+    const visibleIds = new Set(students.map((s) => s.id));
+    for (const id of Array.from(filterState.selectedIds)) {
+      if (!visibleIds.has(id)) filterState.selectedIds.delete(id);
+    }
+
+    if (selectAllEl) {
+      const checkedCount = students.filter((s) => filterState.selectedIds.has(s.id)).length;
+      selectAllEl.checked = students.length > 0 && checkedCount === students.length;
+      selectAllEl.indeterminate = checkedCount > 0 && checkedCount < students.length;
+    }
+
+    if (filterState.selectedIds.size === 0) {
+      bulkBar.hidden = true;
+      bulkBar.innerHTML = "";
+      return;
+    }
+
+    const selectedStudents = students.filter((s) => filterState.selectedIds.has(s.id));
+    bulkBar.hidden = false;
+    bulkBar.innerHTML = `
+      <div class="kiu-bulk-bar-left">
+        <span class="kiu-bulk-count">${selectedStudents.length} selected</span>
+      </div>
+      <div class="kiu-bulk-bar-actions">
+        <button type="button" class="btn btn-gold-gloss btn-sm" id="stf-dir-bulk-msg-btn">✉ Message Selected</button>
+        <button type="button" class="btn btn-outline btn-sm" id="stf-dir-bulk-clear-btn">Clear selection</button>
+      </div>
+    `;
+
+    bulkBar.querySelector("#stf-dir-bulk-clear-btn")?.addEventListener("click", () => {
+      filterState.selectedIds.clear();
+      tbody.querySelectorAll("[data-stf-dir-select]").forEach((cb) => {
+        cb.checked = false;
+      });
+      syncDirBulkBar(students);
+    });
+
+    bulkBar.querySelector("#stf-dir-bulk-msg-btn")?.addEventListener("click", () => {
+      openBulkMessageModal({
+        recipients: selectedStudents.map((s) => ({
+          studentUserId: s.id,
+          studentId: s.studentId || "",
+          studentName: s.fullName,
+        })),
+        defaultCategory: "General",
+        defaultSubject: "KIU OPAC & Reference Support Update",
+        defaultBody: "Assalam-o-Alaikum, Reference & Student Support staff are available at the Circulation Front Desk or via your LMS portal to help you locate open-shelf materials and OPAC citations.",
+        title: "Message Selected Students",
+        onSent: () => {
+          filterState.selectedIds.clear();
+          syncDirBulkBar(students);
+          shell.refreshCounts();
+        },
+      });
+    });
+  }
 
   const resetDirFilters = () => {
     filterState.q = "";
     filterState.status = "";
+    filterState.selectedIds.clear();
     const qEl = bodyEl.querySelector("#stf-dir-q");
     const sEl = bodyEl.querySelector("#stf-dir-status");
     if (qEl) qEl.value = "";
@@ -847,14 +965,16 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
   };
 
   async function loadDir() {
-    tbody.innerHTML = renderSkeletonTableRows(5, 5);
+    filterState.selectedIds.clear();
+    syncDirBulkBar([]);
+    tbody.innerHTML = renderSkeletonTableRows(6, 5);
     try {
       const data = await store.listStudentsAdmin({ q: filterState.q, status: filterState.status, page: 1, limit: 30 });
       const students = data.students || [];
       if (!document.body.contains(bodyEl)) return;
       const hasFilters = Boolean(filterState.q || filterState.status);
       if (!students.length) {
-        tbody.innerHTML = renderTableEmptyState(5, {
+        tbody.innerHTML = renderTableEmptyState(6, {
           icon: "users",
           title: hasFilters ? "No matching students found" : "No student records available",
           message: hasFilters
@@ -863,6 +983,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
           showClear: hasFilters,
         });
         tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetDirFilters);
+        syncDirBulkBar([]);
         return;
       }
 
@@ -872,6 +993,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
           const vCls = vs === "Verified" ? "status-available" : vs === "Rejected" ? "status-overdue" : "status-pending-approval";
           return `
             <tr>
+              <td class="kiu-check-col"><input type="checkbox" class="kiu-table-check" data-stf-dir-select="${escapeHtml(s.id)}" aria-label="Select ${escapeHtml(s.fullName)}" /></td>
               <td>
                 <div class="lms-book-cell">
                   <strong>${escapeHtml(s.fullName)}</strong>
@@ -894,6 +1016,32 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
         })
         .join("");
 
+      if (selectAllEl) {
+        selectAllEl.onchange = () => {
+          if (selectAllEl.checked) {
+            students.forEach((s) => filterState.selectedIds.add(s.id));
+          } else {
+            filterState.selectedIds.clear();
+          }
+          tbody.querySelectorAll("[data-stf-dir-select]").forEach((cb) => {
+            cb.checked = selectAllEl.checked;
+          });
+          syncDirBulkBar(students);
+        };
+      }
+
+      tbody.querySelectorAll("[data-stf-dir-select]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const id = cb.getAttribute("data-stf-dir-select");
+          if (!id) return;
+          if (cb.checked) filterState.selectedIds.add(id);
+          else filterState.selectedIds.delete(id);
+          syncDirBulkBar(students);
+        });
+      });
+
+      syncDirBulkBar(students);
+
       tbody.querySelectorAll("[data-opac-msg]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const found = students.find((x) => x.id === btn.getAttribute("data-opac-msg"));
@@ -911,7 +1059,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
         });
       });
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--badge-overdue-text);">${escapeHtml(err.message || "Could not load directory.")}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--badge-overdue-text);">${escapeHtml(err.message || "Could not load directory.")}</td></tr>`;
     }
   }
 
