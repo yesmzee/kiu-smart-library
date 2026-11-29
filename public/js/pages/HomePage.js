@@ -103,10 +103,10 @@ function buildGlanceDemoModel(liveStats = null) {
   const totalCatalog = GLANCE_SHOWCASE_STATS.totalBooks.peak;
   const typeCounts = s.typeCounts || {
     Book: DEMO_BASELINE.catalogSummary.physicalBooks,
-    "E-Book": 156,
-    Notes: 156,
-    Papers: 156,
-    Research: 156,
+    "E-Book": 360,
+    Notes: 354,
+    Papers: 354,
+    Research: 354,
   };
   const categoryCounts =
     s.categoryCounts ||
@@ -241,34 +241,46 @@ const RESOURCE_CARDS = [
 
 const CATEGORY_VISUALS = {
   "Computer Science": {
-    image: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
-    subtitle: "Algorithms, AI, networks & systems",
-    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
+    accent: "#0284c7",
+    tint: "rgba(2, 132, 199, 0.12)",
+    ring: "rgba(2, 132, 199, 0.22)",
+    subtitle: "Algorithms, AI, networks & distributed systems",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
   },
   Engineering: {
-    image: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=900&q=80",
-    subtitle: "Circuits, structures & hydro-power",
-    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+    accent: "#b45309",
+    tint: "rgba(180, 83, 9, 0.12)",
+    ring: "rgba(180, 83, 9, 0.22)",
+    subtitle: "Circuits, civil structures & hydro-power engineering",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
   },
   Science: {
-    image: "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=80",
-    subtitle: "Physics, chemistry & glacier studies",
-    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M6.5 15h11"/></svg>`,
+    accent: "#0d9488",
+    tint: "rgba(13, 148, 136, 0.12)",
+    ring: "rgba(13, 148, 136, 0.22)",
+    subtitle: "Physics, chemistry & Karakoram glacier research",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M6.5 15h11"/></svg>`,
   },
   Literature: {
-    image: "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
-    subtitle: "Urdu, English & regional folklore",
-    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+    accent: "#7c3aed",
+    tint: "rgba(124, 58, 237, 0.12)",
+    ring: "rgba(124, 58, 237, 0.22)",
+    subtitle: "Urdu, English criticism & regional folklore",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
   },
   Mathematics: {
-    image: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=900&q=80",
-    subtitle: "Calculus, linear algebra & discrete math",
-    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
+    accent: "#1d4ed8",
+    tint: "rgba(29, 78, 216, 0.12)",
+    ring: "rgba(29, 78, 216, 0.22)",
+    subtitle: "Calculus, linear algebra & discrete analysis",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
   },
   "Social Sciences": {
-    image: "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=900&q=80",
-    subtitle: "Sociology, economics & global affairs",
-    icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+    accent: "#059669",
+    tint: "rgba(5, 150, 105, 0.12)",
+    ring: "rgba(5, 150, 105, 0.22)",
+    subtitle: "Sociology, economics & regional development",
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
   },
 };
 
@@ -612,9 +624,17 @@ function openGlanceDetailModal(cardKey, model, triggerEl) {
   mount.querySelector("#modal-close-btn")?.focus();
 }
 
+const GLANCE_CARD_WINDOWS = [
+  [0.0, 0.32],
+  [0.14, 0.46],
+  [0.28, 0.6],
+  [0.42, 0.74],
+];
+
 function setupStatsCounter(sectionEl, getModel) {
   if (!sectionEl) return null;
 
+  const slots = Array.from(sectionEl.querySelectorAll(".stat-card-slot"));
   const cards = Array.from(sectionEl.querySelectorAll(".stat-photo-card"));
   const counters = Array.from(sectionEl.querySelectorAll("[data-stat-key]"));
   const watermarks = Array.from(sectionEl.querySelectorAll(".stat-vector-watermark"));
@@ -623,12 +643,18 @@ function setupStatsCounter(sectionEl, getModel) {
     window.matchMedia &&
     window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-  const currentValues = new Map(
-    counters.map((el) => [el, Number(el.getAttribute("data-start") || 0)])
-  );
+  const slotStates = slots.map((slot, idx) => {
+    const el = slot.querySelector("[data-stat-key]");
+    const win = GLANCE_CARD_WINDOWS[idx] || [0, 0.5];
+    return {
+      slot,
+      el,
+      winStart: win[0],
+      winEnd: win[1],
+      progress: 0,
+    };
+  });
   let scrollRafId = null;
-  let observer = null;
-  let inViewState = false;
 
   const isReducedMotion = () =>
     Boolean(
@@ -648,29 +674,23 @@ function setupStatsCounter(sectionEl, getModel) {
     const rect = sectionEl.getBoundingClientRect();
     const vh = window.innerHeight || document.documentElement.clientHeight || 800;
     const startTop = vh * 0.96;
-    const endTop = Math.min(vh * 0.34, vh - rect.height * 0.78);
+    const endTop = Math.min(vh * 0.22, vh - rect.height * 0.8);
     if (rect.top >= startTop) return 0;
     if (rect.top <= endTop || startTop <= endTop) return 1;
     return Math.max(0, Math.min(1, (startTop - rect.top) / (startTop - endTop)));
   };
 
-  const renderFinalNumbers = () => {
+  const renderFinalState = () => {
     stopScrollRaf();
-    counters.forEach((el) => {
-      const peak = Number(el.getAttribute("data-target") || 0);
-      currentValues.set(el, peak);
-      el.textContent = peak.toLocaleString("en-US");
-    });
-  };
-
-  const resetToHidden = () => {
-    stopScrollRaf();
-    sectionEl.classList.remove("is-in-view");
-    inViewState = false;
-    counters.forEach((el) => {
-      const startVal = Number(el.getAttribute("data-start") || 0);
-      currentValues.set(el, startVal);
-      el.textContent = startVal.toLocaleString("en-US");
+    sectionEl.classList.add("is-in-view");
+    slotStates.forEach((st) => {
+      st.progress = 1;
+      st.slot.style.opacity = "1";
+      st.slot.style.transform = "translate3d(0, 0, 0)";
+      if (st.el) {
+        const peak = Number(st.el.getAttribute("data-target") || 0);
+        st.el.textContent = peak.toLocaleString("en-US");
+      }
     });
     watermarks.forEach((w) => {
       w.style.transform = "";
@@ -681,28 +701,34 @@ function setupStatsCounter(sectionEl, getModel) {
     scrollRafId = null;
     if (!document.body.contains(sectionEl)) return;
     if (isReducedMotion()) {
-      sectionEl.classList.add("is-in-view");
-      inViewState = true;
-      renderFinalNumbers();
+      renderFinalState();
       return;
     }
 
     const rect = sectionEl.getBoundingClientRect();
     const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-    const progress = getScrollProgress();
-    const easedProgress = 1 - Math.pow(1 - progress, 2);
+    const sectionProgress = getScrollProgress();
+    sectionEl.classList.toggle("is-in-view", sectionProgress > 0.02);
 
     let needsMore = false;
-    counters.forEach((el) => {
-      const startVal = Number(el.getAttribute("data-start") || 0);
-      const peakVal = Number(el.getAttribute("data-target") || 0);
-      const desired = startVal + (peakVal - startVal) * easedProgress;
-      const prev = currentValues.get(el) ?? startVal;
-      const rawNext = prev + (desired - prev) * 0.24;
-      const settled = Math.abs(desired - rawNext) <= 0.49;
-      const next = settled ? desired : rawNext;
-      currentValues.set(el, next);
-      el.textContent = Math.round(next).toLocaleString("en-US");
+    slotStates.forEach((st) => {
+      const span = Math.max(0.01, st.winEnd - st.winStart);
+      const targetP = Math.max(0, Math.min(1, (sectionProgress - st.winStart) / span));
+      const rawNext = st.progress + (targetP - st.progress) * 0.26;
+      const settled = Math.abs(targetP - rawNext) <= 0.004;
+      const p = settled ? targetP : rawNext;
+      st.progress = p;
+      const eased = 1 - Math.pow(1 - p, 3);
+
+      st.slot.style.opacity = eased.toFixed(3);
+      st.slot.style.transform = `translate3d(0, ${(32 * (1 - eased)).toFixed(2)}px, 0)`;
+
+      if (st.el) {
+        const startVal = Number(st.el.getAttribute("data-start") || 0);
+        const peakVal = Number(st.el.getAttribute("data-target") || 0);
+        const displayNum = Math.round(startVal + (peakVal - startVal) * eased);
+        st.el.textContent = displayNum.toLocaleString("en-US");
+      }
       if (!settled) {
         needsMore = true;
       }
@@ -713,6 +739,10 @@ function setupStatsCounter(sectionEl, getModel) {
       const offsetY = (centerNorm * 16).toFixed(2);
       watermarks.forEach((w) => {
         w.style.transform = `translate3d(0, ${offsetY}px, 0)`;
+      });
+    } else {
+      watermarks.forEach((w) => {
+        w.style.transform = "";
       });
     }
 
@@ -727,48 +757,9 @@ function setupStatsCounter(sectionEl, getModel) {
     }
   };
 
-  const enterSection = () => {
-    if (isReducedMotion()) {
-      sectionEl.classList.add("is-in-view");
-      inViewState = true;
-      renderFinalNumbers();
-      return;
-    }
-    if (!inViewState) {
-      inViewState = true;
-      sectionEl.classList.remove("is-in-view");
-      void sectionEl.offsetWidth;
-      sectionEl.classList.add("is-in-view");
-    }
-    scheduleScrollSync();
-  };
-
-  if (typeof IntersectionObserver !== "undefined") {
-    observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        if (entry.isIntersecting) {
-          enterSection();
-        } else {
-          if (isReducedMotion()) {
-            sectionEl.classList.add("is-in-view");
-            renderFinalNumbers();
-          } else {
-            resetToHidden();
-          }
-        }
-      },
-      { threshold: [0, 0.08] }
-    );
-    observer.observe(sectionEl);
-  } else {
-    enterSection();
-  }
-
   const onScroll = () => {
     if (isReducedMotion()) {
-      renderFinalNumbers();
+      renderFinalState();
       return;
     }
     scheduleScrollSync();
@@ -813,19 +804,10 @@ function setupStatsCounter(sectionEl, getModel) {
 
   sectionEl.__syncStatsCounter = () => {
     if (isReducedMotion()) {
-      sectionEl.classList.add("is-in-view");
-      inViewState = true;
-      renderFinalNumbers();
+      renderFinalState();
       return;
     }
-    const rect = sectionEl.getBoundingClientRect();
-    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-    const visible = rect.bottom > 0 && rect.top < vh;
-    if (visible) {
-      enterSection();
-    } else {
-      resetToHidden();
-    }
+    stepScrollFrame();
   };
 
   sectionEl.__syncStatsCounter();
@@ -834,10 +816,6 @@ function setupStatsCounter(sectionEl, getModel) {
     window.removeEventListener("scroll", onScroll);
     window.removeEventListener("resize", onScroll);
     stopScrollRaf();
-    if (observer) {
-      observer.disconnect();
-      observer = null;
-    }
   };
 }
 
@@ -1794,23 +1772,35 @@ export async function renderHomePage(mount, navigate) {
   statsSection.dataset.ready = "1";
   statsSection.__syncStatsCounter?.();
 
-  // Populate Redesigned Deep-Navy Shine Academic Category Cards (No Resource Counts)
   const categoriesGrid = mount.querySelector("#home-categories-grid");
   if (categoriesGrid) {
+    const fallbackCounts = Object.fromEntries(
+      DEMO_BASELINE.catalogSummary.categoryBreakdown.map((row) => [row.category, row.total])
+    );
+    const liveCategoryCounts = (stats && stats.categoryCounts) || fallbackCounts;
     categoriesGrid.innerHTML = CATEGORIES.map((cat) => {
       const visual = CATEGORY_VISUALS[cat] || {};
+      const itemCount = Number(liveCategoryCounts[cat] ?? fallbackCounts[cat] ?? 0);
       return `
-        <article class="cat-visual-card" role="button" tabindex="0" data-category="${escapeHtml(cat)}">
+        <article
+          class="cat-visual-card"
+          role="button"
+          tabindex="0"
+          data-category="${escapeHtml(cat)}"
+          style="--cat-accent:${visual.accent || "#0284c7"}; --cat-tint:${visual.tint || "rgba(2, 132, 199, 0.12)"}; --cat-ring:${visual.ring || "rgba(2, 132, 199, 0.22)"};"
+        >
+          <div class="cat-visual-accent" aria-hidden="true"></div>
           <div class="cat-visual-content">
             <div class="cat-visual-top">
-              <div class="cat-visual-icon">${visual.icon || ""}</div>
+              <div class="cat-visual-icon" aria-hidden="true">${visual.icon || ""}</div>
+              <span class="cat-visual-count">${itemCount.toLocaleString("en-US")} items</span>
             </div>
-            <div class="cat-visual-bottom">
-              <div>
-                <h3 class="cat-visual-title">${escapeHtml(cat)}</h3>
-                <p class="cat-visual-sub">${escapeHtml(visual.subtitle || "")}</p>
-              </div>
-              <span class="cat-visual-explore">Explore <span class="arrow-shift">→</span></span>
+            <div class="cat-visual-middle">
+              <h3 class="cat-visual-title">${escapeHtml(cat)}</h3>
+              <p class="cat-visual-sub">${escapeHtml(visual.subtitle || "")}</p>
+            </div>
+            <div class="cat-visual-footer">
+              <span class="cat-visual-explore">Explore department <span class="arrow-shift" aria-hidden="true">→</span></span>
             </div>
           </div>
         </article>
