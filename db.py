@@ -780,7 +780,6 @@ _PROGRAMMING_CS_BOOKS: list[tuple[str, str]] = [
 
 
 def _build_programming_cs_books() -> list[tuple[str, str, str, str, str, str, str, str]]:
-    """Build 28 real programming language and core CS books for Computer Science."""
     rows: list[tuple[str, str, str, str, str, str, str, str]] = []
     next_num = 2081
     for idx, (title, author) in enumerate(_PROGRAMMING_CS_BOOKS):
@@ -792,6 +791,208 @@ def _build_programming_cs_books() -> list[tuple[str, str, str, str, str, str, st
         added_at = f"2026-10-{day:02d}"
         rows.append((book_id, title, author, isbn, "Computer Science", "Book", status, added_at))
     return rows
+
+
+_EXPANDED_TOPICS_BY_CATEGORY: dict[str, list[str]] = {
+    "Computer Science": [
+        "Distributed Consensus Systems", "Compiler Design & Code Generation", "Natural Language Understanding",
+        "Neural Architecture Search", "Cloud Native Container Orchestration", "Graph Algorithms & Network Flows",
+        "Embedded Real-Time Kernels", "Formal Program Verification", "Applied Cryptographic Protocols",
+        "High-Performance GPU Computing", "Semantic Web & Knowledge Graphs", "Zero-Trust Network Security",
+        "Reinforcement Learning Agents", "Database Query Optimization", "Human-Centered Interaction Design",
+        "Functional Type Systems", "Mobile Edge Inference", "Automated Software Testing",
+        "Blockchain Consensus Ledgers", "Computer Vision Transformers", "Parallel File Systems",
+        "Information Retrieval Ranking", "Streaming Data Pipelines", "Reverse Engineering & Malware Analysis",
+        "Quantum Circuit Simulation", "Microservice Observability", "Spatial Data Indexing",
+        "Ethical AI & Fairness Auditing", "Federated Learning Systems", "Compiler Loop Vectorization",
+        "WebAssembly Runtime Engineering", "Software Architecture Patterns", "Recommender System Modeling",
+        "Static Program Analysis",
+    ],
+    "Engineering": [
+        "Hydropower Turbine Design", "Reinforced Concrete Frame Analysis", "Power System Stability Control",
+        "Microgrid Inverter Topologies", "Geotechnical Slope Stabilization", "Heat Exchanger Optimization",
+        "Finite Element Structural Modeling", "Digital Signal Filtering", "Control Systems State Feedback",
+        "Bridge Aerodynamics & Seismic Isolation", "Embedded FPGA Hardware Design", "Solar Photovoltaic Arrays",
+        "Fluid Pipeline Cavitation", "Robotics Kinematics & Trajectory", "High-Voltage Insulation Systems",
+        "Smart Grid Load Forecasting", "Materials Fatigue & Fracture", "Municipal Water Distribution",
+        "RF Microwave Waveguides", "Automated Mechatronic Actuators", "Transportation Corridor Planning",
+        "Thermodynamic Gas Cycles", "VLSI Low-Power CMOS Circuits", "Industrial Telemetry & SCADA",
+        "Structural Steel Connections", "Acoustic Vibration Damping", "Renewable Wind Rotor Aerodynamics",
+        "Precast Earthquake-Resistant Housing", "Autonomous Drone Navigation", "Optical Fiber Communication Links",
+        "Soil Liquefaction Mitigation", "Additive Manufacturing Metallurgy", "Battery Thermal Management",
+        "Hydraulic Spillway Engineering",
+    ],
+    "Science": [
+        "Karakoram Glacier Mass Balance", "Alpine Watershed Biogeochemistry", "Quantum Optics & Laser Spectroscopy",
+        "Molecular Genetics & Epigenomics", "Atmospheric Aerosol Physics", "Organic Synthesis Catalysis",
+        "Condensed Matter Crystallography", "High-Altitude Biodiversity Ecology", "Electrochemical Energy Storage",
+        "Isotope Geochemistry", "Computational Fluid Astrophysics", "Microbial Enzymology",
+        "Solid-State Semiconductor Physics", "Environmental Toxicology Monitoring", "Nuclear Magnetic Resonance",
+        "Plate Tectonics & Himalayan Faults", "Cellular Signal Transduction", "Photocatalytic Water Purification",
+        "Statistical Thermodynamics", "Plant Stress Physiology", "Bioinformatics Sequence Alignment",
+        "Atmospheric Boundary Meteorology", "Polymer Nanocomposite Mechanics", "Radiometric Mineral Dating",
+        "Marine & Freshwater Plankton", "Cryospheric Permafrost Hydrology", "Analytical Mass Spectrometry",
+        "Medicinal Phytochemistry", "Non-Linear Plasma Waves", "Soil Microbiome Carbon Cycling",
+        "Conservation Genetics of Ibex", "Ultrafast Photon Dynamics", "Geophysical Seismic Imaging",
+        "Synthetic Biology Pathways",
+    ],
+    "Literature": [
+        "Postcolonial South Asian Fiction", "Classical Persian & Urdu Ghazal", "Shina & Brushaski Oral Ballads",
+        "Modernist Narrative Poetics", "Comparative Epic Traditions", "Romantic Lyric & Mountain Pastoral",
+        "World Drama & Stagecraft", "Literary Hermeneutics & Theory", "Contemporary Pakistani Anglophone Novels",
+        "Translation Studies & Cultural Memory", "Victorian Social Realism", "Sufi Mystical Verse Anthologies",
+        "Linguistic Stylistics & Discourse", "Ecocriticism & Himalayan Travelogues", "Renaissance Tragedy & Sonnets",
+        "Feminist Literary Criticism", "Folklore Morphology of Gilgit", "Twentieth-Century Short Fiction",
+        "Rhetoric & Academic Composition", "Postmodern Metafiction", "Arabic Classical Rhetoric",
+        "Creative Nonfiction & Memoir", "Structuralist Narratology", "Early Modern Print Culture",
+        "South Asian Progressive Writers", "Diaspora Identity in Literature", "Ancient Greek & Roman Drama",
+        "Phonology & Syntax in Literature", "Children's & Young Adult Literature", "Digital Humanities Text Mining",
+        "Oral Historiography & Storytelling", "Satire & Political Allegory", "Modern Urdu Criticism",
+        "Comparative Poetics Across Borders",
+    ],
+    "Mathematics": [
+        "Measure Theory & Lebesgue Integration", "Partial Differential Equations", "Algebraic Topology & Homology",
+        "Numerical Linear Algebra", "Convex Optimization Theory", "Stochastic Calculus & Martingales",
+        "Commutative Ring Theory", "Spectral Graph Theory", "Differential Geometry of Manifolds",
+        "Fourier & Harmonic Analysis", "Galois Field Extensions", "Bayesian Statistical Inference",
+        "Combinatorial Enumerative Methods", "Dynamical Systems & Chaos", "Functional Banach Spaces",
+        "Operations Research & Simplex", "Analytic Number Theory", "Finite Element Error Bounds",
+        "Probability Measure Foundations", "Tensor Algebra & Multilinear Maps", "Lie Groups & Lie Algebras",
+        "Variational Calculus Methods", "Time Series Econometric Modeling", "Mathematical Logic & Model Theory",
+        "Complex Analytic Functions", "Matrix Perturbation Theory", "Discrete Metric Spaces",
+        "Information & Coding Theory", "Non-Parametric Hypothesis Testing", "Bifurcation & Stability Theory",
+        "Riemannian Curvature Geometry", "Elliptic Curve Arithmetic", "Monte Carlo Markov Chains",
+        "Wavelet Multiresolution Analysis",
+    ],
+    "Social Sciences": [
+        "Mountain Rural Development Economics", "Comparative South Asian Governance", "Quantitative Social Research Design",
+        "Macroeconomic Monetary Policy", "Cognitive & Behavioral Psychology", "Urban Migration & Regional Planning",
+        "International Trade & Tariffs", "Environmental Resource Sociology", "Constitutional Politics & Federalism",
+        "Public Finance & Fiscal Policy", "Anthropology of Highland Communities", "Diplomatic History of Central Asia",
+        "Educational Equity & Literacy", "Labor Markets & Human Capital", "Conflict Resolution & Peace Studies",
+        "Social Stratification & Mobility", "Applied Econometric Panel Data", "Gender & Community Leadership",
+        "Global Political Economy", "Organizational Behavior Analysis", "Cultural Heritage Preservation",
+        "Microfinance & Poverty Alleviation", "Public Health Policy Evaluation", "Demography & Population Dynamics",
+        "Geopolitics of Trade Corridors", "Media Framing & Civic Discourse", "Institutional Economics & Law",
+        "Social Psychology of Groups", "Rural Cooperative Governance", "Climate Adaptation Policy",
+        "Urban Poverty & Informal Sectors", "Comparative Electoral Systems", "Qualitative Ethnographic Fieldwork",
+        "Human Security & Disaster Policy",
+    ],
+}
+
+_EXPANDED_AUTHORS_BY_CATEGORY: dict[str, list[str]] = {
+    "Computer Science": [
+        "Dr. Imran Qureshi", "Prof. Elena Rostova", "Dr. Tariq Javed",
+        "Dr. Hannah Lindqvist", "Salman Raza", "Dr. Kenji Takahashi",
+    ],
+    "Engineering": [
+        "Engr. Farhan Ali", "Dr. Marcus Weber", "Engr. Ayesha Siddiqui",
+        "Dr. Hiroshi Sato", "Engr. Kamran Baig", "Prof. Laura Bianchi",
+    ],
+    "Science": [
+        "Dr. Nadia Gilani", "Prof. Henrik Olsen", "Dr. Waqar Ahmed",
+        "Dr. Mei-Ling Zhou", "Dr. Sajid Hussain", "Prof. Claire Moreau",
+    ],
+    "Literature": [
+        "Prof. Zafar Iqbal", "Dr. Eleanor Vance", "Dr. Samina Bukhari",
+        "Prof. Rashid Mehmood", "Dr. Amara Dar", "Prof. Julian Mercer",
+    ],
+    "Mathematics": [
+        "Dr. Bilal Mahmood", "Prof. Sofia Kovalev", "Dr. Asad Ullah",
+        "Prof. David Park", "Dr. Hina Farooq", "Prof. Matteo Conti",
+    ],
+    "Social Sciences": [
+        "Dr. Rubina Karim", "Prof. Thomas Adler", "Dr. Fawad Khan",
+        "Prof. Miriam Okafor", "Dr. Shahzad Alam", "Prof. Nadia Benali",
+    ],
+}
+
+_EXPANDED_TYPE_CYCLE = ("Book", "E-Book", "Notes", "Papers", "Research")
+
+
+def _compute_isbn13(base12: str) -> str:
+    digits = [int(ch) for ch in base12]
+    total = sum(d if i % 2 == 0 else d * 3 for i, d in enumerate(digits))
+    check = (10 - (total % 10)) % 10
+    return f"{base12[:3]}-{base12[3:6]}-{base12[6:8]}-{base12[8:12]}-{check}"
+
+
+def _build_expanded_catalog_1002() -> list[tuple[str, str, str, str, str, str, str, str]]:
+    rows: list[tuple[str, str, str, str, str, str, str, str]] = []
+    next_id = 3001
+    for cat_idx, category in enumerate(CATEGORIES):
+        topics = _EXPANDED_TOPICS_BY_CATEGORY[category]
+        authors = _EXPANDED_AUTHORS_BY_CATEGORY[category]
+        type_counts = {t: 0 for t in RESOURCE_TYPES}
+        for slot_idx in range(167):
+            rtype = _EXPANDED_TYPE_CYCLE[slot_idx % len(_EXPANDED_TYPE_CYCLE)]
+            n_in_type = type_counts[rtype]
+            type_counts[rtype] = n_in_type + 1
+            topic = topics[n_in_type % len(topics)]
+            author = authors[(slot_idx + cat_idx) % len(authors)]
+            course_num = 101 + ((cat_idx * 47 + slot_idx * 7) % 490)
+            edition = 2 + (n_in_type % 5)
+
+            if rtype == "Book":
+                title = f"{topic}: Principles & Applications ({edition}th Ed.)"
+                isbn = _compute_isbn13(f"978969{cat_idx + 1}{1}{3000 + next_id % 6999:04d}")
+                author_label = author
+            elif rtype == "E-Book":
+                title = f"{topic} — Digital Edition Vol. {n_in_type + 1}"
+                isbn = ""
+                author_label = author
+            elif rtype == "Notes":
+                title = f"KIU-{category[:2].upper()}-{course_num} {topic} Lecture Notes"
+                isbn = ""
+                author_label = f"{author} (KIU Faculty)"
+            elif rtype == "Papers":
+                sem_year = 2022 + (n_in_type % 5)
+                term = "Fall" if n_in_type % 2 == 0 else "Spring"
+                title = f"{category[:2].upper()}-{course_num} {topic} Exam Papers ({term} {sem_year})"
+                isbn = ""
+                author_label = "KIU Examination Cell"
+            else:
+                title = f"{topic}: KIU Research Monograph Series #{n_in_type + 1}"
+                isbn = ""
+                author_label = f"{author}, KIU Research Wing"
+
+            month = 7 + (slot_idx % 3)
+            day = 1 + ((slot_idx * 3 + cat_idx) % 28)
+            added_at = f"2026-{month:02d}-{day:02d}"
+            rows.append((f"BK-{next_id}", title, author_label, isbn, category, rtype, "Available", added_at))
+            next_id += 1
+    return rows
+
+
+def seed_expanded_catalog_if_needed() -> int:
+    with get_connection() as conn:
+        current_count = int(conn.execute("SELECT COUNT(*) FROM books").fetchone()[0])
+        if current_count >= 2000:
+            return 0
+        existing_ids = {r["id"] for r in conn.execute("SELECT id FROM books").fetchall()}
+        existing_isbns = {
+            r["isbn"] for r in conn.execute("SELECT isbn FROM books WHERE COALESCE(isbn, '') != ''").fetchall()
+        }
+        to_insert = []
+        for row in _build_expanded_catalog_1002():
+            book_id, title, author, isbn, category, resource_type, status, added_at = row
+            if book_id in existing_ids:
+                continue
+            if isbn and isbn in existing_isbns:
+                continue
+            existing_ids.add(book_id)
+            if isbn:
+                existing_isbns.add(isbn)
+            to_insert.append(row)
+        if to_insert:
+            conn.executemany(
+                """
+                INSERT INTO books (id, title, author, isbn, category, resourceType, status, addedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                to_insert,
+            )
+        return len(to_insert)
 
 
 SEED_NOTIFICATIONS = [
@@ -1472,6 +1673,25 @@ def _init_postgres_db(conn: Any) -> None:
                 to_insert,
             )
 
+    if conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] < 2000:
+        existing_ids = {r["id"] for r in conn.execute("SELECT id FROM books").fetchall()}
+        existing_isbns = {
+            r["isbn"] for r in conn.execute("SELECT isbn FROM books WHERE COALESCE(isbn, '') != ''").fetchall()
+        }
+        expanded_insert = []
+        for row in _build_expanded_catalog_1002():
+            if row[0] in existing_ids or (row[3] and row[3] in existing_isbns):
+                continue
+            existing_ids.add(row[0])
+            if row[3]:
+                existing_isbns.add(row[3])
+            expanded_insert.append(row)
+        if expanded_insert:
+            conn.executemany(
+                "INSERT INTO books (id, title, author, isbn, category, resourceType, status, addedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                expanded_insert,
+            )
+
     if conn.execute("SELECT COUNT(*) FROM borrowings").fetchone()[0] == 0:
         synced_borrowings = [
             ("BR-1021", "2025-KIU-BS0001", "BK-1003", "2026-10-20", "2026-11-03", "2026-11-01", "Returned", "", "Collected", 0),
@@ -1535,7 +1755,7 @@ def init_db() -> None:
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
                 author TEXT NOT NULL,
-                isbn TEXT UNIQUE NOT NULL,
+                isbn TEXT NOT NULL DEFAULT '',
                 category TEXT NOT NULL CHECK(category IN (
                     'Computer Science', 'Engineering', 'Science',
                     'Literature', 'Mathematics', 'Social Sciences'
@@ -1800,6 +2020,33 @@ def init_db() -> None:
         book_cols = {r["name"] for r in conn.execute("PRAGMA table_info(books)").fetchall()}
         if "resourceType" not in book_cols:
             conn.execute("ALTER TABLE books ADD COLUMN resourceType TEXT NOT NULL DEFAULT 'Book'")
+        books_sql_row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='books'"
+        ).fetchone()
+        if books_sql_row and "UNIQUE" in (books_sql_row["sql"] or "").upper():
+            conn.execute("PRAGMA foreign_keys = OFF;")
+            conn.executescript(
+                """
+                CREATE TABLE books_new (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    author TEXT NOT NULL,
+                    isbn TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL CHECK(category IN (
+                        'Computer Science', 'Engineering', 'Science',
+                        'Literature', 'Mathematics', 'Social Sciences'
+                    )),
+                    resourceType TEXT NOT NULL DEFAULT 'Book',
+                    status TEXT NOT NULL DEFAULT 'Available' CHECK(status IN ('Available', 'Borrowed')),
+                    addedAt TEXT NOT NULL
+                );
+                INSERT INTO books_new (id, title, author, isbn, category, resourceType, status, addedAt)
+                SELECT id, title, author, isbn, category, resourceType, status, addedAt FROM books;
+                DROP TABLE books;
+                ALTER TABLE books_new RENAME TO books;
+                """
+            )
+            conn.execute("PRAGMA foreign_keys = ON;")
         conn.executescript(
             """
             CREATE INDEX IF NOT EXISTS idx_books_cat_type ON books(category, resourceType);
@@ -1932,6 +2179,28 @@ def init_db() -> None:
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     to_insert,
+                )
+
+        if conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] < 2000:
+            existing_ids = {r["id"] for r in conn.execute("SELECT id FROM books").fetchall()}
+            existing_isbns = {
+                r["isbn"] for r in conn.execute("SELECT isbn FROM books WHERE COALESCE(isbn, '') != ''").fetchall()
+            }
+            expanded_insert = []
+            for row in _build_expanded_catalog_1002():
+                if row[0] in existing_ids or (row[3] and row[3] in existing_isbns):
+                    continue
+                existing_ids.add(row[0])
+                if row[3]:
+                    existing_isbns.add(row[3])
+                expanded_insert.append(row)
+            if expanded_insert:
+                conn.executemany(
+                    """
+                    INSERT INTO books (id, title, author, isbn, category, resourceType, status, addedAt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    expanded_insert,
                 )
 
         # Sync realistic subject-matched borrowings & re-link messages/books when student roster was updated
@@ -2691,9 +2960,10 @@ def get_book(book_id: str) -> dict[str, Any] | None:
 def create_book(payload: dict[str, Any]) -> dict[str, Any]:
     title = str(payload.get("title", "")).strip()
     author = str(payload.get("author", "")).strip()
-    isbn = str(payload.get("isbn", "")).strip() or f"KIU-{secrets.token_hex(4).upper()}"
     category = str(payload.get("category", "")).strip()
     resource_type = str(payload.get("resourceType") or "Book").strip()
+    raw_isbn = str(payload.get("isbn", "")).strip()
+    isbn = raw_isbn if resource_type == "Book" else ""
     if not title or not author or category not in CATEGORIES:
         raise ValueError("Valid title, author, and category are required")
     if resource_type not in RESOURCE_TYPES:

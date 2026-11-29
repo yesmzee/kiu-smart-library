@@ -136,9 +136,16 @@ def _build_sample_docx_bytes() -> bytes:
     return mem.getvalue()
 
 
+_EXPANDED_CATALOG_CHECKED = False
+
+
 @app.before_request
 def _bootstrap_db() -> None:
+    global _EXPANDED_CATALOG_CHECKED
     db.ensure_db_ready()
+    if not _EXPANDED_CATALOG_CHECKED:
+        db.seed_expanded_catalog_if_needed()
+        _EXPANDED_CATALOG_CHECKED = True
 
 
 @app.after_request
@@ -1422,6 +1429,7 @@ def serve_static_or_spa(subpath: str = "") -> Response:
 
 if __name__ == "__main__":
     db.ensure_db_ready()
+    db.seed_expanded_catalog_if_needed()
     host = os.environ.get("KIU_HOST", "0.0.0.0")
     port = int(os.environ.get("KIU_PORT", "8000"))
     app.run(host=host, port=port, threaded=True, use_reloader=False)

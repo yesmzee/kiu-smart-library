@@ -45,16 +45,16 @@ export function calculateOverdueFine(dueDateStr, status = "", returnDateStr = ""
 
 export const DEMO_BASELINE = {
   catalogSummary: {
-    totalCatalog: 1108,
-    physicalBooks: 484,
-    digitalResources: 624,
+    totalCatalog: 2110,
+    physicalBooks: 688,
+    digitalResources: 1422,
     categoryBreakdown: [
-      { category: "Computer Science", total: 208, physical: 104, digital: 104 },
-      { category: "Engineering", total: 180, physical: 76, digital: 104 },
-      { category: "Science", total: 180, physical: 76, digital: 104 },
-      { category: "Literature", total: 180, physical: 76, digital: 104 },
-      { category: "Mathematics", total: 180, physical: 76, digital: 104 },
-      { category: "Social Sciences", total: 180, physical: 76, digital: 104 },
+      { category: "Computer Science", total: 375, physical: 138, digital: 237 },
+      { category: "Engineering", total: 347, physical: 110, digital: 237 },
+      { category: "Science", total: 347, physical: 110, digital: 237 },
+      { category: "Literature", total: 347, physical: 110, digital: 237 },
+      { category: "Mathematics", total: 347, physical: 110, digital: 237 },
+      { category: "Social Sciences", total: 347, physical: 110, digital: 237 },
     ],
   },
   books: [
