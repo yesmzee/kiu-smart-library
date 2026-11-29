@@ -3855,6 +3855,9 @@ def get_management_analytics() -> dict[str, Any]:
         active_students = conn.execute(
             "SELECT COUNT(*) FROM users WHERE role = 'student' AND status = 'Active'"
         ).fetchone()[0]
+        pending_verifications = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'student' AND status = 'Pending'"
+        ).fetchone()[0]
 
         active_borrow_rows = conn.execute(
             "SELECT id, status, dueDate, fine_amount FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')"
@@ -3994,6 +3997,7 @@ def get_management_analytics() -> dict[str, Any]:
             "borrowedPhysical": borrowed_physical,
             "totalStudents": total_students,
             "activeStudents": active_students,
+            "pendingVerifications": pending_verifications,
             "activeBorrowings": active_borrowings,
             "pendingOnlineBookings": pending_online_bookings,
             "overdueBorrowings": overdue_borrowings,

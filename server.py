@@ -1148,6 +1148,7 @@ def api_not_found(_unknown: str) -> Response:
 @app.get("/admin-login")
 @app.get("/admin-signup")
 @app.get("/student-profile")
+@app.get("/staff-portal")
 @app.get("/students")
 @app.get("/borrowing")
 @app.get("/management")

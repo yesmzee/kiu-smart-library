@@ -257,63 +257,71 @@ export async function renderStudentProfilePage(mount, navigate) {
 
     const overviewHtml = `
       <div class="portal-kpi-grid">
-        <div class="portal-kpi-card portal-kpi-card--navy">
+        <div class="portal-kpi-card portal-kpi-card--navy portal-kpi--exec">
+          <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.borrowings}</div>
           <div class="portal-kpi-label">Active Borrowed Books</div>
           <div class="portal-kpi-value">${stats.currentlyBorrowed}</div>
           <div class="portal-kpi-sub">${pendingOnlineList.length} pending online approval</div>
         </div>
-        <div class="portal-kpi-card portal-kpi-card--gold">
+        <div class="portal-kpi-card portal-kpi-card--gold portal-kpi--exec">
+          <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.requests}</div>
           <div class="portal-kpi-label">Pending Online Bookings</div>
           <div class="portal-kpi-value">${stats.pendingOnlineCount || pendingOnlineList.length}</div>
           <div class="portal-kpi-sub">Awaiting staff confirmation</div>
         </div>
-        <div class="portal-kpi-card ${stats.unreadMessagesCount > 0 ? "portal-kpi-card--teal" : "portal-kpi-card--navy"}">
+        <div class="portal-kpi-card ${stats.unreadMessagesCount > 0 ? "portal-kpi-card--teal" : "portal-kpi-card--navy"} portal-kpi--exec">
+          <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.messages}</div>
           <div class="portal-kpi-label">Library Messages Inbox</div>
           <div class="portal-kpi-value">${messages.length}</div>
           <div class="portal-kpi-sub">${stats.unreadMessagesCount} unread notice${stats.unreadMessagesCount === 1 ? "" : "s"}</div>
         </div>
-        <div class="portal-kpi-card ${totalFineDue > 0 || stats.dueSoonOrOverdue > 0 ? "portal-kpi-card--danger" : "portal-kpi-card--teal"}">
+        <div class="portal-kpi-card ${totalFineDue > 0 || stats.dueSoonOrOverdue > 0 ? "portal-kpi-card--danger" : "portal-kpi-card--teal"} portal-kpi--exec">
+          <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.history}</div>
           <div class="portal-kpi-label">Due Alerts &amp; Fines</div>
           <div class="portal-kpi-value">${totalFineDue > 0 ? `Rs. ${totalFineDue.toLocaleString("en-US")}` : stats.dueSoonOrOverdue}</div>
           <div class="portal-kpi-sub">${totalFineDue > 0 ? `${stats.dueSoonOrOverdue} item(s) require attention` : "Rs. 50/day overdue policy"}</div>
         </div>
       </div>
 
-      <div class="portal-overview-split">
-        <div class="portal-panel-box">
+      <div class="portal-overview-stack">
+        <div class="portal-panel-box portal-panel-box--full">
           <div class="portal-panel-head">
             <div>
               <h3>Recent Borrowings &amp; Online Requests</h3>
-              <p>Track shelf confirmations, active loans, and due dates.</p>
+              <p>Full-width circulation status: track shelf confirmations, active loans, due dates, and fines cleanly.</p>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" data-switch-tab="borrowings">View All →</button>
+            <button type="button" class="btn btn-outline btn-sm" data-switch-tab="borrowings">View All Borrowings →</button>
           </div>
-          ${renderBorrowingsTable(activeBorrowings.slice(0, 4))}
+          ${renderBorrowingsTable(activeBorrowings.slice(0, 5))}
         </div>
 
-        <div class="portal-panel-box">
+        <div class="portal-panel-box portal-panel-box--full">
           <div class="portal-panel-head">
             <div>
               <h3>Recent Library Messages</h3>
-              <p>Official updates from KIU Circulation Staff.</p>
+              <p>Official notifications, booking confirmations, and due-date notices from KIU Circulation Staff.</p>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" data-switch-tab="messages">Open Inbox →</button>
+            <button type="button" class="btn btn-outline btn-sm" data-switch-tab="messages">Open Full Inbox →</button>
           </div>
           ${
             !messages.length
-              ? `<p style="color:var(--text-muted); margin:12px 0 0;">No messages from library staff yet.</p>`
-              : `<div class="portal-mini-msgs">
+              ? `<p style="color:var(--text-muted); margin:8px 0 0;">No messages from library staff yet.</p>`
+              : `<div class="portal-rich-msg-list">
                   ${messages
-                    .slice(0, 3)
+                    .slice(0, 4)
                     .map(
                       (m) => `
-                      <button type="button" class="portal-mini-msg-item ${Number(m.is_read) === 0 ? "is-unread" : ""}" data-open-msg-tab="1">
-                        <div class="portal-mini-msg-top">
-                          <span class="msg-cat-badge ${getMessageCategoryClass(m.category)}">${escapeHtml(m.category || "General")}</span>
-                          <span class="portal-mini-date">${escapeHtml(m.created_at || "")}</span>
+                      <button type="button" class="portal-rich-msg-row ${Number(m.is_read) === 0 ? "is-unread" : ""}" data-open-msg-tab="1">
+                        <span class="portal-rich-msg-icon ${getMessageCategoryClass(m.category)}" aria-hidden="true">${ICONS.messages}</span>
+                        <div class="portal-rich-msg-content">
+                          <div class="portal-rich-msg-head">
+                            <span class="msg-cat-badge ${getMessageCategoryClass(m.category)}">${escapeHtml(m.category || "General")}</span>
+                            ${Number(m.is_read) === 0 ? `<span class="portal-rich-unread-dot" title="Unread message">Unread</span>` : ""}
+                            <strong>${escapeHtml(m.subject)}</strong>
+                          </div>
+                          <p class="portal-rich-msg-snippet">${escapeHtml(m.body)}</p>
                         </div>
-                        <strong>${escapeHtml(m.subject)}</strong>
-                        <span>${escapeHtml(m.body)}</span>
+                        <span class="portal-rich-msg-time">${escapeHtml(m.created_at || "")}</span>
                       </button>
                     `
                     )

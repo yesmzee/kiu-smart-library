@@ -15,7 +15,7 @@ import {
   renderStudentSignupPage,
 } from "./pages/AuthPages.js";
 
-const STAFF_ROUTES = new Set(["/students", "/borrowing", "/management"]);
+const STAFF_ROUTES = new Set(["/students", "/borrowing", "/management", "/staff-portal"]);
 const AUTH_ROUTES = new Set(["/login", "/signup", "/admin-login", "/admin-signup"]);
 
 function normalizePath(pathname) {
@@ -23,29 +23,40 @@ function normalizePath(pathname) {
   return pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 }
 
-export function navigate(targetUrl, { replace = false } = {}) {
+function scrollToTargetOrTop(hash = "") {
+  if (hash && hash.startsWith("#")) {
+    const target = document.getElementById(hash.slice(1));
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+export async function navigate(targetUrl, { replace = false } = {}) {
   const url = new URL(targetUrl, window.location.origin);
   const path = normalizePath(url.pathname);
 
   if (STAFF_ROUTES.has(path) && !store.isAdminOrStaff()) {
-    store.setRedirectTarget(`${path}${url.search}`);
+    store.setRedirectTarget(`${path}${url.search}${url.hash}`);
     store.setRedirectMessage(
       "Please sign in with an Administrator or Library Staff account to access management tools."
     );
     window.history.replaceState({}, "", "/admin-login");
-    renderCurrentRoute();
+    await renderCurrentRoute();
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
 
-  const nextHref = `${path}${url.search}`;
+  const nextHref = `${path}${url.search}${url.hash}`;
   if (replace) {
     window.history.replaceState({}, "", nextHref);
   } else {
     window.history.pushState({}, "", nextHref);
   }
-  renderCurrentRoute();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  await renderCurrentRoute();
+  scrollToTargetOrTop(url.hash);
 }
 
 async function renderCurrentRoute() {
@@ -97,7 +108,7 @@ async function renderCurrentRoute() {
     await renderStudentProfilePage(pageMount, navigate);
   } else if (path === "/students") {
     await renderStudentsAdminPage(pageMount, navigate);
-  } else if (path === "/borrowing") {
+  } else if (path === "/borrowing" || path === "/staff-portal") {
     await renderBorrowingAdminPage(pageMount, navigate);
   } else if (path === "/management") {
     await renderAdminManagementPage(pageMount, navigate);
