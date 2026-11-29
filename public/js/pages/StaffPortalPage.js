@@ -220,7 +220,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
   }
   if (!document.body.contains(bodyEl)) return;
 
-  const s = analytics.summary || {};
+  const s = store.getSharedMetrics(analytics.summary || {});
   const todayStr = new Date().toISOString().slice(0, 10);
 
   let openTaskCount = 0;
@@ -229,14 +229,14 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     openTaskCount = Number(s.pendingOnlineBookings || 0) + Number(s.overdueBorrowings || 0);
     kpiCards = [
       { tone: "gold", label: "Online Borrow Requests", value: s.pendingOnlineBookings || 0, sub: "Awaiting pickup confirmation", svg: KPI_SVGS.clock },
-      { tone: "navy", label: "Active Circulation Loans", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
+      { tone: "navy", label: "Active Circulation", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
       { tone: s.overdueBorrowings > 0 ? "danger" : "teal", label: "Overdue Books & Fines", value: s.overdueBorrowings || 0, sub: `Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")} est. (Rs. 50/day)`, svg: KPI_SVGS.alert },
       { tone: "teal", label: "Student Inbox Notices", value: s.sentMessages || 0, sub: "Direct pickup & fine alerts", svg: KPI_SVGS.mail },
     ];
   } else if (duty === "Technical & Cataloging") {
     openTaskCount = Number(s.pendingBookRequests || 0);
     kpiCards = [
-      { tone: "navy", label: "Total Catalog Inventory", value: Number(s.totalCatalog || 0).toLocaleString("en-US"), sub: "Physical & digital resources", svg: KPI_SVGS.layers },
+      { tone: "navy", label: "Total Books & Inventory", value: Number(s.totalCatalog || 0).toLocaleString("en-US"), sub: "Physical & digital resources", svg: KPI_SVGS.layers },
       { tone: "teal", label: "Physical Shelf Volumes", value: s.physicalBooks || 0, sub: `${s.availablePhysical || 0} currently on shelf`, svg: KPI_SVGS.book },
       { tone: "navy", label: "Digital PDF & DOCX", value: s.digitalResources || 0, sub: "Instant online downloads", svg: KPI_SVGS.layers },
       { tone: "gold", label: "Missing Book Requests", value: s.pendingBookRequests || 0, sub: "Student submissions queued", svg: KPI_SVGS.clock },
@@ -245,7 +245,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     openTaskCount = Number(s.pendingVerifications || 0) + Number(s.inquiriesCount || 0);
     kpiCards = [
       { tone: Number(s.pendingVerifications || 0) > 0 ? "gold" : "teal", label: "Pending Verifications", value: s.pendingVerifications || 0, sub: "New student accounts awaiting approval", svg: KPI_SVGS.shield },
-      { tone: "teal", label: "Verified KIU Students", value: s.activeStudents || 0, sub: `${s.totalStudents || 0} total registered scholars`, svg: KPI_SVGS.users },
+      { tone: "teal", label: "Total Students", value: s.totalStudents || 0, sub: `${s.activeStudents || 0} active · ${s.pendingVerifications || 0} pending`, svg: KPI_SVGS.users },
       { tone: "navy", label: "Contact Inquiries (/about)", value: s.inquiriesCount || 0, sub: "Campus & reference inquiries", svg: KPI_SVGS.mail },
       { tone: "navy", label: "OPAC Support Notices", value: s.sentMessages || 0, sub: "Delivered to Student Inbox", svg: KPI_SVGS.mail },
     ];
@@ -258,13 +258,14 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
           <div class="staff-duty-badge-row">
             <span class="staff-duty-pill">${escapeHtml(cfg.badge)}</span>
             <span class="staff-shift-pill">Shift Date: ${escapeHtml(todayStr)}</span>
+            <span class="demo-data-badge">Demo data</span>
           </div>
           <h2>${escapeHtml(user.fullName || cfg.officerTitle)}</h2>
           <p class="staff-duty-role-line">${escapeHtml(cfg.officerTitle)} · ${escapeHtml(cfg.summary)}</p>
         </div>
         <div class="staff-duty-banner-actions">
           <div class="staff-queue-pill">
-            <span>Live Duty Queue</span>
+            <span>Duty Queue</span>
             <strong>${openTaskCount} item${openTaskCount === 1 ? "" : "s"}</strong>
           </div>
           <a href="${cfg.primaryCtaHref}" class="btn btn-gold-gloss btn-sm" data-stf-jump="${cfg.primaryCtaHref}">${escapeHtml(cfg.primaryCtaLabel)}</a>

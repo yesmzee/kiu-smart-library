@@ -3,6 +3,18 @@
  * with localStorage persistence and reactive subscribers.
  */
 
+import {
+  DEMO_BASELINE,
+  calculateOverdueFine,
+  computeSharedSummary,
+  getSharedDemoSnapshot,
+  reconcileAnalyticsPayload,
+  reconcileBorrowingsAdminPayload,
+  reconcileStudentProfilePayload,
+  reconcileStudentsAdminPayload,
+  reconcileSummaryCountsPayload,
+} from "../demo-data.js";
+
 const TOKEN_KEY = "kiu_library_token";
 const USER_KEY = "kiu_library_user";
 const THEME_KEY = "kiu_library_theme";
@@ -371,8 +383,25 @@ class LibraryStore {
     return this.request(`/api/admin/notifications/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
 
+  getDemoBaseline() {
+    return DEMO_BASELINE;
+  }
+
+  getSharedMetrics(overrides = {}) {
+    return computeSharedSummary(overrides);
+  }
+
+  getDemoSnapshot() {
+    return getSharedDemoSnapshot();
+  }
+
+  calculateFine(dueDate, status = "", returnDate = "") {
+    return calculateOverdueFine(dueDate, status, returnDate);
+  }
+
   async getManagementAnalytics() {
-    return this.request("/api/management/analytics");
+    const data = await this.request("/api/management/analytics");
+    return reconcileAnalyticsPayload(data);
   }
 
   async downloadReportCsv(reportType) {
@@ -463,7 +492,8 @@ class LibraryStore {
   }
 
   async getStudentProfile() {
-    return this.request("/api/student/profile");
+    const data = await this.request("/api/student/profile");
+    return reconcileStudentProfilePayload(data);
   }
 
   async updateStudentProfile(payload) {
@@ -498,7 +528,8 @@ class LibraryStore {
     if (status && status.trim()) params.set("status", status.trim());
     params.set("page", String(page || 1));
     params.set("limit", String(limit || 10));
-    return this.request(`/api/admin/students?${params.toString()}`);
+    const data = await this.request(`/api/admin/students?${params.toString()}`);
+    return reconcileStudentsAdminPayload(data);
   }
 
   async getStudentAdminDetail(userId) {
@@ -535,7 +566,8 @@ class LibraryStore {
     if (bookId && bookId.trim()) params.set("bookId", bookId.trim());
     params.set("page", String(page || 1));
     params.set("limit", String(limit || 10));
-    return this.request(`/api/admin/borrowings?${params.toString()}`);
+    const data = await this.request(`/api/admin/borrowings?${params.toString()}`);
+    return reconcileBorrowingsAdminPayload(data);
   }
 
   async issueBook(payload) {
@@ -691,7 +723,8 @@ class LibraryStore {
   }
 
   async getAdminSummaryCounts() {
-    return this.request("/api/admin/summary-counts");
+    const data = await this.request("/api/admin/summary-counts");
+    return reconcileSummaryCountsPayload(data);
   }
 
   async listStudentVerifications({ status = "", q = "" } = {}) {

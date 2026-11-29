@@ -887,8 +887,9 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       } else if (state.tab === "overdue") {
         tbody.innerHTML = records
           .map((r) => {
-            const overDays = Number(r.daysOverdue || 1);
-            const estFine = overDays * 50;
+            const calc = store.calculateFine(r.dueDate, r.status, r.returnDate);
+            const overDays = Number(r.overdueDays ?? calc.overdueDays ?? 0);
+            const estFine = Number(r.calculatedFine ?? calc.fine ?? 0);
             return `
             <tr class="br-row-overdue">
               <td><code class="br-id-pill">${escapeHtml(r.id)}</code></td>

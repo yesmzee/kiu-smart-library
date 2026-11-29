@@ -177,15 +177,6 @@ function renderDonutSectionHtml(summary) {
   `;
 }
 
-function nowTimeStr() {
-  return new Date().toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-  });
-}
-
 export async function renderManagementDashboardView(mount, bodyEl, shell, navigate) {
   bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading Executive Management Dashboard...</p></div>`;
 
@@ -199,7 +190,6 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
   };
 
   let analytics;
-  let lastSynced = nowTimeStr();
   let livePollTimer = null;
 
   try {
@@ -253,11 +243,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     if (!document.body.contains(bodyEl)) return;
     const prevSummary = analytics?.summary || {};
     analytics = nextData;
-    const s = nextData.summary || {};
-    lastSynced = nowTimeStr();
-
-    const syncTimeEl = bodyEl.querySelector("#mgmt-live-sync-time");
-    if (syncTimeEl) syncTimeEl.textContent = `Last synced ${lastSynced}`;
+    const s = store.getSharedMetrics(nextData.summary || {});
 
     const setKpi = (id, newText, changed) => {
       const el = bodyEl.querySelector(id);
@@ -304,7 +290,6 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
 
   async function refreshAnalyticsFull() {
     analytics = await store.getManagementAnalytics();
-    lastSynced = nowTimeStr();
     shell.refreshCounts();
     renderFullDashboard();
   }
@@ -889,7 +874,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
   }
 
   function renderFullDashboard() {
-    const s = analytics.summary || {};
+    const s = store.getSharedMetrics(analytics.summary || {});
     const catBreakdown = analytics.categoryBreakdown || [];
     const pendingTotal = Number(s.pendingOnlineBookings || 0) + Number(s.pendingBookRequests || 0);
 
@@ -901,7 +886,9 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
             <span class="section-kicker catalog-hero-kicker">KIU SMART LIBRARY · EXECUTIVE COMMAND</span>
             <h2 class="mgmt-hero-title">Library Management Dashboard</h2>
             <p class="mgmt-hero-sub">
-              Real-time analytics, catalog administration, announcements, and reports for KIU Smart Library.
+              <span>
+                Real-time analytics, catalog administration, announcements, and reports for KIU Smart Library.
+              </span>
             </p>
           </div>
           <div class="mgmt-hero-actions">
@@ -940,16 +927,14 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
 
         <!-- Row 2: Reordered Full-Width Stacked Analytics Cards -->
         <div class="mgmt-analytics-stack">
-          <!-- CARD 1 (FIRST): Circulation & Resource Breakdown with Live Tracking -->
           <div class="portal-panel-box mgmt-analytics-card">
             <div class="mgmt-analytics-headbar">
               <div>
                 <h3>Circulation &amp; Resource Breakdown</h3>
-                <p>Interactive inventory breakdown &amp; live staff circulation queues</p>
+                <p>Interactive inventory breakdown &amp; staff circulation queues</p>
               </div>
               <div class="mgmt-live-status">
-                <span class="mgmt-live-pill"><span class="stat-live-dot" aria-hidden="true"></span>LIVE TRACKING</span>
-                <span class="mgmt-live-sync" id="mgmt-live-sync-time">Last synced ${escapeHtml(lastSynced)}</span>
+                <span class="demo-data-badge">Demo data</span>
               </div>
             </div>
 
@@ -957,7 +942,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
               <div id="mgmt-donut-mount">${renderDonutSectionHtml(s)}</div>
 
               <div class="mgmt-queue-panel">
-                <div class="mgmt-queue-panel-title">Live Staff Action Queue</div>
+                <div class="mgmt-queue-panel-title">Staff Action Queue</div>
                 <div class="mgmt-queue-2x2">
                   <button type="button" class="mgmt-queue-tile is-gold" data-mgmt-jump="/borrowing?tab=pending">
                     <span class="mgmt-q-tile-top">

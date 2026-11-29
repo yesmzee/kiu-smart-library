@@ -196,6 +196,7 @@ export function renderAdminSidebarShell(
             </div>
           </div>
           <div class="portal-topbar-right" id="admin-topbar-actions">
+            <span class="demo-data-badge">Demo data</span>
             ${actionsHtml}
           </div>
         </header>

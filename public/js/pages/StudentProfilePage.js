@@ -1,6 +1,7 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 import { openBookModal, openBookRequestModal } from "../components/BookModal.js";
+import { calculateOverdueFine } from "../../demo-data.js";
 import {
   getDownloadFormat,
   getResourceDownloadUrl,
@@ -51,11 +52,10 @@ function getDaysBadge(item) {
   if (st === "Pending Approval") {
     return `<span class="lms-countdown lms-countdown--warn">Awaiting Staff Approval</span>`;
   }
-  const daysRemaining = item.daysRemaining;
-  if (st === "Overdue" || (daysRemaining !== null && daysRemaining < 0)) {
-    const overdueDays = item.daysOverdue || (daysRemaining !== null ? Math.abs(daysRemaining) : 1);
-    const fine = Number(item.calculatedFine || overdueDays * 50);
-    return `<span class="lms-countdown lms-countdown--danger">Overdue ${overdueDays}d · Rs. ${fine.toLocaleString("en-US")}</span>`;
+  const calc = calculateOverdueFine(item.dueDate, st, item.returnDate);
+  const daysRemaining = calc.daysRemaining;
+  if (calc.isOverdue) {
+    return `<span class="lms-countdown lms-countdown--danger">Overdue ${calc.overdueDays}d · Rs. ${calc.fine.toLocaleString("en-US")}</span>`;
   }
   if (daysRemaining === 0) {
     return `<span class="lms-countdown lms-countdown--warn">Due today</span>`;
@@ -751,6 +751,7 @@ export async function renderStudentProfilePage(mount, navigate) {
               </div>
             </div>
             <div class="portal-topbar-right">
+              <span class="demo-data-badge">Demo data</span>
               ${user.email ? `<span style="font-size:0.84rem; color:var(--text-muted);">${escapeHtml(user.email)}</span>` : ""}
               <span class="portal-topbar-id">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</span>
               <a href="/books" class="btn btn-primary btn-sm" data-portal-nav="/books">Browse Catalog →</a>

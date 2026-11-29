@@ -2854,6 +2854,19 @@ def _compute_days_remaining(due_date_str: str | None) -> int | None:
         return None
 
 
+def _compute_borrowing_metrics(
+    due_date_str: str | None,
+    status: str | None = "",
+    return_date_str: str | None = None,
+) -> tuple[int | None, int, float, bool]:
+    st = str(status or "").strip()
+    if return_date_str or st in ("Returned", "Rejected", "Pending Approval"):
+        return None, 0, 0.0, False
+    days_rem = _compute_days_remaining(due_date_str)
+    overdue_days = abs(days_rem) if (days_rem is not None and days_rem < 0) else 0
+    return days_rem, overdue_days, float(overdue_days * 50), overdue_days > 0
+
+
 def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
     with get_connection() as conn:
         user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -2887,12 +2900,14 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
         for item in borrowings:
             st = str(item.get("status") or "").strip()
             if st in ("Returned", "Rejected"):
+                item["daysRemaining"] = None
+                item["daysOverdue"] = 0
+                item["calculatedFine"] = 0.0
                 history_borrowings.append(item)
             else:
-                days_rem = _compute_days_remaining(item.get("dueDate"))
-                days_over = abs(days_rem) if (days_rem is not None and days_rem < 0) else 0
-                if st == "Overdue" and days_over == 0:
-                    days_over = 1
+                days_rem, days_over, fine_val, is_over = _compute_borrowing_metrics(
+                    item.get("dueDate"), st, item.get("returnDate")
+                )
                 item["daysRemaining"] = days_rem
                 item["daysOverdue"] = days_over
                 if st == "Pending Approval":
@@ -2901,11 +2916,8 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
                     pending_book_ids.append(str(item.get("bookId") or ""))
                 else:
                     currently_borrowed_count += 1
-                    fine_val = float(item.get("fine_amount") or 0)
-                    if fine_val <= 0 and (st == "Overdue" or days_over > 0):
-                        fine_val = float(days_over * 50)
                     item["calculatedFine"] = fine_val
-                    if st in ("Due Soon", "Overdue") or (days_rem is not None and days_rem <= 3):
+                    if is_over or st in ("Due Soon", "Overdue") or (days_rem is not None and days_rem <= 3):
                         due_soon_or_overdue += 1
                 active_borrowings.append(item)
 
@@ -3254,16 +3266,16 @@ def list_borrowings_admin(
 
     for r in rows:
         item = dict(r)
-        days_rem = _compute_days_remaining(item.get("dueDate"))
         due_day = str(item.get("dueDate") or "")[:10]
         raw_status = str(item.get("status") or "Active").strip()
+        days_rem, days_overdue, fine_val, is_over = _compute_borrowing_metrics(
+            item.get("dueDate"), raw_status, item.get("returnDate")
+        )
 
         if raw_status == "Pending Approval":
-            days_overdue = 0
             eff_status = "Pending Approval"
             pending_online_count += 1
         elif raw_status in ("Returned", "Rejected"):
-            days_overdue = 0
             eff_status = raw_status
             ret_str = str(item.get("returnDate") or item.get("dueDate") or "")
             if raw_status == "Returned" and ret_str.startswith(month_prefix):
@@ -3272,25 +3284,17 @@ def list_borrowings_admin(
             active_count += 1
             if due_day == today_str:
                 due_today_count += 1
-            if days_rem is not None and days_rem < 0:
-                days_overdue = abs(days_rem)
+            if is_over:
                 eff_status = "Overdue"
-            elif raw_status == "Overdue":
-                days_overdue = max(1, abs(days_rem) if days_rem is not None else 1)
-                eff_status = "Overdue"
+                overdue_count += 1
             elif days_rem is not None and days_rem <= 2:
-                days_overdue = 0
                 eff_status = "Due Soon"
             else:
-                days_overdue = 0
-                eff_status = raw_status
-
-            if eff_status == "Overdue":
-                overdue_count += 1
+                eff_status = raw_status if raw_status != "Overdue" else "Active"
 
         item["daysRemaining"] = days_rem
         item["daysOverdue"] = days_overdue
-        item["calculatedFine"] = float(item.get("fine_amount") or 0) or (float(days_overdue * 50) if days_overdue > 0 else 0.0)
+        item["calculatedFine"] = fine_val
         item["effectiveStatus"] = eff_status
         item["isDueToday"] = raw_status in ("Active", "Due Soon", "Overdue") and due_day == today_str
         all_records.append(item)
@@ -3974,7 +3978,7 @@ def get_admin_summary_counts() -> dict[str, int]:
             "SELECT COUNT(*) FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')"
         ).fetchone()[0]
         overdue_borrowings = conn.execute(
-            "SELECT COUNT(*) FROM borrowings WHERE status = 'Overdue' OR (status IN ('Active', 'Due Soon') AND substr(dueDate, 1, 10) < ?)",
+            "SELECT COUNT(*) FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue') AND COALESCE(returnDate, '') = '' AND substr(dueDate, 1, 10) < ?",
             (today_str,),
         ).fetchone()[0]
         pending_book_requests = conn.execute(
@@ -4057,9 +4061,11 @@ def get_management_analytics() -> dict[str, Any]:
         ).fetchone()[0]
 
         active_borrow_rows = conn.execute(
-            "SELECT id, status, dueDate, fine_amount FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')"
+            "SELECT id, status, dueDate, returnDate, fine_amount FROM borrowings WHERE status IN ('Active', 'Due Soon', 'Overdue')"
         ).fetchall()
         active_borrowings = len(active_borrow_rows)
+        borrowed_physical = active_borrowings
+        available_physical = max(0, physical_books - borrowed_physical)
         pending_online_bookings = conn.execute(
             "SELECT COUNT(*) FROM borrowings WHERE status = 'Pending Approval'"
         ).fetchone()[0]
@@ -4067,14 +4073,12 @@ def get_management_analytics() -> dict[str, Any]:
         overdue_borrowings = 0
         total_overdue_fines = 0.0
         for r in active_borrow_rows:
-            st = str(r["status"] or "")
-            days_rem = _compute_days_remaining(r["dueDate"])
-            is_over = st == "Overdue" or (days_rem is not None and days_rem < 0)
+            _, over_days, fine_val, is_over = _compute_borrowing_metrics(
+                r["dueDate"], r["status"], r["returnDate"]
+            )
             if is_over:
                 overdue_borrowings += 1
-                over_days = abs(days_rem) if (days_rem is not None and days_rem < 0) else 1
-                stored_fine = float(r["fine_amount"] or 0)
-                total_overdue_fines += max(stored_fine, float(over_days * 50))
+                total_overdue_fines += fine_val
 
         pending_book_requests = conn.execute(
             "SELECT COUNT(*) FROM book_requests WHERE status IN ('Received', 'Under Processing')"
@@ -4257,12 +4261,11 @@ def export_report_csv(report_type: str) -> tuple[str, str]:
                 """
             ).fetchall()
             for r in rows:
-                days_rem = _compute_days_remaining(r["dueDate"])
-                is_over = r["status"] == "Overdue" or (days_rem is not None and days_rem < 0)
+                _, over_days, fine_val, is_over = _compute_borrowing_metrics(
+                    r["dueDate"], r["status"], r["returnDate"]
+                )
                 if not is_over:
                     continue
-                over_days = abs(days_rem) if (days_rem is not None and days_rem < 0) else 1
-                fine_val = max(float(r["fine_amount"] or 0), float(over_days * 50))
                 writer.writerow([
                     r["id"], r["studentId"], r["studentName"] or "", r["studentEmail"] or "",
                     r["bookId"], r["bookTitle"] or "", r["dueDate"], over_days, int(round(fine_val)),
