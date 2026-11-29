@@ -4,8 +4,10 @@ import { formatDisplayDate } from "../../demo-data.js";
 import {
   MESSAGE_CATEGORIES,
   SMART_MESSAGE_TEMPLATES,
+  openSendMessageModal,
   renderAdminSidebarShell,
 } from "../components/AdminSidebar.js";
+import { renderInteractiveMessageCard, wireInteractiveMessageCards } from "../components/MessageCards.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
 import { renderEmptyState, renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
 import { renderManagementDashboardView } from "./ManagementDashboard.js";
@@ -253,19 +255,27 @@ export async function renderMessagesCenterView(bodyEl, shell) {
 
   let students = [];
   let sentMessages = [];
+  let inquiries = [];
+  const canViewInquiries = store.hasDuty("Reference & Student Support");
   try {
-    const [stuData, msgData] = await Promise.all([
+    const reqs = [
       store.listStudentsAdmin({ page: 1, limit: 150 }),
       store.listSentMessages(40),
-    ]);
+    ];
+    if (canViewInquiries) {
+      reqs.push(store.listContactInquiries({}).catch(() => ({ inquiries: [] })));
+    }
+    const [stuData, msgData, inqData] = await Promise.all(reqs);
     students = stuData.students || [];
     sentMessages = msgData.messages || [];
+    inquiries = (inqData && inqData.inquiries) || [];
   } catch (err) {
     bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load Messages Center.")}</div></div>`;
     return;
   }
 
   if (!document.body.contains(bodyEl)) return;
+  const pinnedCenterIds = new Set();
 
   function renderView() {
     bodyEl.innerHTML = `
@@ -327,11 +337,11 @@ export async function renderMessagesCenterView(bodyEl, shell) {
         </form>
       </div>
 
-      <div class="portal-panel-box">
+      <div class="portal-panel-box" style="${canViewInquiries ? "margin-bottom:20px;" : ""}">
         <div class="portal-panel-head">
           <div>
             <h3>Sent Messages Log</h3>
-            <p>Latest ${sentMessages.length} dispatches saved in SQLite.</p>
+            <p>Latest ${sentMessages.length} dispatches delivered to student inboxes.</p>
           </div>
         </div>
         ${
@@ -342,57 +352,180 @@ export async function renderMessagesCenterView(bodyEl, shell) {
                 message: "Official pickup confirmations, due reminders, and fine notices sent above will log here.",
               })
             : `
-              <div class="lms-table-wrap br-table-shell">
-                <table class="lms-table">
-                  <thead>
-                    <tr>
-                      <th>Timestamp</th>
-                      <th>Student ID</th>
-                      <th>Category &amp; Fine</th>
-                      <th>Subject &amp; Excerpt</th>
-                      <th>Sender</th>
-                      <th>Read</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${sentMessages
-                      .map(
-                        (m) => `
-                        <tr>
-                          <td class="kiu-date-cell" style="font-size:0.82rem;">${escapeHtml(formatDisplayDate(m.created_at))}</td>
-                          <td>
-                            <strong>${escapeHtml(m.studentName || "Student")}</strong><br>
-                            <code class="stu-id-badge">${escapeHtml(m.student_id_code || m.student_user_id)}</code>
-                          </td>
-                          <td>
-                            <span class="status-badge status-active">${escapeHtml(m.category || "General")}</span>
-                            ${Number(m.fine_amount || 0) > 0 ? `<div style="margin-top:4px;"><span class="msg-fine-badge">Rs. ${Number(m.fine_amount).toLocaleString("en-US")}</span></div>` : ""}
-                          </td>
-                          <td style="max-width:340px;">
-                            <strong>${escapeHtml(m.subject)}</strong>
-                            <div style="font-size:0.82rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(m.body)}</div>
-                          </td>
-                          <td style="font-size:0.84rem;">${escapeHtml(m.sender_name || "Library Staff")}</td>
-                          <td>
-                            <span class="status-badge ${Number(m.is_read) === 1 ? "status-available" : "status-pending-approval"}">
-                              ${Number(m.is_read) === 1 ? "Read" : "Unread"}
-                            </span>
-                          </td>
-                        </tr>
-                      `
-                      )
-                      .join("")}
-                  </tbody>
-                </table>
+              <div class="kiu-msg-list">
+                ${sentMessages
+                  .map((m) => {
+                    const isRead = Number(m.is_read || 0) === 1;
+                    const recipientLabel = `${m.studentName || "Student"} (${m.student_id_code || m.student_user_id})`;
+                    return renderInteractiveMessageCard({
+                      id: m.id,
+                      category: m.category || "General",
+                      subject: m.subject,
+                      body: m.body,
+                      createdAt: m.created_at,
+                      senderName: m.sender_name || "Library Staff",
+                      senderRole: m.sender_role || "Staff",
+                      statusLabel: isRead ? "Read" : "Unread",
+                      statusTone: isRead ? "read" : "unread",
+                      fineAmount: Number(m.fine_amount || 0),
+                      extraDetails: [{ label: "Recipient", value: recipientLabel }],
+                      pinned: pinnedCenterIds.has(m.id),
+                      actionsHtml: `<button type="button" class="btn btn-outline btn-sm" data-center-reply="${escapeHtml(m.id)}">Reply / Follow-up</button>`,
+                    });
+                  })
+                  .join("")}
               </div>
             `
         }
       </div>
+
+      ${
+        canViewInquiries
+          ? `
+            <div class="portal-panel-box">
+              <div class="portal-panel-head">
+                <div>
+                  <h3>Reference &amp; Contact Inquiries</h3>
+                  <p>Campus &amp; student inquiries submitted via <code>/about</code>.</p>
+                </div>
+              </div>
+              ${
+                !inquiries.length
+                  ? renderEmptyState({
+                      icon: "mail",
+                      title: "No contact inquiries right now",
+                      message: "Campus and student inquiries appear here cleanly.",
+                    })
+                  : `
+                    <div class="kiu-msg-list">
+                      ${inquiries
+                        .slice(0, 12)
+                        .map((inq) => {
+                          const st = inq.status || "Open";
+                          const tone = st === "Resolved" ? "resolved" : st === "Reviewed" ? "reviewed" : "open";
+                          const details = [
+                            { label: "Email", value: inq.email || "" },
+                            inq.student_id ? { label: "Student ID", value: inq.student_id } : null,
+                            inq.resolved_by ? { label: "Handled By", value: inq.resolved_by } : null,
+                            inq.staff_note ? { label: "Staff Note", value: inq.staff_note } : null,
+                          ].filter(Boolean);
+                          return renderInteractiveMessageCard({
+                            id: inq.id,
+                            category: "Inquiry",
+                            subject: inq.subject,
+                            body: inq.message,
+                            createdAt: inq.created_at,
+                            senderName: inq.name || "KIU Visitor",
+                            senderRole: inq.student_id ? "Student Inquiry" : "Campus Inquiry",
+                            isUnread: st === "Open" ? true : null,
+                            statusLabel: st,
+                            statusTone: tone,
+                            extraDetails: details,
+                            pinned: pinnedCenterIds.has(inq.id),
+                            extraBodyHtml: `
+                              <div class="kiu-msg-inq-controls" data-msg-interactive="1">
+                                <select class="form-select form-select--sm" style="max-width:140px;" data-adm-inq-sel="${escapeHtml(inq.id)}">
+                                  ${["Open", "Reviewed", "Resolved"].map((opt) => `<option value="${opt}" ${st === opt ? "selected" : ""}>${opt}</option>`).join("")}
+                                </select>
+                                <input type="text" class="form-input form-input--sm" data-adm-inq-note="${escapeHtml(inq.id)}" value="${escapeHtml(inq.staff_note || "")}" placeholder="Staff resolution note..." />
+                                <button type="button" class="btn btn-primary btn-sm" data-adm-inq-save="${escapeHtml(inq.id)}">Save Status</button>
+                              </div>
+                            `,
+                            actionsHtml: `<button type="button" class="btn btn-outline btn-sm" data-adm-inq-reply="${escapeHtml(inq.id)}">Reply</button>`,
+                          });
+                        })
+                        .join("")}
+                    </div>
+                  `
+              }
+            </div>
+          `
+          : ""
+      }
     `;
 
     const form = bodyEl.querySelector("#center-msg-form");
     const errEl = bodyEl.querySelector("#center-msg-error");
     const sendBtn = bodyEl.querySelector("#cm-send-btn");
+
+    wireInteractiveMessageCards(bodyEl, {
+      onPinOpen: (id) => pinnedCenterIds.add(id),
+      onCollapse: (id) => pinnedCenterIds.delete(id),
+    });
+
+    const sentMap = new Map(sentMessages.map((m) => [m.id, m]));
+    bodyEl.querySelectorAll("[data-center-reply]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const msg = sentMap.get(btn.getAttribute("data-center-reply"));
+        if (!msg) return;
+        openSendMessageModal({
+          studentUserId: msg.student_user_id || "",
+          studentId: msg.student_id_code || "",
+          studentName: msg.studentName || msg.student_id_code || "Student",
+          defaultCategory: msg.category || "General",
+          defaultSubject: `Follow-up: ${msg.subject || "Library Notice"}`,
+          title: "Send Follow-up to Student",
+          onSent: async () => {
+            const refreshed = await store.listSentMessages(40);
+            sentMessages = refreshed.messages || [];
+            renderView();
+            shell.refreshCounts();
+          },
+        });
+      });
+    });
+
+    const inqMap = new Map(inquiries.map((inq) => [inq.id, inq]));
+    bodyEl.querySelectorAll("[data-adm-inq-reply]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const inq = inqMap.get(btn.getAttribute("data-adm-inq-reply"));
+        if (!inq) return;
+        if (inq.student_id) {
+          openSendMessageModal({
+            studentId: inq.student_id,
+            studentName: inq.name || inq.student_id,
+            defaultCategory: "General",
+            defaultSubject: `Re: ${inq.subject || "Your Library Inquiry"}`,
+            title: `Reply to ${inq.name || inq.student_id}`,
+            onSent: async () => {
+              const refreshed = await store.listSentMessages(40);
+              sentMessages = refreshed.messages || [];
+              renderView();
+              shell.refreshCounts();
+            },
+          });
+        } else {
+          const noteInput = bodyEl.querySelector(`[data-adm-inq-note="${CSS.escape(inq.id)}"]`);
+          noteInput?.focus();
+          showToast(`Prepared response note for ${inq.email || inq.name}.`);
+        }
+      });
+    });
+
+    bodyEl.querySelectorAll("[data-adm-inq-save]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const inqId = btn.getAttribute("data-adm-inq-save");
+        const statusVal = bodyEl.querySelector(`[data-adm-inq-sel="${CSS.escape(inqId)}"]`)?.value || "Reviewed";
+        const noteVal = bodyEl.querySelector(`[data-adm-inq-note="${CSS.escape(inqId)}"]`)?.value.trim() || "";
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+        try {
+          await store.updateContactInquiryStatus(inqId, statusVal, noteVal);
+          showToast(`Inquiry ${inqId} updated to "${statusVal}".`);
+          const refreshed = await store.listContactInquiries({});
+          inquiries = refreshed.inquiries || [];
+          renderView();
+          shell.refreshCounts();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Save Status";
+          showToast(err.message || "Could not update inquiry.");
+        }
+      });
+    });
 
     bodyEl.querySelectorAll("[data-msg-tpl]").forEach((btn) => {
       btn.addEventListener("click", () => {

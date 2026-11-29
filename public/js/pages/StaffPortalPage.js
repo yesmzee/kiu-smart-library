@@ -1,6 +1,7 @@
 import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 import { TRASH_ICON, openBulkMessageModal, openConfirmDeleteModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { renderInteractiveMessageCard, wireInteractiveMessageCards } from "../components/MessageCards.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
 import { renderEmptyState, renderSkeletonCards, renderSkeletonTableRows, renderSkeletonWorkspace, renderTableEmptyState } from "../components/PortalUI.js";
 import { renderBookRequestsQueueView, renderMessagesCenterView } from "./AdminPortalPages.js";
@@ -757,56 +758,78 @@ async function renderReferenceInquiriesView(mount, bodyEl, shell) {
         return;
       }
 
+      const pinnedInqIds = new Set();
+      const inqMap = new Map(list.map((inq) => [inq.id, inq]));
       listMount.innerHTML = `
-        <div class="ver-cards-grid">
+        <div class="kiu-msg-list">
           ${list
             .map((inq) => {
               const st = inq.status || "Open";
-              const badgeCls = st === "Resolved" ? "status-available" : st === "Reviewed" ? "status-active" : "status-pending-approval";
-              return `
-                <article class="ver-card ${st === "Open" ? "is-pending" : "is-verified"}">
-                  <div class="ver-card-head">
-                    <div>
-                      <div class="ver-card-name-row">
-                        <strong>${escapeHtml(inq.subject)}</strong>
-                        <span class="status-badge ${badgeCls}">${escapeHtml(st)}</span>
-                      </div>
-                      <div class="ver-card-id-line">
-                        <span>${escapeHtml(inq.name)}</span>
-                        <span class="ver-email-chip">${escapeHtml(inq.email)}</span>
-                        ${inq.student_id ? `<span class="stu-id-badge">${escapeHtml(inq.student_id)}</span>` : ""}
-                      </div>
-                    </div>
-                    <span class="ver-date-chip kiu-date-cell">${escapeHtml(formatDisplayDate(inq.created_at))}</span>
-                  </div>
-
-                  <p style="margin:8px 0 12px; font-size:0.88rem; color:var(--text-main); line-height:1.55;">${escapeHtml(inq.message)}</p>
-
-                  ${
-                    inq.staff_note || inq.resolved_by
-                      ? `<div class="ver-audit-line">
-                          ${inq.resolved_by ? `<span>Handled by <strong>${escapeHtml(inq.resolved_by)}</strong></span>` : ""}
-                          ${inq.staff_note ? `<span>Note: ${escapeHtml(inq.staff_note)}</span>` : ""}
-                        </div>`
-                      : ""
-                  }
-
-                  <div class="req-admin-controls" style="margin-top:10px;">
+              const tone = st === "Resolved" ? "resolved" : st === "Reviewed" ? "reviewed" : "open";
+              const details = [
+                { label: "Email", value: inq.email || "" },
+                inq.student_id ? { label: "Student ID", value: inq.student_id } : null,
+                inq.resolved_by ? { label: "Handled By", value: inq.resolved_by } : null,
+                inq.staff_note ? { label: "Staff Note", value: inq.staff_note } : null,
+              ].filter(Boolean);
+              return renderInteractiveMessageCard({
+                id: inq.id,
+                category: "Inquiry",
+                subject: inq.subject,
+                body: inq.message,
+                createdAt: inq.created_at,
+                senderName: inq.name || "KIU Visitor",
+                senderRole: inq.student_id ? "Student Inquiry" : "Campus Inquiry",
+                isUnread: st === "Open" ? true : null,
+                statusLabel: st,
+                statusTone: tone,
+                extraDetails: details,
+                pinned: pinnedInqIds.has(inq.id),
+                extraBodyHtml: `
+                  <div class="kiu-msg-inq-controls">
                     <select class="form-select form-select--sm" style="max-width:150px;" data-inq-sel="${escapeHtml(inq.id)}">
                       ${["Open", "Reviewed", "Resolved"].map((opt) => `<option value="${opt}" ${st === opt ? "selected" : ""}>${opt}</option>`).join("")}
                     </select>
                     <input type="text" class="form-input form-input--sm" data-inq-note="${escapeHtml(inq.id)}" value="${escapeHtml(inq.staff_note || "")}" placeholder="Staff resolution note..." />
                     <button type="button" class="btn btn-primary btn-sm" data-inq-save="${escapeHtml(inq.id)}">Save Status</button>
                   </div>
-                </article>
-              `;
+                `,
+                actionsHtml: `<button type="button" class="btn btn-outline btn-sm" data-inq-reply="${escapeHtml(inq.id)}">Reply</button>`,
+              });
             })
             .join("")}
         </div>
       `;
 
+      wireInteractiveMessageCards(listMount, {
+        onPinOpen: (id) => pinnedInqIds.add(id),
+        onCollapse: (id) => pinnedInqIds.delete(id),
+      });
+
+      listMount.querySelectorAll("[data-inq-reply]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const inq = inqMap.get(btn.getAttribute("data-inq-reply"));
+          if (!inq) return;
+          if (inq.student_id) {
+            openSendMessageModal({
+              studentId: inq.student_id,
+              studentName: inq.name || inq.student_id,
+              defaultCategory: "General",
+              defaultSubject: `Re: ${inq.subject || "Your Library Inquiry"}`,
+              title: `Reply to ${inq.name || inq.student_id}`,
+            });
+          } else {
+            const noteEl = listMount.querySelector(`[data-inq-note="${CSS.escape(inq.id)}"]`);
+            noteEl?.focus();
+            showToast(`Prepared reply note for ${inq.email || inq.name}.`);
+          }
+        });
+      });
+
       listMount.querySelectorAll("[data-inq-save]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
           const inqId = btn.getAttribute("data-inq-save");
           const statusVal = listMount.querySelector(`[data-inq-sel="${CSS.escape(inqId)}"]`)?.value || "Reviewed";
           const noteVal = listMount.querySelector(`[data-inq-note="${CSS.escape(inqId)}"]`)?.value.trim() || "";

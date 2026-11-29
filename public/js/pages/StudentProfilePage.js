@@ -1,6 +1,7 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 import { openBookModal, openBookRequestModal } from "../components/BookModal.js";
+import { renderInteractiveMessageCard, wireInteractiveMessageCards } from "../components/MessageCards.js";
 import { renderEmptyState, renderSkeletonWorkspace } from "../components/PortalUI.js";
 import { calculateOverdueFine, formatDisplayDate } from "../../demo-data.js";
 import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
@@ -191,6 +192,7 @@ export async function renderStudentProfilePage(mount, navigate) {
   let activeTab = getInitialTabFromUrl();
   let mobileDrawerOpen = false;
   let initialMotionDone = false;
+  const pinnedMsgIds = new Set();
 
   const syncStoreBadge = () => {
     const unread = Number(profileData?.stats?.unreadMessagesCount || 0);
@@ -468,25 +470,30 @@ export async function renderStudentProfilePage(mount, navigate) {
                   title: "No library messages yet",
                   message: "Official booking confirmations, due reminders, and staff notices will appear here.",
                 })
-              : `<div class="portal-rich-msg-list">
+              : `<div class="kiu-msg-list">
                   ${messages
                     .slice(0, 4)
-                    .map(
-                      (m) => `
-                      <button type="button" class="portal-rich-msg-row ${Number(m.is_read) === 0 ? "is-unread" : ""}" data-open-msg-tab="1">
-                        <span class="portal-rich-msg-icon ${getMessageCategoryClass(m.category)}" aria-hidden="true">${ICONS.messages}</span>
-                        <div class="portal-rich-msg-content">
-                          <div class="portal-rich-msg-head">
-                            <span class="msg-cat-badge ${getMessageCategoryClass(m.category)}">${escapeHtml(m.category || "General")}</span>
-                            ${Number(m.is_read) === 0 ? `<span class="portal-rich-unread-dot" title="Unread message">Unread</span>` : ""}
-                            <strong>${escapeHtml(m.subject)}</strong>
-                          </div>
-                          <p class="portal-rich-msg-snippet">${escapeHtml(m.body)}</p>
-                        </div>
-                        <span class="portal-rich-msg-time kiu-date-cell">${escapeHtml(formatDisplayDate(m.created_at))}</span>
-                      </button>
-                    `
-                    )
+                    .map((m) => {
+                      const unread = Number(m.is_read || 0) === 0;
+                      const fine = Number(m.fine_amount || 0);
+                      return renderInteractiveMessageCard({
+                        id: m.id,
+                        category: m.category || "General",
+                        subject: m.subject,
+                        body: m.body,
+                        createdAt: m.created_at,
+                        senderName: m.sender_name || "KIU Central Library",
+                        senderRole: m.sender_role || "Staff",
+                        isUnread: unread,
+                        fineAmount: fine,
+                        pinned: pinnedMsgIds.has(m.id),
+                        actionsHtml: `${
+                          unread
+                            ? `<button type="button" class="portal-mark-read-btn" data-mark-read="${escapeHtml(m.id)}">Mark as Read ✓</button>`
+                            : ""
+                        }<button type="button" class="btn btn-outline btn-sm" data-open-msg-tab="1">View in Inbox</button>`,
+                      });
+                    })
                     .join("")}
                 </div>`
           }
@@ -529,33 +536,26 @@ export async function renderStudentProfilePage(mount, navigate) {
               </div>
             `
             : `
-              <div class="portal-inbox-list">
+              <div class="kiu-msg-list">
                 ${messages
                   .map((m) => {
                     const unread = Number(m.is_read || 0) === 0;
                     const fine = Number(m.fine_amount || 0);
-                    return `
-                      <article class="portal-msg-card ${unread ? "is-unread" : ""}" data-msg-card="${escapeHtml(m.id)}" tabindex="0">
-                        <div class="portal-msg-top">
-                          <div class="portal-msg-badges">
-                            ${unread ? `<span class="msg-unread-dot" title="Unread message">NEW</span>` : ""}
-                            <span class="msg-cat-badge ${getMessageCategoryClass(m.category)}">${escapeHtml(m.category || "General")}</span>
-                            ${fine > 0 ? `<span class="msg-fine-badge">Fine: Rs. ${fine.toLocaleString("en-US")}</span>` : ""}
-                          </div>
-                          <span class="portal-msg-time kiu-date-cell">${escapeHtml(formatDisplayDate(m.created_at))}</span>
-                        </div>
-                        <h4 class="portal-msg-subject">${escapeHtml(m.subject)}</h4>
-                        <p class="portal-msg-body">${escapeHtml(m.body)}</p>
-                        <div class="portal-msg-footer">
-                          <span>From: <strong>${escapeHtml(m.sender_name || "KIU Central Library")}</strong> (${escapeHtml(m.sender_role || "Staff")})</span>
-                          ${
-                            unread
-                              ? `<button type="button" class="portal-mark-read-btn" data-mark-read="${escapeHtml(m.id)}">Mark Read ✓</button>`
-                              : `<span style="color:var(--text-muted); font-size:0.78rem;">Read</span>`
-                          }
-                        </div>
-                      </article>
-                    `;
+                    return renderInteractiveMessageCard({
+                      id: m.id,
+                      category: m.category || "General",
+                      subject: m.subject,
+                      body: m.body,
+                      createdAt: m.created_at,
+                      senderName: m.sender_name || "KIU Central Library",
+                      senderRole: m.sender_role || "Staff",
+                      isUnread: unread,
+                      fineAmount: fine,
+                      pinned: pinnedMsgIds.has(m.id),
+                      actionsHtml: unread
+                        ? `<button type="button" class="portal-mark-read-btn" data-mark-read="${escapeHtml(m.id)}">Mark as Read ✓</button>`
+                        : "",
+                    });
                   })
                   .join("")}
               </div>
@@ -1023,12 +1023,41 @@ export async function renderStudentProfilePage(mount, navigate) {
     const markSingleRead = async (msgId) => {
       const msg = messages.find((m) => m.id === msgId);
       if (!msg || Number(msg.is_read) === 1) return;
+      msg.is_read = 1;
+      profileData.stats.unreadMessagesCount = messages.filter((m) => Number(m.is_read) === 0).length;
+      syncStoreBadge();
+
+      bodyEl.querySelectorAll(`[data-kiu-msg-card="${CSS.escape(msgId)}"]`).forEach((cardEl) => {
+        cardEl.classList.remove("is-unread");
+        const pill = cardEl.querySelector(".kiu-msg-status-pill");
+        if (pill) {
+          pill.className = "kiu-msg-status-pill is-read";
+          pill.textContent = "Read";
+        }
+        cardEl.querySelector(`[data-mark-read="${CSS.escape(msgId)}"]`)?.remove();
+      });
+
+      const remainingUnread = profileData.stats.unreadMessagesCount;
+      const markAllBtn = bodyEl.querySelector("#portal-mark-all-read-btn");
+      if (markAllBtn) {
+        if (remainingUnread > 0) {
+          markAllBtn.textContent = `Mark All as Read (${remainingUnread})`;
+        } else {
+          markAllBtn.outerHTML = `<span class="status-badge status-available">All Read</span>`;
+        }
+      }
+      const msgNavBadge = mount.querySelector('[data-portal-tab="messages"] .portal-nav-badge');
+      if (msgNavBadge) {
+        if (remainingUnread > 0) {
+          msgNavBadge.textContent = String(remainingUnread);
+          msgNavBadge.hidden = false;
+        } else {
+          msgNavBadge.hidden = true;
+        }
+      }
+
       try {
         await store.markMessageRead(msgId);
-        msg.is_read = 1;
-        profileData.stats.unreadMessagesCount = messages.filter((m) => Number(m.is_read) === 0).length;
-        syncStoreBadge();
-        renderPortal();
       } catch {
       }
     };
@@ -1040,10 +1069,18 @@ export async function renderStudentProfilePage(mount, navigate) {
       });
     });
 
-    bodyEl.querySelectorAll("[data-msg-card]").forEach((card) => {
-      card.addEventListener("click", () => {
-        markSingleRead(card.getAttribute("data-msg-card"));
-      });
+    wireInteractiveMessageCards(bodyEl, {
+      onPinOpen: (msgId) => {
+        if (msgId) {
+          pinnedMsgIds.add(msgId);
+          markSingleRead(msgId);
+        }
+      },
+      onCollapse: (msgId) => {
+        if (msgId) {
+          pinnedMsgIds.delete(msgId);
+        }
+      },
     });
 
     bodyEl.querySelector("#lms-new-request-btn")?.addEventListener("click", () => {
