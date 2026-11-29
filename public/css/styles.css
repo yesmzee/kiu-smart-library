@@ -1416,32 +1416,6 @@ button, input, select {
   transform: translateY(0);
 }
 
-.stats-header-kicker-row {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 10px;
-}
-
-.glance-demo-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  border-radius: var(--ui-radius);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  background: rgba(0, 60, 113, 0.1);
-  border: 1px solid rgba(0, 60, 113, 0.22);
-  color: #003c71;
-}
-
-[data-theme="dark"] .glance-demo-badge {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.3);
-  color: #bae6fd;
-}
-
 .stats-gold-underline {
   width: 72px;
   height: 3.5px;
@@ -1467,15 +1441,16 @@ button, input, select {
 .stat-card-slot {
   min-width: 0;
   opacity: 0;
-  transform: translateY(20px);
-  transition:
-    opacity 0.52s var(--ease-premium) var(--card-delay, 0ms),
-    transform 0.52s var(--ease-premium) var(--card-delay, 0ms);
+  transform: translateY(22px);
+  transition: none;
 }
 
 .stats-band-section.is-in-view .stat-card-slot {
   opacity: 1;
   transform: translateY(0);
+  transition:
+    opacity 0.58s cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 0ms),
+    transform 0.58s cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 0ms);
 }
 
 .stat-photo-card {

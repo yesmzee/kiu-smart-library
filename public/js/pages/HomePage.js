@@ -55,6 +55,13 @@ const HERO_SLIDES = [
 const HERO_QUICK_CHIPS = ["Machine Learning", "Past Papers", "Python"];
 const HERO_AUTOPLAY_MS = 6000;
 
+const GLANCE_SHOWCASE_STATS = {
+  totalBooks: { start: 0, peak: 6500 },
+  registeredStudents: { start: 0, peak: 1204 },
+  activeBorrowings: { start: 0, peak: 678 },
+  overdueBooks: { start: 0, peak: 300 },
+};
+
 const STAT_CARD_CONFIG = [
   {
     key: "totalBooks",
@@ -93,7 +100,7 @@ const STAT_CARD_CONFIG = [
 function buildGlanceDemoModel(liveStats = null) {
   const s = liveStats || {};
   const booksMap = new Map(DEMO_BASELINE.books.map((b) => [b.id, b]));
-  const totalCatalog = Number(s.totalBooks ?? DEMO_BASELINE.catalogSummary.totalCatalog);
+  const totalCatalog = GLANCE_SHOWCASE_STATS.totalBooks.peak;
   const typeCounts = s.typeCounts || {
     Book: DEMO_BASELINE.catalogSummary.physicalBooks,
     "E-Book": 156,
@@ -106,9 +113,9 @@ function buildGlanceDemoModel(liveStats = null) {
     Object.fromEntries(DEMO_BASELINE.catalogSummary.categoryBreakdown.map((c) => [c.category, c.total]));
 
   const demoStudents = DEMO_BASELINE.students || [];
-  const totalStudents = Number(s.registeredStudents ?? demoStudents.length + 1);
+  const totalStudents = GLANCE_SHOWCASE_STATS.registeredStudents.peak;
   const activeStudentsCount = demoStudents.filter((u) => u.status === "Active").length;
-  const pendingVerifications = Math.max(0, totalStudents - demoStudents.length);
+  const pendingVerifications = Math.max(0, Number(s.registeredStudents ?? demoStudents.length) - demoStudents.length);
   const deptCounter = new Map();
   demoStudents.forEach((st) => {
     const dept = st.department || "Other";
@@ -123,10 +130,7 @@ function buildGlanceDemoModel(liveStats = null) {
     .slice(0, 4);
 
   const normalizedBorrowings = (DEMO_BASELINE.borrowings || []).map(normalizeBorrowingRecord);
-  const activeCount = Number(
-    s.activeBorrowings ??
-      normalizedBorrowings.filter((b) => b.status !== "Returned" && b.status !== "Rejected" && b.status !== "Pending Approval").length
-  );
+  const activeCount = GLANCE_SHOWCASE_STATS.activeBorrowings.peak;
   const borrowFreq = new Map();
   normalizedBorrowings.forEach((b) => {
     borrowFreq.set(b.bookId, (borrowFreq.get(b.bookId) || 0) + 1);
@@ -146,7 +150,7 @@ function buildGlanceDemoModel(liveStats = null) {
     };
   });
 
-  const overdueCount = Number(s.overdueBooks ?? 0);
+  const overdueCount = GLANCE_SHOWCASE_STATS.overdueBooks.peak;
   const overdueDemoItems = normalizedBorrowings
     .filter((b) => b.overdueDays > 0 && b.status !== "Returned")
     .map((b) => {
@@ -582,8 +586,7 @@ function openGlanceDetailModal(cardKey, model, triggerEl) {
           <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close detail panel">×</button>
         </div>
         <div class="glance-modal-body">${bodyHtml}</div>
-        <div class="glance-modal-footer">
-          <span class="glance-demo-badge">Demo data</span>
+        <div class="glance-modal-footer" style="justify-content:flex-end;">
           <button type="button" class="btn btn-primary btn-sm" id="modal-dismiss-btn">Close</button>
         </div>
       </div>
@@ -613,7 +616,6 @@ function setupStatsCounter(sectionEl, getModel) {
   if (!sectionEl) return null;
 
   const cards = Array.from(sectionEl.querySelectorAll(".stat-photo-card"));
-  const slots = Array.from(sectionEl.querySelectorAll(".stat-card-slot"));
   const counters = Array.from(sectionEl.querySelectorAll("[data-stat-key]"));
   const watermarks = Array.from(sectionEl.querySelectorAll(".stat-vector-watermark"));
   const canHoverTilt =
@@ -621,9 +623,10 @@ function setupStatsCounter(sectionEl, getModel) {
     window.matchMedia &&
     window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-  let countUpTimers = [];
-  let countUpRafs = new Set();
-  let parallaxRaf = null;
+  const currentValues = new Map(
+    counters.map((el) => [el, Number(el.getAttribute("data-start") || 0)])
+  );
+  let scrollRafId = null;
   let observer = null;
   let inViewState = false;
 
@@ -634,59 +637,94 @@ function setupStatsCounter(sectionEl, getModel) {
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
     );
 
-  const clearAnimations = () => {
-    countUpTimers.forEach((t) => clearTimeout(t));
-    countUpTimers = [];
-    countUpRafs.forEach((id) => cancelAnimationFrame(id));
-    countUpRafs.clear();
+  const stopScrollRaf = () => {
+    if (scrollRafId !== null) {
+      cancelAnimationFrame(scrollRafId);
+      scrollRafId = null;
+    }
+  };
+
+  const getScrollProgress = () => {
+    const rect = sectionEl.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    const startTop = vh * 0.96;
+    const endTop = Math.min(vh * 0.34, vh - rect.height * 0.78);
+    if (rect.top >= startTop) return 0;
+    if (rect.top <= endTop || startTop <= endTop) return 1;
+    return Math.max(0, Math.min(1, (startTop - rect.top) / (startTop - endTop)));
   };
 
   const renderFinalNumbers = () => {
-    clearAnimations();
+    stopScrollRaf();
     counters.forEach((el) => {
-      const target = Number(el.getAttribute("data-target") || 0);
-      el.textContent = target.toLocaleString("en-US");
+      const peak = Number(el.getAttribute("data-target") || 0);
+      currentValues.set(el, peak);
+      el.textContent = peak.toLocaleString("en-US");
     });
   };
 
   const resetToHidden = () => {
-    clearAnimations();
+    stopScrollRaf();
     sectionEl.classList.remove("is-in-view");
     inViewState = false;
     counters.forEach((el) => {
-      el.textContent = "0";
+      const startVal = Number(el.getAttribute("data-start") || 0);
+      currentValues.set(el, startVal);
+      el.textContent = startVal.toLocaleString("en-US");
     });
     watermarks.forEach((w) => {
       w.style.transform = "";
     });
   };
 
-  const startCountUp = (el, targetVal, delayMs) => {
-    const startTimer = setTimeout(() => {
-      if (!document.body.contains(el) || !inViewState) return;
-      if (targetVal <= 0 || isReducedMotion()) {
-        el.textContent = targetVal.toLocaleString("en-US");
-        return;
+  const stepScrollFrame = () => {
+    scrollRafId = null;
+    if (!document.body.contains(sectionEl)) return;
+    if (isReducedMotion()) {
+      sectionEl.classList.add("is-in-view");
+      inViewState = true;
+      renderFinalNumbers();
+      return;
+    }
+
+    const rect = sectionEl.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    const progress = getScrollProgress();
+    const easedProgress = 1 - Math.pow(1 - progress, 2);
+
+    let needsMore = false;
+    counters.forEach((el) => {
+      const startVal = Number(el.getAttribute("data-start") || 0);
+      const peakVal = Number(el.getAttribute("data-target") || 0);
+      const desired = startVal + (peakVal - startVal) * easedProgress;
+      const prev = currentValues.get(el) ?? startVal;
+      const rawNext = prev + (desired - prev) * 0.24;
+      const settled = Math.abs(desired - rawNext) <= 0.49;
+      const next = settled ? desired : rawNext;
+      currentValues.set(el, next);
+      el.textContent = Math.round(next).toLocaleString("en-US");
+      if (!settled) {
+        needsMore = true;
       }
-      const duration = 660;
-      const startTime = performance.now();
-      const step = (now) => {
-        if (!document.body.contains(el) || !inViewState) return;
-        const t = Math.min(1, (now - startTime) / duration);
-        const eased = 1 - Math.pow(1 - t, 3);
-        const current = Math.round(targetVal * eased);
-        el.textContent = current.toLocaleString("en-US");
-        if (t < 1) {
-          const nextRaf = requestAnimationFrame(step);
-          countUpRafs.add(nextRaf);
-        } else {
-          el.textContent = targetVal.toLocaleString("en-US");
-        }
-      };
-      const raf = requestAnimationFrame(step);
-      countUpRafs.add(raf);
-    }, delayMs);
-    countUpTimers.push(startTimer);
+    });
+
+    if (rect.bottom >= 0 && rect.top <= vh) {
+      const centerNorm = Math.max(-1, Math.min(1, ((rect.top + rect.height / 2) - vh / 2) / vh));
+      const offsetY = (centerNorm * 16).toFixed(2);
+      watermarks.forEach((w) => {
+        w.style.transform = `translate3d(0, ${offsetY}px, 0)`;
+      });
+    }
+
+    if (needsMore) {
+      scrollRafId = requestAnimationFrame(stepScrollFrame);
+    }
+  };
+
+  const scheduleScrollSync = () => {
+    if (scrollRafId === null) {
+      scrollRafId = requestAnimationFrame(stepScrollFrame);
+    }
   };
 
   const enterSection = () => {
@@ -696,20 +734,13 @@ function setupStatsCounter(sectionEl, getModel) {
       renderFinalNumbers();
       return;
     }
-    if (inViewState) return;
-    inViewState = true;
-    sectionEl.classList.remove("is-in-view");
-    void sectionEl.offsetWidth;
-    sectionEl.classList.add("is-in-view");
-
-    if (sectionEl.dataset.ready !== "1") return;
-    clearAnimations();
-    slots.forEach((slot, idx) => {
-      const valEl = slot.querySelector("[data-stat-key]");
-      if (!valEl) return;
-      const target = Number(valEl.getAttribute("data-target") || 0);
-      startCountUp(valEl, target, 140 + idx * 150);
-    });
+    if (!inViewState) {
+      inViewState = true;
+      sectionEl.classList.remove("is-in-view");
+      void sectionEl.offsetWidth;
+      sectionEl.classList.add("is-in-view");
+    }
+    scheduleScrollSync();
   };
 
   if (typeof IntersectionObserver !== "undefined") {
@@ -728,33 +759,22 @@ function setupStatsCounter(sectionEl, getModel) {
           }
         }
       },
-      { threshold: [0, 0.14] }
+      { threshold: [0, 0.08] }
     );
     observer.observe(sectionEl);
   } else {
     enterSection();
   }
 
-  const updateParallax = () => {
-    parallaxRaf = null;
-    if (!document.body.contains(sectionEl) || isReducedMotion()) return;
-    const rect = sectionEl.getBoundingClientRect();
-    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-    if (rect.bottom < 0 || rect.top > vh) return;
-    const centerNorm = Math.max(-1, Math.min(1, ((rect.top + rect.height / 2) - vh / 2) / vh));
-    const offsetY = (centerNorm * 16).toFixed(2);
-    watermarks.forEach((w) => {
-      w.style.transform = `translate3d(0, ${offsetY}px, 0)`;
-    });
-  };
-
   const onScroll = () => {
-    if (isReducedMotion()) return;
-    if (parallaxRaf === null) {
-      parallaxRaf = requestAnimationFrame(updateParallax);
+    if (isReducedMotion()) {
+      renderFinalNumbers();
+      return;
     }
+    scheduleScrollSync();
   };
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
 
   if (canHoverTilt) {
     cards.forEach((card) => {
@@ -802,22 +822,22 @@ function setupStatsCounter(sectionEl, getModel) {
     const vh = window.innerHeight || document.documentElement.clientHeight || 800;
     const visible = rect.bottom > 0 && rect.top < vh;
     if (visible) {
-      inViewState = false;
       enterSection();
+    } else {
+      resetToHidden();
     }
   };
 
+  sectionEl.__syncStatsCounter();
+
   return () => {
     window.removeEventListener("scroll", onScroll);
-    if (parallaxRaf !== null) {
-      cancelAnimationFrame(parallaxRaf);
-      parallaxRaf = null;
-    }
+    window.removeEventListener("resize", onScroll);
+    stopScrollRaf();
     if (observer) {
       observer.disconnect();
       observer = null;
     }
-    clearAnimations();
   };
 }
 
@@ -905,7 +925,7 @@ export async function renderHomePage(mount, navigate) {
             </svg>
           </div>
           <div class="stat-photo-bottom">
-            <div class="stat-photo-value" data-stat-key="${item.key}" data-target="0">0</div>
+            <div class="stat-photo-value" data-stat-key="${item.key}" data-start="${GLANCE_SHOWCASE_STATS[item.key]?.start ?? 0}" data-target="${GLANCE_SHOWCASE_STATS[item.key]?.peak ?? 0}">${GLANCE_SHOWCASE_STATS[item.key]?.start ?? 0}</div>
             <div class="stat-photo-label-row">
               <span class="stat-photo-label">${escapeHtml(item.label)}</span>
               <span class="stat-photo-hint" aria-hidden="true">Details →</span>
@@ -1046,9 +1066,6 @@ export async function renderHomePage(mount, navigate) {
     <section class="band-pearl section stats-band-section" id="kiu-stats-band">
       <div class="container">
         <div class="stats-header-centered">
-          <div class="stats-header-kicker-row">
-            <span class="glance-demo-badge" id="kiu-stats-demo-badge">Demo data</span>
-          </div>
           <h2 class="section-title">KIU Library at a Glance</h2>
           <div class="stats-gold-underline" aria-hidden="true"></div>
           <p class="section-desc">
