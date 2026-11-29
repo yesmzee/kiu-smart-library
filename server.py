@@ -244,7 +244,7 @@ def api_student_signup() -> Response:
             },
             201,
         )
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -381,7 +381,7 @@ def api_admin_signup() -> Response:
             },
             201,
         )
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -477,7 +477,7 @@ def api_legacy_signup() -> Response:
         user = db.create_user(body)
         _, token = db.authenticate_user(user["email"], str(body.get("password", "")))
         return _json_response({"token": token, "user": user}, 201)
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -551,7 +551,7 @@ def api_create_book() -> Response:
         return err
     try:
         return _json_response({"book": db.create_book(body or {})}, 201)
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -569,7 +569,7 @@ def api_update_book(book_id: str) -> Response:
         if not book:
             return _json_response({"error": "Book not found"}, 404)
         return _json_response({"book": book})
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -639,7 +639,7 @@ def api_create_notification() -> Response:
         return err
     try:
         return _json_response({"notification": db.create_notification(body or {})}, 201)
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -657,7 +657,7 @@ def api_update_notification(notif_id: str) -> Response:
         if not notif:
             return _json_response({"error": "Notification not found"}, 404)
         return _json_response({"notification": notif})
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -769,6 +769,7 @@ def api_admin_book_requests() -> Response:
 
 
 @app.post("/api/book-requests/<req_id>/status")
+@app.post("/api/admin/book-requests/<req_id>/status")
 def api_update_book_request_status(req_id: str) -> Response:
     staff_user, auth_err = _require_duty("Technical & Cataloging")
     if auth_err:
@@ -821,7 +822,7 @@ def api_create_user() -> Response:
         return err
     try:
         return _json_response({"user": db.create_user(body or {})}, 201)
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -851,7 +852,7 @@ def api_update_user(user_id: str) -> Response:
         if not updated:
             return _json_response({"error": "User not found"}, 404)
         return _json_response({"user": updated})
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -897,7 +898,7 @@ def api_admin_create_student() -> Response:
         return err
     try:
         return _json_response({"student": db.create_student_admin(body or {})}, 201)
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -1007,7 +1008,7 @@ def api_create_borrowing() -> Response:
         return err
     try:
         return _json_response({"borrowing": db.create_borrowing(body or {})}, 201)
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -1024,7 +1025,7 @@ def api_update_borrowing(borrowing_id: str) -> Response:
         if not borrowing:
             return _json_response({"error": "Borrowing not found"}, 404)
         return _json_response({"borrowing": borrowing})
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -1062,11 +1063,12 @@ def api_issue_borrowing() -> Response:
         return err
     try:
         return _json_response({"borrowing": db.issue_borrowing(body or {})}, 201)
-    except (ValueError, sqlite3.IntegrityError, db.DbIntegrityError) as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
 @app.post("/api/borrowings/return")
+@app.post("/api/admin/borrowings/return")
 def api_return_borrowing() -> Response:
     _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
@@ -1076,10 +1078,27 @@ def api_return_borrowing() -> Response:
         return err
     assert body is not None
     borrowing_id = str(body.get("borrowingId") or body.get("id") or "").strip()
-    updated = db.return_borrowing(borrowing_id)
-    if not updated:
-        return _json_response({"error": "Borrowing record not found"}, 404)
-    return _json_response({"borrowing": updated})
+    try:
+        updated = db.return_borrowing(borrowing_id)
+        if not updated:
+            return _json_response({"error": "Borrowing record not found"}, 404)
+        return _json_response({"borrowing": updated})
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.post("/api/admin/borrowings/<borrowing_id>/return")
+def api_return_borrowing_by_id(borrowing_id: str) -> Response:
+    _, auth_err = _require_duty("Circulation Desk")
+    if auth_err:
+        return auth_err
+    try:
+        updated = db.return_borrowing(borrowing_id)
+        if not updated:
+            return _json_response({"error": "Borrowing record not found"}, 404)
+        return _json_response({"borrowing": updated})
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
+        return _json_response({"error": str(exc)}, 400)
 
 
 @app.post("/api/student/borrowings/<borrowing_id>/renew")
@@ -1115,6 +1134,7 @@ def api_student_return_borrowing(borrowing_id: str) -> Response:
 
 
 @app.post("/api/borrowings/<borrowing_id>/approve")
+@app.post("/api/admin/borrowings/<borrowing_id>/approve")
 def api_approve_borrowing(borrowing_id: str) -> Response:
     staff_user, auth_err = _require_duty("Circulation Desk")
     if auth_err:
@@ -1125,11 +1145,14 @@ def api_approve_borrowing(borrowing_id: str) -> Response:
         if not updated:
             return _json_response({"error": "Borrowing record not found"}, 404)
         return _json_response({"borrowing": updated})
-    except ValueError as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
 @app.post("/api/borrowings/<borrowing_id>/reject")
+@app.post("/api/borrowings/<borrowing_id>/decline")
+@app.post("/api/admin/borrowings/<borrowing_id>/reject")
+@app.post("/api/admin/borrowings/<borrowing_id>/decline")
 def api_reject_borrowing(borrowing_id: str) -> Response:
     staff_user, auth_err = _require_duty("Circulation Desk")
     if auth_err:
@@ -1138,10 +1161,13 @@ def api_reject_borrowing(borrowing_id: str) -> Response:
     body, err = _json_body()
     if err:
         return err
-    updated = db.reject_borrowing_request(borrowing_id, staff_user, str((body or {}).get("reason") or ""))
-    if not updated:
-        return _json_response({"error": "Borrowing record not found"}, 404)
-    return _json_response({"borrowing": updated})
+    try:
+        updated = db.reject_borrowing_request(borrowing_id, staff_user, str((body or {}).get("reason") or ""))
+        if not updated:
+            return _json_response({"error": "Borrowing record not found"}, 404)
+        return _json_response({"borrowing": updated})
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
+        return _json_response({"error": str(exc)}, 400)
 
 
 @app.post("/api/borrowings/<borrowing_id>/extend")
@@ -1176,22 +1202,23 @@ def api_remind_borrowing(borrowing_id: str) -> Response:
     if err:
         return err
     assert body is not None
-    notif = db.send_overdue_reminder(
-        borrowing_id,
-        admin_user=staff_user,
-        fine_amount=body.get("fineAmount"),
-        custom_body=body.get("body"),
-        category=body.get("category"),
-    )
-    if not notif:
-        return _json_response({"error": "Borrowing record not found"}, 404)
-    return _json_response({"notification": notif}, 201)
-
-
-# --- Admin-to-Student Messaging ---
+    try:
+        notif = db.send_overdue_reminder(
+            borrowing_id,
+            admin_user=staff_user,
+            fine_amount=body.get("fineAmount"),
+            custom_body=body.get("body"),
+            category=body.get("category"),
+        )
+        if not notif:
+            return _json_response({"error": "Borrowing record not found"}, 404)
+        return _json_response({"notification": notif}, 201)
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
+        return _json_response({"error": str(exc)}, 400)
 
 
 @app.post("/api/messages/send")
+@app.post("/api/admin/messages")
 def api_send_message() -> Response:
     staff_user, auth_err = _require_duty("Circulation Desk", "Reference & Student Support")
     if auth_err:
@@ -1202,7 +1229,7 @@ def api_send_message() -> Response:
         return err
     try:
         return _json_response({"message": db.send_student_message(staff_user, body or {})}, 201)
-    except ValueError as exc:
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 
 
@@ -1253,10 +1280,13 @@ def api_approve_verification(user_id: str) -> Response:
     staff_user, auth_err = _require_duty("Reference & Student Support")
     if auth_err:
         return auth_err
-    result = db.approve_student_verification(user_id, staff_user)
-    if not result:
-        return _json_response({"error": "Student registration not found"}, 404)
-    return _json_response(result)
+    try:
+        result = db.approve_student_verification(user_id, staff_user)
+        if not result:
+            return _json_response({"error": "Student registration not found"}, 404)
+        return _json_response(result)
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
+        return _json_response({"error": str(exc)}, 400)
 
 
 @app.post("/api/admin/verifications/<user_id>/reject")
@@ -1268,10 +1298,13 @@ def api_reject_verification(user_id: str) -> Response:
     if err:
         return err
     reason = str((body or {}).get("reason") or (body or {}).get("note") or "")
-    updated = db.reject_student_verification(user_id, staff_user, reason=reason)
-    if not updated:
-        return _json_response({"error": "Student registration not found"}, 404)
-    return _json_response({"user": updated})
+    try:
+        updated = db.reject_student_verification(user_id, staff_user, reason=reason)
+        if not updated:
+            return _json_response({"error": "Student registration not found"}, 404)
+        return _json_response({"user": updated})
+    except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
+        return _json_response({"error": str(exc)}, 400)
 
 
 @app.get("/api/admin/inquiries")
@@ -1338,6 +1371,14 @@ def api_update_staff_duty(user_id: str) -> Response:
 @app.route("/api/<path:_unknown>", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 def api_not_found(_unknown: str) -> Response:
     return _json_response({"error": "Endpoint not found"}, 404)
+
+
+@app.errorhandler(Exception)
+def handle_api_exception(exc: Exception) -> Any:
+    if request.path.startswith("/api/"):
+        app.logger.exception("API error on %s %s: %s", request.method, request.path, exc)
+        return _json_response({"error": str(exc) or "Server error while processing request"}, 500)
+    raise exc
 
 
 # --- Explicit HTML Page Routes, Static Files & SPA Catch-All ---

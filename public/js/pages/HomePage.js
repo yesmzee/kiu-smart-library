@@ -1018,7 +1018,6 @@ export async function renderHomePage(mount, navigate) {
       <button type="button" class="carousel-arrow next" id="hero-next" aria-label="Next slide">›</button>
       <div class="carousel-controls-bar">
         <div class="carousel-dots" role="group" aria-label="Slide navigation">${dotsHtml}</div>
-        <div class="carousel-counter" id="hero-slide-counter" aria-label="Slide counter">01 / ${String(HERO_SLIDES.length).padStart(2, "0")}</div>
       </div>
     </section>
 
@@ -1206,7 +1205,6 @@ export async function renderHomePage(mount, navigate) {
   const ctaRowEl = mount.querySelector("#hero-cta-row");
   const ctaEl = mount.querySelector("#hero-slide-cta");
   const ctaLabelEl = mount.querySelector("#hero-slide-cta-label");
-  const counterEl = mount.querySelector("#hero-slide-counter");
   const headlineGroup = mount.querySelector("#hero-headline-group");
 
   const searchWrap = mount.querySelector("#hero-search-wrap");
@@ -1311,10 +1309,6 @@ export async function renderHomePage(mount, navigate) {
     if (activeDot) {
       void activeDot.offsetWidth;
       activeDot.classList.add("active");
-    }
-
-    if (counterEl) {
-      counterEl.textContent = `${String(slideIdx + 1).padStart(2, "0")} / ${String(HERO_SLIDES.length).padStart(2, "0")}`;
     }
 
     const slide = HERO_SLIDES[slideIdx];

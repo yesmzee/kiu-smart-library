@@ -1318,40 +1318,42 @@ button, input, select {
 
 .carousel-controls-bar {
   position: absolute;
-  bottom: 18px;
+  bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 8;
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
 }
 
 .carousel-dots {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
 .carousel-dot {
   position: relative;
-  width: 34px;
-  height: 10px;
-  border-radius: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.25);
+  width: 28px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.28);
   cursor: pointer;
   padding: 0;
   overflow: hidden;
-  transition: background-color 0.2s ease, border-color 0.2s ease, width 0.2s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, width 0.25s ease;
 }
 
 .carousel-dot:hover {
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.44);
 }
 
 .carousel-dot.active {
-  width: 48px;
+  width: 56px;
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.28);
   border-color: rgba(253, 230, 138, 0.72);
 }
@@ -1359,6 +1361,7 @@ button, input, select {
 .carousel-dot-fill {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   background: #c59b27;
   transform-origin: left center;
   transform: scaleX(0);
@@ -1379,19 +1382,6 @@ button, input, select {
   to {
     transform: scaleX(1);
   }
-}
-
-.carousel-counter {
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #f8fafc;
-  font-variant-numeric: tabular-nums;
-  padding: 4px 9px;
-  border-radius: var(--ui-radius);
-  background: rgba(8, 18, 34, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.26);
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6757,14 +6747,13 @@ button, input, select {
   .carousel-arrow.next { right: 14px; }
   .carousel-controls-bar {
     bottom: 16px;
-    gap: 8px;
   }
   .carousel-dot {
     width: 22px;
-    height: 9px;
+    height: 8px;
   }
   .carousel-dot.active {
-    width: 34px;
+    width: 44px;
   }
 }
 
