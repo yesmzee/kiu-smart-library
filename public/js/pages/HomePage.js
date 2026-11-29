@@ -202,40 +202,35 @@ const RESOURCE_CARDS = [
     title: "Books",
     desc: "Campus shelf textbooks",
     href: "/books?type=Book",
-    image:
-      "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/books.jpg",
   },
   {
     type: "Notes",
     title: "Notes",
     desc: "Verified course notes",
     href: "/books?type=Notes",
-    image:
-      "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/notes.jpg",
   },
   {
     type: "Papers",
     title: "Papers",
     desc: "Past exam papers",
     href: "/books?type=Papers",
-    image:
-      "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/papers.jpg",
   },
   {
     type: "Research",
     title: "Research",
     desc: "Journals & theses",
     href: "/books?type=Research",
-    image:
-      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/research.jpg",
   },
   {
     type: "E-Book",
     title: "E-Books",
     desc: "Instant PDF books",
     href: "/books?type=E-Book",
-    image:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/ebooks.jpg",
   },
 ];
 
@@ -625,18 +620,18 @@ function openGlanceDetailModal(cardKey, model, triggerEl) {
 }
 
 const GLANCE_CARD_WINDOWS = [
-  [0.0, 0.32],
-  [0.14, 0.46],
-  [0.28, 0.6],
-  [0.42, 0.74],
+  [0.0, 0.34],
+  [0.18, 0.52],
+  [0.36, 0.7],
+  [0.54, 0.88],
 ];
 
 function setupStatsCounter(sectionEl, getModel) {
   if (!sectionEl) return null;
 
+  const gridEl = sectionEl.querySelector(".stats-band-grid") || sectionEl;
   const slots = Array.from(sectionEl.querySelectorAll(".stat-card-slot"));
   const cards = Array.from(sectionEl.querySelectorAll(".stat-photo-card"));
-  const counters = Array.from(sectionEl.querySelectorAll("[data-stat-key]"));
   const watermarks = Array.from(sectionEl.querySelectorAll(".stat-vector-watermark"));
   const canHoverTilt =
     typeof window !== "undefined" &&
@@ -671,10 +666,10 @@ function setupStatsCounter(sectionEl, getModel) {
   };
 
   const getScrollProgress = () => {
-    const rect = sectionEl.getBoundingClientRect();
+    const rect = gridEl.getBoundingClientRect();
     const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-    const startTop = vh * 0.96;
-    const endTop = Math.min(vh * 0.22, vh - rect.height * 0.8);
+    const startTop = vh * 0.82;
+    const endTop = vh * 0.22;
     if (rect.top >= startTop) return 0;
     if (rect.top <= endTop || startTop <= endTop) return 1;
     return Math.max(0, Math.min(1, (startTop - rect.top) / (startTop - endTop)));
@@ -686,7 +681,7 @@ function setupStatsCounter(sectionEl, getModel) {
     slotStates.forEach((st) => {
       st.progress = 1;
       st.slot.style.opacity = "1";
-      st.slot.style.transform = "translate3d(0, 0, 0)";
+      st.slot.style.transform = "translate3d(0, 0, 0) scale(1)";
       if (st.el) {
         const peak = Number(st.el.getAttribute("data-target") || 0);
         st.el.textContent = peak.toLocaleString("en-US");
@@ -705,10 +700,10 @@ function setupStatsCounter(sectionEl, getModel) {
       return;
     }
 
-    const rect = sectionEl.getBoundingClientRect();
+    const secRect = sectionEl.getBoundingClientRect();
     const vh = window.innerHeight || document.documentElement.clientHeight || 800;
     const sectionProgress = getScrollProgress();
-    sectionEl.classList.toggle("is-in-view", sectionProgress > 0.02);
+    sectionEl.classList.toggle("is-in-view", secRect.top < vh * 0.9 && secRect.bottom > 0);
 
     let needsMore = false;
     slotStates.forEach((st) => {
@@ -719,9 +714,11 @@ function setupStatsCounter(sectionEl, getModel) {
       const p = settled ? targetP : rawNext;
       st.progress = p;
       const eased = 1 - Math.pow(1 - p, 3);
+      const translateY = (40 * (1 - eased)).toFixed(2);
+      const scaleVal = (0.95 + 0.05 * eased).toFixed(4);
 
       st.slot.style.opacity = eased.toFixed(3);
-      st.slot.style.transform = `translate3d(0, ${(32 * (1 - eased)).toFixed(2)}px, 0)`;
+      st.slot.style.transform = `translate3d(0, ${translateY}px, 0) scale(${scaleVal})`;
 
       if (st.el) {
         const startVal = Number(st.el.getAttribute("data-start") || 0);
@@ -734,8 +731,8 @@ function setupStatsCounter(sectionEl, getModel) {
       }
     });
 
-    if (rect.bottom >= 0 && rect.top <= vh) {
-      const centerNorm = Math.max(-1, Math.min(1, ((rect.top + rect.height / 2) - vh / 2) / vh));
+    if (secRect.bottom >= 0 && secRect.top <= vh) {
+      const centerNorm = Math.max(-1, Math.min(1, ((secRect.top + secRect.height / 2) - vh / 2) / vh));
       const offsetY = (centerNorm * 16).toFixed(2);
       watermarks.forEach((w) => {
         w.style.transform = `translate3d(0, ${offsetY}px, 0)`;
@@ -878,11 +875,13 @@ export async function renderHomePage(mount, navigate) {
         <img src="${card.image}" alt="${escapeHtml(card.title)}" class="resource-ed-img" onerror="this.style.display='none'" />
         <div class="resource-ed-overlay" aria-hidden="true"></div>
         <div class="resource-ed-bottom">
-          <div class="resource-ed-title-row">
+          <div class="resource-ed-copy">
             <h3 class="resource-ed-title">${escapeHtml(card.title)}</h3>
-            <span class="resource-ed-hover-arrow" aria-hidden="true">→</span>
+            <p class="resource-ed-desc">${escapeHtml(card.desc)}</p>
           </div>
-          <p class="resource-ed-desc">${escapeHtml(card.desc)}</p>
+          <span class="resource-ed-hover-arrow" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </span>
         </div>
       </a>
     `
