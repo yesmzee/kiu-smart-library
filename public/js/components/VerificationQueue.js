@@ -1,5 +1,7 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "./Navbar.js";
+import { renderEmptyState, renderSkeletonCards } from "./PortalUI.js";
+import { formatDisplayDate } from "../../demo-data.js";
 
 function renderVerificationBadge(status) {
   const s = String(status || "Verified").trim();
@@ -106,7 +108,7 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
       </div>
 
       <div id="ver-cards-mount">
-        <p style="color:var(--text-muted); margin:0;">Loading verification queue...</p>
+        ${renderSkeletonCards(3)}
       </div>
     </div>
   `;
@@ -114,8 +116,19 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
   const cardsMount = bodyEl.querySelector("#ver-cards-mount");
   const searchInput = bodyEl.querySelector("#ver-search-input");
 
+  const resetFilters = () => {
+    filterState.q = "";
+    filterState.status = "Pending Verification";
+    if (searchInput) searchInput.value = "";
+    bodyEl.querySelectorAll("[data-ver-status]").forEach((p) => {
+      p.classList.toggle("is-active", p.getAttribute("data-ver-status") === "Pending Verification");
+    });
+    loadQueue();
+  };
+
   async function loadQueue() {
     if (!document.body.contains(bodyEl)) return;
+    cardsMount.innerHTML = renderSkeletonCards(3);
     try {
       const data = await store.listStudentVerifications({
         status: filterState.status,
@@ -134,13 +147,17 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
       setCnt("#ver-cnt-rejected", counts.rejected);
       setCnt("#ver-cnt-total", counts.total);
 
+      const hasFilters = Boolean(filterState.q || filterState.status !== "Pending Verification");
       if (!list.length) {
-        cardsMount.innerHTML = `
-          <div class="lms-empty-state">
-            <h3>No registrations in "${escapeHtml(filterState.status === "all" ? "All Students" : filterState.status)}"</h3>
-            <p>New student signups from <code>/signup</code> automatically appear under <strong>Pending Verification</strong>.</p>
-          </div>
-        `;
+        cardsMount.innerHTML = renderEmptyState({
+          icon: "shield",
+          title: `No registrations in "${escapeHtml(filterState.status === "all" ? "All Students" : filterState.status)}"`,
+          message: hasFilters
+            ? "Try clearing your search or status filter to review all student verification records."
+            : "New student signups from <code>/signup</code> automatically appear under <strong>Pending Verification</strong>.",
+          showClear: hasFilters,
+        });
+        cardsMount.querySelector("[data-clear-filters]")?.addEventListener("click", resetFilters);
         return;
       }
 
@@ -169,7 +186,7 @@ export async function renderStudentVerificationsView(bodyEl, shell, { onUpdated 
                         }
                       </div>
                     </div>
-                    <span class="ver-date-chip">Registered ${escapeHtml(stu.createdAt || "—")}</span>
+                    <span class="ver-date-chip kiu-date-cell">Registered ${escapeHtml(formatDisplayDate(stu.createdAt))}</span>
                   </div>
 
                   <div class="ver-meta-strip">

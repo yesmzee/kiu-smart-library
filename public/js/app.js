@@ -17,6 +17,7 @@ import {
 } from "./pages/AuthPages.js";
 
 const STAFF_ROUTES = new Set(["/students", "/borrowing", "/management", "/staff-portal"]);
+const PORTAL_ROUTES = new Set(["/student-profile", "/students", "/borrowing", "/management", "/staff-portal"]);
 const AUTH_ROUTES = new Set(["/login", "/signup", "/admin-login", "/admin-signup"]);
 
 function normalizePath(pathname) {
@@ -50,6 +51,7 @@ export async function navigate(targetUrl, { replace = false } = {}) {
     return;
   }
 
+  const wasPortal = PORTAL_ROUTES.has(normalizePath(window.location.pathname));
   const nextHref = `${path}${url.search}${url.hash}`;
   if (replace) {
     window.history.replaceState({}, "", nextHref);
@@ -57,7 +59,9 @@ export async function navigate(targetUrl, { replace = false } = {}) {
     window.history.pushState({}, "", nextHref);
   }
   await renderCurrentRoute();
-  scrollToTargetOrTop(url.hash);
+  if (!(wasPortal && PORTAL_ROUTES.has(path) && !url.hash)) {
+    scrollToTargetOrTop(url.hash);
+  }
 }
 
 async function renderCurrentRoute() {
@@ -113,10 +117,17 @@ async function renderCurrentRoute() {
   const footerMount = document.getElementById("footer-mount");
   if (AUTH_ROUTES.has(path)) {
     appShell?.classList.add("is-auth-standalone");
+    appShell?.classList.remove("is-portal-workspace");
     if (navbarMount) navbarMount.innerHTML = "";
+    if (footerMount) footerMount.innerHTML = "";
+  } else if (PORTAL_ROUTES.has(path)) {
+    appShell?.classList.remove("is-auth-standalone");
+    appShell?.classList.add("is-portal-workspace");
+    renderNavbar(path, navigate);
     if (footerMount) footerMount.innerHTML = "";
   } else {
     appShell?.classList.remove("is-auth-standalone");
+    appShell?.classList.remove("is-portal-workspace");
     renderNavbar(path, navigate);
     renderFooter(navigate);
   }

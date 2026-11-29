@@ -1,6 +1,7 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "./Navbar.js";
 import { getDownloadFormat, getResourceDownloadUrl, isPhysicalBook } from "../utils/covers.js";
+import { formatDisplayDate } from "../../demo-data.js";
 
 const NOTIF_FALLBACK_IMAGES = {
   "New Arrival": "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
@@ -36,10 +37,7 @@ export function getNotificationBadgeVariant(item) {
 }
 
 function formatModalDate(iso) {
-  if (!iso) return "";
-  const dt = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  return formatDisplayDate(iso);
 }
 
 function bindModalClose(mount, onClose) {
@@ -186,8 +184,12 @@ export function openBookModal(book, navigate, { onClose, onBookmarkChange, onBor
           <div class="detail-label">Author(s)</div>
           <div>${escapeHtml(book.author)}</div>
 
-          <div class="detail-label">ISBN</div>
-          <div><code>${escapeHtml(book.isbn)}</code></div>
+          ${
+            physical
+              ? `<div class="detail-label">ISBN</div>
+          <div><code>${escapeHtml(book.isbn || "—")}</code></div>`
+              : ""
+          }
 
           <div class="detail-label">Type</div>
           <div>${escapeHtml(book.resourceType || "Book")}</div>

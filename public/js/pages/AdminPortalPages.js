@@ -1,11 +1,13 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
+import { formatDisplayDate } from "../../demo-data.js";
 import {
   MESSAGE_CATEGORIES,
   SMART_MESSAGE_TEMPLATES,
   renderAdminSidebarShell,
 } from "../components/AdminSidebar.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
+import { renderEmptyState, renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
 import { renderManagementDashboardView } from "./ManagementDashboard.js";
 
 function renderRequestBadge(status) {
@@ -126,7 +128,7 @@ export async function renderBookRequestsQueueView(mount, bodyEl, shell) {
             </tr>
           </thead>
           <tbody id="adm-req-tbody">
-            <tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-muted);">Loading requests...</td></tr>
+            ${renderSkeletonTableRows(5, 5)}
           </tbody>
         </table>
       </div>
@@ -137,16 +139,34 @@ export async function renderBookRequestsQueueView(mount, bodyEl, shell) {
   const searchInput = bodyEl.querySelector("#adm-req-search");
   const statusSelect = bodyEl.querySelector("#adm-req-status");
 
+  const resetQueueFilters = () => {
+    filterState.q = "";
+    filterState.status = "";
+    if (searchInput) searchInput.value = "";
+    if (statusSelect) statusSelect.value = "";
+    loadQueue();
+  };
+
   async function loadQueue() {
     if (!document.body.contains(bodyEl)) return;
+    tbody.innerHTML = renderSkeletonTableRows(5, 5);
     try {
       const data = await store.listAdminBookRequests({
         status: filterState.status,
         q: filterState.q,
       });
       const list = data.requests || [];
+      const hasFilters = Boolean(filterState.q || filterState.status);
       if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:32px; color:var(--text-muted);">No matching book requests found.</td></tr>`;
+        tbody.innerHTML = renderTableEmptyState(5, {
+          icon: "clipboard",
+          title: hasFilters ? "No matching book requests found" : "No student book requests yet",
+          message: hasFilters
+            ? "Clear your search or status filter to inspect all book acquisition requests."
+            : "Student book acquisition requests submitted from their portal appear here.",
+          showClear: hasFilters,
+        });
+        tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetQueueFilters);
         return;
       }
 
@@ -168,7 +188,7 @@ export async function renderBookRequestsQueueView(mount, bodyEl, shell) {
                 </div>
               </td>
               <td style="max-width:240px;">
-                <div style="font-size:0.82rem; color:var(--text-main); font-weight:600;">${escapeHtml(req.createdAt || "—")}</div>
+                <div class="kiu-date-cell" style="font-size:0.82rem; color:var(--text-main); font-weight:600;">${escapeHtml(formatDisplayDate(req.createdAt))}</div>
                 <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(req.notes || "No student note")}</div>
               </td>
               <td>${renderRequestBadge(curStatus)}</td>
@@ -222,20 +242,14 @@ export async function renderBookRequestsQueueView(mount, bodyEl, shell) {
     filterState.status = statusSelect.value;
     loadQueue();
   });
-  bodyEl.querySelector("#adm-req-clear")?.addEventListener("click", () => {
-    filterState.q = "";
-    filterState.status = "";
-    if (searchInput) searchInput.value = "";
-    if (statusSelect) statusSelect.value = "";
-    loadQueue();
-  });
+  bodyEl.querySelector("#adm-req-clear")?.addEventListener("click", resetQueueFilters);
   mount.querySelector("#adm-refresh-req-btn")?.addEventListener("click", loadQueue);
 
   await loadQueue();
 }
 
 export async function renderMessagesCenterView(bodyEl, shell) {
-  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading Students &amp; Sent Messages Log...</p></div>`;
+  bodyEl.innerHTML = `<div class="portal-panel-box">${renderSkeletonList(4)}</div>`;
 
   let students = [];
   let sentMessages = [];
@@ -322,7 +336,11 @@ export async function renderMessagesCenterView(bodyEl, shell) {
         </div>
         ${
           !sentMessages.length
-            ? `<p style="color:var(--text-muted); margin:10px 0 0;">No messages dispatched yet.</p>`
+            ? renderEmptyState({
+                icon: "mail",
+                title: "No messages dispatched yet",
+                message: "Official pickup confirmations, due reminders, and fine notices sent above will log here.",
+              })
             : `
               <div class="lms-table-wrap br-table-shell">
                 <table class="lms-table">
@@ -341,7 +359,7 @@ export async function renderMessagesCenterView(bodyEl, shell) {
                       .map(
                         (m) => `
                         <tr>
-                          <td style="white-space:nowrap; font-size:0.82rem;">${escapeHtml(m.created_at || "")}</td>
+                          <td class="kiu-date-cell" style="font-size:0.82rem;">${escapeHtml(formatDisplayDate(m.created_at))}</td>
                           <td>
                             <strong>${escapeHtml(m.studentName || "Student")}</strong><br>
                             <code class="stu-id-badge">${escapeHtml(m.student_id_code || m.student_user_id)}</code>
@@ -436,7 +454,15 @@ async function renderStaffDutyManagerView(bodyEl, shell) {
     "Reference & Student Support",
   ];
 
-  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading KIU Library Personnel &amp; Duty Assignments...</p></div>`;
+  bodyEl.innerHTML = `
+    <div class="portal-panel-box">
+      <div class="lms-table-wrap br-table-shell">
+        <table class="lms-table">
+          <tbody>${renderSkeletonTableRows(4, 4)}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
 
   async function loadAndRender() {
     if (!document.body.contains(bodyEl)) return;

@@ -1082,6 +1082,38 @@ def api_return_borrowing() -> Response:
     return _json_response({"borrowing": updated})
 
 
+@app.post("/api/student/borrowings/<borrowing_id>/renew")
+def api_student_renew_borrowing(borrowing_id: str) -> Response:
+    user = _current_user()
+    if not user:
+        return _json_response({"error": "Authentication required"}, 401)
+    if user.get("role") != "student":
+        return _json_response({"error": "Student account required"}, 403)
+    try:
+        updated = db.renew_student_borrowing(borrowing_id, user)
+        if not updated:
+            return _json_response({"error": "Borrowing record not found"}, 404)
+        return _json_response({"borrowing": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.post("/api/student/borrowings/<borrowing_id>/return")
+def api_student_return_borrowing(borrowing_id: str) -> Response:
+    user = _current_user()
+    if not user:
+        return _json_response({"error": "Authentication required"}, 401)
+    if user.get("role") != "student":
+        return _json_response({"error": "Student account required"}, 403)
+    try:
+        updated = db.return_student_borrowing(borrowing_id, user)
+        if not updated:
+            return _json_response({"error": "Borrowing record not found"}, 404)
+        return _json_response({"borrowing": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
 @app.post("/api/borrowings/<borrowing_id>/approve")
 def api_approve_borrowing(borrowing_id: str) -> Response:
     staff_user, auth_err = _require_duty("Circulation Desk")

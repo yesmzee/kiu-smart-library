@@ -1,7 +1,9 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 import { openBookModal, openBookRequestModal } from "../components/BookModal.js";
-import { calculateOverdueFine } from "../../demo-data.js";
+import { renderEmptyState, renderSkeletonWorkspace } from "../components/PortalUI.js";
+import { calculateOverdueFine, formatDisplayDate } from "../../demo-data.js";
+import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
 import {
   getDownloadFormat,
   getResourceDownloadUrl,
@@ -47,46 +49,31 @@ function getInitials(fullName) {
   return (parts[0] || "KS").slice(0, 2).toUpperCase();
 }
 
-function getDaysBadge(item) {
-  const st = String(item.status || "").trim();
-  if (st === "Pending Approval") {
-    return `<span class="lms-countdown lms-countdown--warn">Awaiting Staff Approval</span>`;
-  }
-  const calc = calculateOverdueFine(item.dueDate, st, item.returnDate);
-  const daysRemaining = calc.daysRemaining;
-  if (calc.isOverdue) {
-    return `<span class="lms-countdown lms-countdown--danger">Overdue ${calc.overdueDays}d · Rs. ${calc.fine.toLocaleString("en-US")}</span>`;
-  }
-  if (daysRemaining === 0) {
-    return `<span class="lms-countdown lms-countdown--warn">Due today</span>`;
-  }
-  if (st === "Due Soon" || (daysRemaining !== null && daysRemaining <= 3)) {
-    return `<span class="lms-countdown lms-countdown--warn">${daysRemaining ?? 2} ${(daysRemaining ?? 2) === 1 ? "day" : "days"} left</span>`;
-  }
-  if (daysRemaining !== null) {
-    return `<span class="lms-countdown lms-countdown--ok">${daysRemaining} days left</span>`;
-  }
-  return `<span class="lms-countdown lms-countdown--ok">Ready / Active</span>`;
-}
-
-function renderStatusBadge(status, item = null) {
-  const s = String(status || "Active").trim();
+function renderMergedBorrowStatusBadge(item) {
+  const s = String(item.effectiveStatus || item.status || "Active").trim();
   if (s === "Pending Approval") {
-    return `<span class="status-badge status-pending-approval">Pending Approval</span>`;
+    return `<span class="status-badge status-pending-approval kiu-date-cell">Pending Approval</span>`;
   }
   if (s === "Rejected") {
-    return `<span class="status-badge status-overdue">Declined</span>`;
+    return `<span class="status-badge status-overdue kiu-date-cell">Declined</span>`;
   }
-  const label = s === "Active" && item?.pickup_status === "Online Request" ? "Ready for Pickup / Active" : s;
-  const variant =
-    s === "Overdue"
-      ? "status-overdue"
-      : s === "Due Soon"
-      ? "status-due-soon"
-      : s === "Returned"
-      ? "status-available"
-      : "status-active";
-  return `<span class="status-badge ${variant}">${escapeHtml(label)}</span>`;
+  if (s === "Returned") {
+    return `<span class="status-badge status-available kiu-date-cell">Returned</span>`;
+  }
+  const calc = calculateOverdueFine(item.dueDate, item.status, item.returnDate);
+  if (calc.isOverdue) {
+    return `<span class="status-badge status-overdue kiu-date-cell">Overdue · Rs. ${calc.fine.toLocaleString("en-US")}</span>`;
+  }
+  const daysRemaining = calc.daysRemaining;
+  if (daysRemaining === 0) {
+    return `<span class="status-badge status-due-soon kiu-date-cell">Due Today</span>`;
+  }
+  if (s === "Due Soon" || (daysRemaining !== null && daysRemaining <= 3)) {
+    const d = daysRemaining ?? 1;
+    return `<span class="status-badge status-due-soon kiu-date-cell">Due Soon · ${d} ${d === 1 ? "day" : "days"} left</span>`;
+  }
+  const suffix = daysRemaining !== null ? ` · ${daysRemaining} ${daysRemaining === 1 ? "day" : "days"} left` : "";
+  return `<span class="status-badge status-active kiu-date-cell">Active${suffix}</span>`;
 }
 
 function renderRequestProgress(status) {
@@ -138,14 +125,45 @@ const ICONS = {
 };
 
 export async function renderStudentProfilePage(mount, navigate) {
+  let isCollapsed = localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1";
+  const shellUser = store.user || {};
+  const shellInitials = getInitials(shellUser.fullName);
+
   mount.innerHTML = `
-    <section class="portal-loading-shell">
-      <div class="container" style="padding: 40px 24px 64px;">
-        <div class="card scaffold-card" style="text-align:center;">
-          <h2 style="margin-bottom:8px;">Loading Student Portal...</h2>
-          <p style="color:var(--text-muted); margin:0;">Fetching your borrowings, messages inbox, book requests, and bookmarks.</p>
+    <section class="portal-shell-page ${isCollapsed ? "is-sidebar-collapsed" : ""}" id="student-portal-shell">
+      <div class="portal-mobile-backdrop" id="portal-mobile-backdrop"></div>
+      <aside class="portal-sidebar" aria-label="Student Portal Navigation">
+        <div class="portal-sidebar-top">
+          <div class="portal-identity-box">
+            <div class="portal-avatar">${escapeHtml(shellInitials)}</div>
+            <div class="portal-identity-copy">
+              <div class="portal-identity-name">${escapeHtml(shellUser.fullName || "KIU Student")}</div>
+            </div>
+          </div>
         </div>
-      </div>
+        <div style="padding:16px; display:flex; flex-direction:column; gap:10px;" aria-hidden="true">
+          ${Array.from({ length: 6 })
+            .map(() => `<span class="kiu-skeleton" style="height:36px; border-radius:9px; opacity:0.22;"></span>`)
+            .join("")}
+        </div>
+      </aside>
+      <main class="portal-main-workspace">
+        <header class="portal-workspace-topbar">
+          <div class="portal-topbar-left">
+            <div>
+              <span class="portal-kicker">KIU Smart Library · Student Portal</span>
+              <h1 class="portal-page-heading">Overview</h1>
+            </div>
+          </div>
+          <div class="portal-topbar-right">
+            <span class="demo-data-badge">Demo data</span>
+            <a href="/books" class="btn btn-primary btn-sm" data-portal-nav="/books">Browse Catalog →</a>
+          </div>
+        </header>
+        <div class="portal-workspace-body">
+          ${renderSkeletonWorkspace()}
+        </div>
+      </main>
     </section>
   `;
 
@@ -171,8 +189,8 @@ export async function renderStudentProfilePage(mount, navigate) {
   if (!document.body.contains(mount)) return;
 
   let activeTab = getInitialTabFromUrl();
-  let isCollapsed = localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1";
   let mobileDrawerOpen = false;
+  let initialMotionDone = false;
 
   const syncStoreBadge = () => {
     const unread = Number(profileData?.stats?.unreadMessagesCount || 0);
@@ -185,14 +203,108 @@ export async function renderStudentProfilePage(mount, navigate) {
   };
   syncStoreBadge();
 
+  function renderLoanProgressBar(item) {
+    const calc = calculateOverdueFine(item.dueDate, item.status, item.returnDate);
+    if (calc.isOverdue) {
+      return `
+        <div class="loan-progress-wrap">
+          <div class="loan-progress-meta">
+            <span class="loan-progress-text is-red">${calc.overdueDays} ${calc.overdueDays === 1 ? "day" : "days"} overdue</span>
+          </div>
+          <div class="loan-progress-track" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+            <div class="loan-progress-fill loan-progress-fill--red" style="width:100%;"></div>
+          </div>
+        </div>
+      `;
+    }
+    const daysLeft = Math.max(0, Number(calc.daysRemaining ?? 14));
+    const pct = Math.min(100, Math.max(8, Math.round((daysLeft / 14) * 100)));
+    const tone = daysLeft > 3 ? "green" : "orange";
+    const label = daysLeft === 0 ? "Due today" : `${daysLeft} of 14 days left`;
+    return `
+      <div class="loan-progress-wrap">
+        <div class="loan-progress-meta">
+          <span class="loan-progress-text is-${tone}">${escapeHtml(label)}</span>
+        </div>
+        <div class="loan-progress-track" role="progressbar" aria-valuenow="${Math.min(14, daysLeft)}" aria-valuemin="0" aria-valuemax="14">
+          <div class="loan-progress-fill loan-progress-fill--${tone}" style="width:${pct}%;"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function openConfirmReturnModal(item) {
+    const modalMount = document.getElementById("modal-mount");
+    if (!modalMount) return;
+    modalMount.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stu-return-title">
+        <div class="modal-dialog br-modal-dialog" style="max-width:460px;">
+          <div class="br-modal-gold-strip" aria-hidden="true"></div>
+          <div class="br-modal-navy-head">
+            <div>
+              <span class="br-modal-kicker">Student Circulation Return</span>
+              <h2 id="stu-return-title">Confirm Book Return</h2>
+            </div>
+            <button type="button" class="modal-close modal-close--light" id="modal-close-btn" aria-label="Close">×</button>
+          </div>
+          <div class="br-modal-body" style="padding:20px 24px;">
+            <div id="stu-ret-err" class="alert alert-error auth-compact-alert" hidden></div>
+            <p style="margin:0 0 16px; color:var(--text-muted); font-size:0.9rem; line-height:1.6;">
+              Return <strong>${escapeHtml(item.bookTitle || item.bookId)}</strong> (<code>${escapeHtml(item.bookId)}</code>) to KIU Central Library? Shelf availability will immediately reset to <strong>Available</strong> and this record will move to your Borrowing History.
+            </p>
+            <div style="display:flex; justify-content:flex-end; gap:10px;">
+              <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+              <button type="button" class="btn btn-primary" id="stu-ret-confirm-btn">Confirm Return ✓</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+    const close = () => {
+      document.removeEventListener("keydown", onKey);
+      modalMount.innerHTML = "";
+    };
+    document.addEventListener("keydown", onKey);
+    modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+    modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+    modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => {
+      if (e.target.id === "modal-backdrop") close();
+    });
+
+    const confirmBtn = modalMount.querySelector("#stu-ret-confirm-btn");
+    const errEl = modalMount.querySelector("#stu-ret-err");
+    confirmBtn?.addEventListener("click", async () => {
+      if (errEl) errEl.hidden = true;
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Returning...";
+      try {
+        await store.returnStudentBorrowing(item.id);
+        profileData = await store.getStudentProfile();
+        syncStoreBadge();
+        close();
+        showToast(`Returned "${item.bookTitle || item.bookId}" — book is now Available on shelf.`);
+        renderPortal();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || "Could not complete return.";
+          errEl.hidden = false;
+        }
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Confirm Return ✓";
+      }
+    });
+  }
+
   function renderBorrowingsTable(items) {
     if (!items.length) {
       return `
         <div class="lms-empty-state">
           <div class="lms-empty-icon" aria-hidden="true">${ICONS.borrowings}</div>
           <h3>No active borrowed books or online bookings</h3>
-          <p>Browse our physical collection to click <strong>Borrow Online</strong> or view digital resources.</p>
-          <a href="/books" class="btn btn-primary" data-portal-nav="/books">Browse Books &amp; Resources →</a>
+          <p>Use <strong>Browse Catalog</strong> in the header to borrow physical books or view digital resources.</p>
         </div>
       `;
     }
@@ -203,15 +315,31 @@ export async function renderStudentProfilePage(mount, navigate) {
             <tr>
               <th>Resource</th>
               <th>Borrowed / Pickup</th>
-              <th>Due Date</th>
-              <th>Remaining / Fine</th>
+              <th>Due Date &amp; Loan Window</th>
               <th>Status</th>
+              <th style="text-align:right;">Actions</th>
             </tr>
           </thead>
           <tbody>
             ${items
-              .map(
-                (item) => `
+              .map((item) => {
+                const isPending = item.status === "Pending Approval";
+                const pickupCol = isPending
+                  ? item.issueDate
+                    ? `Pickup by ${formatDisplayDate(item.issueDate)}`
+                    : "—"
+                  : formatDisplayDate(item.issueDate);
+                const dueCol = isPending ? "—" : formatDisplayDate(item.dueDate);
+                const calc = calculateOverdueFine(item.dueDate, item.status, item.returnDate);
+                const isOverdue = Boolean(calc.isOverdue || item.isOverdue);
+                const renewedOnce = Number(item.renew_count || 0) >= 1;
+                const renewDisabled = isOverdue || renewedOnce;
+                const renewTitle = isOverdue
+                  ? "Overdue loans cannot be renewed"
+                  : renewedOnce
+                  ? "Maximum 1 renewal per loan reached"
+                  : "Renew loan (+7 days)";
+                return `
                 <tr>
                   <td>
                     <div class="lms-book-cell">
@@ -220,13 +348,35 @@ export async function renderStudentProfilePage(mount, navigate) {
                       ${item.pickup_note ? `<small style="color:var(--text-muted); font-size:0.78rem;">Note: ${escapeHtml(item.pickup_note)}</small>` : ""}
                     </div>
                   </td>
-                  <td>${escapeHtml(item.issueDate || "—")}</td>
-                  <td>${escapeHtml(item.dueDate || "—")}</td>
-                  <td>${getDaysBadge(item)}</td>
-                  <td>${renderStatusBadge(item.status, item)}</td>
+                  <td class="kiu-date-cell">${escapeHtml(pickupCol)}</td>
+                  <td>
+                    <div class="kiu-date-cell" style="font-weight:600;">${escapeHtml(dueCol)}</div>
+                    ${!isPending ? renderLoanProgressBar(item) : ""}
+                  </td>
+                  <td>${renderMergedBorrowStatusBadge(item)}</td>
+                  <td style="text-align:right; white-space:nowrap;">
+                    ${
+                      isPending
+                        ? `<span style="color:var(--text-muted); font-size:0.78rem;">Awaiting pickup</span>`
+                        : `<div class="admin-action-cluster" style="justify-content:flex-end;">
+                            <button
+                              type="button"
+                              class="admin-row-btn"
+                              data-stu-renew="${escapeHtml(item.id)}"
+                              title="${escapeHtml(renewTitle)}"
+                              ${renewDisabled ? "disabled" : ""}
+                            >${renewedOnce ? "Renewed" : "Renew +7d"}</button>
+                            <button
+                              type="button"
+                              class="admin-row-btn is-teal"
+                              data-stu-return="${escapeHtml(item.id)}"
+                            >Return</button>
+                          </div>`
+                    }
+                  </td>
                 </tr>
-              `
-              )
+              `;
+              })
               .join("")}
           </tbody>
         </table>
@@ -253,33 +403,41 @@ export async function renderStudentProfilePage(mount, navigate) {
     const initials = getInitials(user.fullName);
 
     const pendingOnlineList = activeBorrowings.filter((b) => b.status === "Pending Approval");
+    const overdueCount = Number(stats.overdueCount ?? activeBorrowings.filter((b) => b.isOverdue).length);
     const totalFineDue = activeBorrowings.reduce((acc, b) => acc + Number(b.calculatedFine || 0), 0);
+    const pendingCountVal = Number(stats.pendingOnlineCount || pendingOnlineList.length);
+    const activeCountVal = Number(stats.currentlyBorrowed || 0);
+    const msgCountVal = messages.length;
+    const hasOverdueAlert = overdueCount > 0 || totalFineDue > 0;
 
     const overviewHtml = `
       <div class="portal-kpi-grid">
-        <div class="portal-kpi-card portal-kpi-card--navy portal-kpi--exec">
+        <div class="portal-kpi-card portal-kpi-card--navy portal-kpi--exec ${activeCountVal === 0 ? "is-kpi-quiet" : ""}">
           <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.borrowings}</div>
           <div class="portal-kpi-label">Active Borrowed Books</div>
-          <div class="portal-kpi-value">${stats.currentlyBorrowed}</div>
+          <div class="portal-kpi-value">${activeCountVal}</div>
           <div class="portal-kpi-sub">${pendingOnlineList.length} pending online approval</div>
         </div>
-        <div class="portal-kpi-card portal-kpi-card--gold portal-kpi--exec">
+        <div class="portal-kpi-card portal-kpi-card--slate portal-kpi--exec ${pendingCountVal > 0 ? "is-kpi-gold" : "is-kpi-quiet"}">
           <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.requests}</div>
           <div class="portal-kpi-label">Pending Online Bookings</div>
-          <div class="portal-kpi-value">${stats.pendingOnlineCount || pendingOnlineList.length}</div>
+          <div class="portal-kpi-value">${pendingCountVal}</div>
           <div class="portal-kpi-sub">Awaiting staff confirmation</div>
         </div>
-        <div class="portal-kpi-card ${stats.unreadMessagesCount > 0 ? "portal-kpi-card--teal" : "portal-kpi-card--navy"} portal-kpi--exec">
+        <div class="portal-kpi-card portal-kpi-card--navy portal-kpi--exec ${msgCountVal === 0 ? "is-kpi-quiet" : ""}">
           <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.messages}</div>
           <div class="portal-kpi-label">Library Messages Inbox</div>
-          <div class="portal-kpi-value">${messages.length}</div>
+          <div class="portal-kpi-value">${msgCountVal}</div>
           <div class="portal-kpi-sub">${stats.unreadMessagesCount} unread notice${stats.unreadMessagesCount === 1 ? "" : "s"}</div>
         </div>
-        <div class="portal-kpi-card ${totalFineDue > 0 || stats.dueSoonOrOverdue > 0 ? "portal-kpi-card--danger" : "portal-kpi-card--teal"} portal-kpi--exec">
+        <div class="portal-kpi-card ${hasOverdueAlert ? "portal-kpi-card--danger" : "portal-kpi-card--slate is-kpi-quiet"} portal-kpi--exec">
           <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.history}</div>
-          <div class="portal-kpi-label">Due Alerts &amp; Fines</div>
-          <div class="portal-kpi-value">${totalFineDue > 0 ? `Rs. ${totalFineDue.toLocaleString("en-US")}` : stats.dueSoonOrOverdue}</div>
-          <div class="portal-kpi-sub">${totalFineDue > 0 ? `${stats.dueSoonOrOverdue} item(s) require attention` : "Rs. 50/day overdue policy"}</div>
+          <div class="portal-kpi-label">
+            Due Alerts &amp; Fines
+            <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>
+          </div>
+          <div class="portal-kpi-value portal-kpi-value--duo">${overdueCount} overdue · Rs. ${totalFineDue.toLocaleString("en-US")}</div>
+          <div class="portal-kpi-sub">${overdueCount > 0 ? `${stats.dueSoonOrOverdue} loan(s) require attention` : `${stats.dueSoonOrOverdue} due soon · All returns on time`}</div>
         </div>
       </div>
 
@@ -305,7 +463,11 @@ export async function renderStudentProfilePage(mount, navigate) {
           </div>
           ${
             !messages.length
-              ? `<p style="color:var(--text-muted); margin:8px 0 0;">No messages from library staff yet.</p>`
+              ? renderEmptyState({
+                  icon: "mail",
+                  title: "No library messages yet",
+                  message: "Official booking confirmations, due reminders, and staff notices will appear here.",
+                })
               : `<div class="portal-rich-msg-list">
                   ${messages
                     .slice(0, 4)
@@ -321,7 +483,7 @@ export async function renderStudentProfilePage(mount, navigate) {
                           </div>
                           <p class="portal-rich-msg-snippet">${escapeHtml(m.body)}</p>
                         </div>
-                        <span class="portal-rich-msg-time">${escapeHtml(m.created_at || "")}</span>
+                        <span class="portal-rich-msg-time kiu-date-cell">${escapeHtml(formatDisplayDate(m.created_at))}</span>
                       </button>
                     `
                     )
@@ -339,7 +501,6 @@ export async function renderStudentProfilePage(mount, navigate) {
             <h3>My Borrowings &amp; Online Bookings</h3>
             <p>Online requests show <strong>Pending Approval</strong> until confirmed by KIU library staff.</p>
           </div>
-          <a href="/books" class="btn btn-primary btn-sm" data-portal-nav="/books">+ Borrow Online</a>
         </div>
         ${renderBorrowingsTable(activeBorrowings)}
       </div>
@@ -381,7 +542,7 @@ export async function renderStudentProfilePage(mount, navigate) {
                             <span class="msg-cat-badge ${getMessageCategoryClass(m.category)}">${escapeHtml(m.category || "General")}</span>
                             ${fine > 0 ? `<span class="msg-fine-badge">Fine: Rs. ${fine.toLocaleString("en-US")}</span>` : ""}
                           </div>
-                          <span class="portal-msg-time">${escapeHtml(m.created_at || "")}</span>
+                          <span class="portal-msg-time kiu-date-cell">${escapeHtml(formatDisplayDate(m.created_at))}</span>
                         </div>
                         <h4 class="portal-msg-subject">${escapeHtml(m.subject)}</h4>
                         <p class="portal-msg-body">${escapeHtml(m.body)}</p>
@@ -445,7 +606,7 @@ export async function renderStudentProfilePage(mount, navigate) {
                             </div>
                           </td>
                           <td>${req.isbnEdition ? `<code>${escapeHtml(req.isbnEdition)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
-                          <td>${escapeHtml(req.createdAt || "—")}</td>
+                          <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(req.createdAt))}</td>
                           <td>${renderRequestProgress(req.status)}</td>
                         </tr>
                       `
@@ -466,7 +627,6 @@ export async function renderStudentProfilePage(mount, navigate) {
             <h3>Saved / Bookmarked Resources</h3>
             <p>Quick access to textbooks, e-books, notes, and research papers you saved.</p>
           </div>
-          <a href="/books" class="btn btn-outline btn-sm" data-portal-nav="/books">Explore Catalog →</a>
         </div>
         ${
           !bookmarks.length
@@ -475,7 +635,6 @@ export async function renderStudentProfilePage(mount, navigate) {
                 <div class="lms-empty-icon" aria-hidden="true">${ICONS.bookmarks}</div>
                 <h3>No saved bookmarks yet</h3>
                 <p>Bookmark textbooks and digital notes while browsing the catalog to save them here.</p>
-                <a href="/books" class="btn btn-primary" data-portal-nav="/books">Explore Catalog →</a>
               </div>
             `
             : `
@@ -568,9 +727,9 @@ export async function renderStudentProfilePage(mount, navigate) {
                             </div>
                           </td>
                           <td><code>${escapeHtml(item.bookId)}</code></td>
-                          <td>${escapeHtml(item.issueDate || "—")}</td>
-                          <td>${escapeHtml(item.returnDate || item.dueDate || "—")}</td>
-                          <td>${renderStatusBadge(item.status)}</td>
+                          <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(item.issueDate))}</td>
+                          <td class="kiu-date-cell">${escapeHtml(item.status === "Pending Approval" ? "—" : formatDisplayDate(item.returnDate || item.dueDate))}</td>
+                          <td>${renderMergedBorrowStatusBadge(item)}</td>
                         </tr>
                       `
                       )
@@ -659,13 +818,15 @@ export async function renderStudentProfilePage(mount, navigate) {
       </div>
     `;
 
+    const pendingRequestsCount = bookRequests.filter((r) => !["Done", "Fulfilled", "Declined"].includes(r.status)).length;
+    const actionBorrowCount = pendingOnlineList.length + overdueCount;
     const navItems = [
       { id: "overview", label: "Overview", icon: ICONS.overview, count: 0 },
-      { id: "borrowings", label: "My Borrowings & Bookings", icon: ICONS.borrowings, count: activeBorrowings.length },
-      { id: "messages", label: "Library Messages", icon: ICONS.messages, count: stats.unreadMessagesCount, highlight: true },
-      { id: "requests", label: "My Book Requests", icon: ICONS.requests, count: bookRequests.length },
-      { id: "bookmarks", label: "Saved Resources", icon: ICONS.bookmarks, count: bookmarks.length },
-      { id: "history", label: "Borrowing History", icon: ICONS.history, count: historyBorrowings.length },
+      { id: "borrowings", label: "My Borrowings & Bookings", icon: ICONS.borrowings, count: actionBorrowCount, highlight: actionBorrowCount > 0 },
+      { id: "messages", label: "Library Messages", icon: ICONS.messages, count: stats.unreadMessagesCount, highlight: stats.unreadMessagesCount > 0 },
+      { id: "requests", label: "My Book Requests", icon: ICONS.requests, count: pendingRequestsCount, highlight: pendingRequestsCount > 0 },
+      { id: "bookmarks", label: "Saved Resources", icon: ICONS.bookmarks, count: 0 },
+      { id: "history", label: "Borrowing History", icon: ICONS.history, count: 0 },
       { id: "settings", label: "Account & Settings", icon: ICONS.settings, count: 0 },
     ];
 
@@ -680,142 +841,182 @@ export async function renderStudentProfilePage(mount, navigate) {
     };
 
     const currentItem = navItems.find((n) => n.id === activeTab) || navItems[0];
+    const bodyHtml = tabContentMap[activeTab] || overviewHtml;
 
-    mount.innerHTML = `
-      <section class="portal-shell-page ${isCollapsed ? "is-sidebar-collapsed" : ""} ${mobileDrawerOpen ? "is-mobile-drawer-open" : ""}">
-        <div class="portal-mobile-backdrop" id="portal-mobile-backdrop"></div>
+    const existingShell = mount.querySelector("#student-portal-shell[data-student-shell-ready='1']");
+    if (!existingShell) {
+      mount.innerHTML = `
+        <section class="portal-shell-page ${isCollapsed ? "is-sidebar-collapsed" : ""} ${mobileDrawerOpen ? "is-mobile-drawer-open" : ""}" id="student-portal-shell" data-student-shell-ready="1">
+          <div class="portal-mobile-backdrop" id="portal-mobile-backdrop"></div>
 
-        <aside class="portal-sidebar" aria-label="Student Portal Navigation">
-          <div class="portal-sidebar-top">
-            <div class="portal-identity-box">
-              <div class="portal-avatar">${escapeHtml(initials)}</div>
-              <div class="portal-identity-copy">
-                <div class="portal-identity-name">${escapeHtml(user.fullName || "KIU Student")}</div>
-                <div class="portal-id-row">
-                  <code class="portal-id-code">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</code>
+          <aside class="portal-sidebar" aria-label="Student Portal Navigation">
+            <div class="portal-sidebar-top">
+              <div class="portal-identity-box">
+                <div class="portal-avatar" id="stu-shell-avatar">${escapeHtml(initials)}</div>
+                <div class="portal-identity-copy">
+                  <div class="portal-identity-name" id="stu-shell-name">${escapeHtml(user.fullName || "KIU Student")}</div>
+                  <div class="portal-id-row">
+                    <code class="portal-id-code" id="stu-shell-id">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</code>
+                  </div>
+                  <div class="portal-program-line">
+                    <span class="portal-active-dot" aria-hidden="true"></span>
+                    <span id="stu-shell-program">${escapeHtml(user.program || user.department || "Active Student")}</span>
+                  </div>
+                  ${user.email ? `<div class="portal-program-line" style="font-size:0.72rem; opacity:0.8; word-break:break-all;">${escapeHtml(user.email)}</div>` : ""}
                 </div>
-                <div class="portal-program-line">
-                  <span class="portal-active-dot" aria-hidden="true"></span>
-                  <span>${escapeHtml(user.program || user.department || "Active Student")}</span>
-                </div>
-                ${user.email ? `<div class="portal-program-line" style="font-size:0.72rem; opacity:0.8; word-break:break-all;">${escapeHtml(user.email)}</div>` : ""}
               </div>
-            </div>
-            <button type="button" class="portal-collapse-btn" id="portal-collapse-btn" title="${isCollapsed ? "Expand sidebar" : "Collapse sidebar"}" aria-label="Toggle sidebar">
-              ${ICONS.collapse}
-            </button>
-          </div>
-
-          <nav class="portal-nav-list">
-            ${navItems
-              .map(
-                (item) => `
-                <button
-                  type="button"
-                  class="portal-nav-item ${activeTab === item.id ? "is-active" : ""}"
-                  data-lms-tab="${item.id}"
-                  title="${escapeHtml(item.label)}"
-                >
-                  <span class="portal-nav-icon">${item.icon}</span>
-                  <span class="portal-nav-label">${escapeHtml(item.label)}</span>
-                  ${
-                    item.count > 0
-                      ? `<span class="portal-nav-badge ${item.highlight ? "is-unread" : ""}">${item.count}</span>`
-                      : ""
-                  }
-                </button>
-              `
-              )
-              .join("")}
-          </nav>
-
-          <div class="portal-sidebar-footer">
-            <a href="/books" class="portal-footer-catalog" data-portal-nav="/books">
-              <span>Browse Books Catalog</span>
-              <span>→</span>
-            </a>
-            <button type="button" class="portal-footer-logout" id="lms-logout-btn">Logout</button>
-          </div>
-        </aside>
-
-        <main class="portal-main-workspace">
-          <header class="portal-workspace-topbar">
-            <div class="portal-topbar-left">
-              <button type="button" class="portal-mobile-toggle" id="portal-mobile-toggle" aria-label="Open menu">
-                ${ICONS.menu}
-                <span>Menu</span>
+              <button type="button" class="portal-collapse-btn" id="portal-collapse-btn" title="${isCollapsed ? "Expand sidebar" : "Collapse sidebar"}" aria-label="Toggle sidebar">
+                ${ICONS.collapse}
               </button>
-              <div>
-                <span class="portal-kicker">KIU Smart Library · Student Portal</span>
-                <h1 class="portal-page-heading">${escapeHtml(currentItem.label)}</h1>
+            </div>
+
+            <nav class="portal-nav-list" id="student-sidebar-nav">
+              ${navItems
+                .map(
+                  (item) => `
+                  <button
+                    type="button"
+                    class="portal-nav-item ${activeTab === item.id ? "is-active" : ""}"
+                    data-lms-tab="${item.id}"
+                    title="${escapeHtml(item.label)}"
+                  >
+                    <span class="portal-nav-icon">${item.icon}</span>
+                    <span class="portal-nav-label">${escapeHtml(item.label)}</span>
+                    <span class="portal-nav-badge ${item.highlight ? "is-unread" : ""}" data-stu-badge="${item.id}" ${item.count > 0 ? "" : "hidden"}>${item.count}</span>
+                  </button>
+                `
+                )
+                .join("")}
+            </nav>
+
+            <div class="portal-sidebar-footer">
+              <a href="/books" class="portal-footer-catalog" data-portal-nav="/books">
+                <span>Browse Books Catalog</span>
+                <span>→</span>
+              </a>
+              <button type="button" class="portal-footer-logout" id="lms-logout-btn">Logout</button>
+            </div>
+          </aside>
+
+          <main class="portal-main-workspace">
+            <header class="portal-workspace-topbar">
+              <div class="portal-topbar-left">
+                <button type="button" class="portal-mobile-toggle" id="portal-mobile-toggle" aria-label="Open menu">
+                  ${ICONS.menu}
+                  <span>Menu</span>
+                </button>
+                <div>
+                  <span class="portal-kicker">KIU Smart Library · Student Portal</span>
+                  <h1 class="portal-page-heading" id="student-portal-heading">${escapeHtml(currentItem.label)}</h1>
+                </div>
               </div>
+              <div class="portal-topbar-right">
+                <span class="demo-data-badge">Demo data</span>
+                ${user.email ? `<span style="font-size:0.84rem; color:var(--text-muted);">${escapeHtml(user.email)}</span>` : ""}
+                <span class="portal-topbar-id">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</span>
+                <a href="/books" class="btn btn-primary btn-sm" data-portal-nav="/books">Browse Catalog →</a>
+              </div>
+            </header>
+
+            <div class="portal-workspace-body portal-view-enter" id="student-workspace-body">
+              ${bodyHtml}
             </div>
-            <div class="portal-topbar-right">
-              <span class="demo-data-badge">Demo data</span>
-              ${user.email ? `<span style="font-size:0.84rem; color:var(--text-muted);">${escapeHtml(user.email)}</span>` : ""}
-              <span class="portal-topbar-id">${escapeHtml(user.studentId || "2025-KIU-BS0000")}</span>
-              <a href="/books" class="btn btn-primary btn-sm" data-portal-nav="/books">Browse Catalog →</a>
-            </div>
-          </header>
+          </main>
+        </section>
+      `;
 
-          <div class="portal-workspace-body">
-            ${tabContentMap[activeTab] || overviewHtml}
-          </div>
-        </main>
-      </section>
-    `;
+      const shellEl = mount.querySelector("#student-portal-shell");
 
-    mount.querySelector("#portal-collapse-btn")?.addEventListener("click", () => {
-      isCollapsed = !isCollapsed;
-      localStorage.setItem(SIDEBAR_COLLAPSE_KEY, isCollapsed ? "1" : "0");
-      renderPortal();
-    });
-
-    mount.querySelector("#portal-mobile-toggle")?.addEventListener("click", () => {
-      mobileDrawerOpen = !mobileDrawerOpen;
-      renderPortal();
-    });
-
-    mount.querySelector("#portal-mobile-backdrop")?.addEventListener("click", () => {
-      mobileDrawerOpen = false;
-      renderPortal();
-    });
-
-    mount.querySelectorAll("[data-portal-nav]").forEach((el) => {
-      el.addEventListener("click", (e) => {
-        e.preventDefault();
-        navigate(el.getAttribute("data-portal-nav"));
+      mount.querySelector("#portal-collapse-btn")?.addEventListener("click", () => {
+        isCollapsed = !isCollapsed;
+        localStorage.setItem(SIDEBAR_COLLAPSE_KEY, isCollapsed ? "1" : "0");
+        shellEl?.classList.toggle("is-sidebar-collapsed", isCollapsed);
       });
-    });
 
-    const switchTab = (nextTab) => {
+      mount.querySelector("#portal-mobile-toggle")?.addEventListener("click", () => {
+        mobileDrawerOpen = !mobileDrawerOpen;
+        shellEl?.classList.toggle("is-mobile-drawer-open", mobileDrawerOpen);
+      });
+
+      mount.querySelector("#portal-mobile-backdrop")?.addEventListener("click", () => {
+        mobileDrawerOpen = false;
+        shellEl?.classList.remove("is-mobile-drawer-open");
+      });
+
+      mount.querySelectorAll(".portal-sidebar [data-portal-nav], .portal-workspace-topbar [data-portal-nav]").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          e.preventDefault();
+          navigate(el.getAttribute("data-portal-nav"));
+        });
+      });
+
+      mount.querySelectorAll("[data-lms-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-lms-tab")));
+      });
+
+      mount.querySelector("#lms-logout-btn")?.addEventListener("click", async () => {
+        await store.logout();
+        showToast("Signed out of your student account.");
+        navigate("/");
+      });
+    } else {
+      existingShell.classList.toggle("is-sidebar-collapsed", isCollapsed);
+      existingShell.classList.toggle("is-mobile-drawer-open", mobileDrawerOpen);
+
+      const progEl = existingShell.querySelector("#stu-shell-program");
+      if (progEl) progEl.textContent = user.program || user.department || "Active Student";
+
+      const headingEl = existingShell.querySelector("#student-portal-heading");
+      if (headingEl) headingEl.textContent = currentItem.label;
+
+      navItems.forEach((item) => {
+        const navBtn = existingShell.querySelector(`[data-lms-tab="${item.id}"]`);
+        navBtn?.classList.toggle("is-active", activeTab === item.id);
+        const badge = existingShell.querySelector(`[data-stu-badge="${item.id}"]`);
+        if (badge) {
+          badge.textContent = String(item.count || 0);
+          badge.hidden = Number(item.count || 0) <= 0;
+          badge.classList.toggle("is-unread", Boolean(item.highlight && item.count > 0));
+        }
+      });
+
+      const bodyEl = existingShell.querySelector("#student-workspace-body");
+      if (bodyEl) {
+        bodyEl.innerHTML = bodyHtml;
+        bodyEl.scrollTop = 0;
+        bodyEl.classList.remove("portal-view-enter");
+        void bodyEl.offsetWidth;
+        bodyEl.classList.add("portal-view-enter");
+      }
+    }
+
+    const bodyEl = mount.querySelector("#student-workspace-body") || mount;
+
+    function switchTab(nextTab) {
       activeTab = nextTab || "overview";
       mobileDrawerOpen = false;
       const url = new URL(window.location.href);
       url.searchParams.set("tab", activeTab);
       window.history.replaceState({}, "", `${url.pathname}${url.search}`);
       renderPortal();
-    };
+    }
 
-    mount.querySelectorAll("[data-lms-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => switchTab(btn.getAttribute("data-lms-tab")));
+    bodyEl.querySelectorAll("[data-portal-nav]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        navigate(el.getAttribute("data-portal-nav"));
+      });
     });
 
-    mount.querySelectorAll("[data-switch-tab]").forEach((btn) => {
+    bodyEl.querySelectorAll("[data-switch-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.getAttribute("data-switch-tab")));
     });
 
-    mount.querySelectorAll("[data-open-msg-tab]").forEach((btn) => {
+    bodyEl.querySelectorAll("[data-open-msg-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab("messages"));
     });
 
-    mount.querySelector("#lms-logout-btn")?.addEventListener("click", async () => {
-      await store.logout();
-      showToast("Signed out of your student account.");
-      navigate("/");
-    });
-
-    mount.querySelector("#portal-mark-all-read-btn")?.addEventListener("click", async () => {
+    bodyEl.querySelector("#portal-mark-all-read-btn")?.addEventListener("click", async () => {
       try {
         await store.markMessageRead("all");
         profileData = await store.getStudentProfile();
@@ -837,24 +1038,23 @@ export async function renderStudentProfilePage(mount, navigate) {
         syncStoreBadge();
         renderPortal();
       } catch {
-        // ignore transient read toggle failure
       }
     };
 
-    mount.querySelectorAll("[data-mark-read]").forEach((btn) => {
+    bodyEl.querySelectorAll("[data-mark-read]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
         markSingleRead(btn.getAttribute("data-mark-read"));
       });
     });
 
-    mount.querySelectorAll("[data-msg-card]").forEach((card) => {
+    bodyEl.querySelectorAll("[data-msg-card]").forEach((card) => {
       card.addEventListener("click", () => {
         markSingleRead(card.getAttribute("data-msg-card"));
       });
     });
 
-    mount.querySelector("#lms-new-request-btn")?.addEventListener("click", () => {
+    bodyEl.querySelector("#lms-new-request-btn")?.addEventListener("click", () => {
       openBookRequestModal({
         onSubmitted: async () => {
           profileData = await store.getStudentProfile();
@@ -865,7 +1065,7 @@ export async function renderStudentProfilePage(mount, navigate) {
     });
 
     const bmMap = new Map(bookmarks.map((b) => [b.id, b]));
-    mount.querySelectorAll("[data-bm-details]").forEach((btn) => {
+    bodyEl.querySelectorAll("[data-bm-details]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const book = bmMap.get(btn.getAttribute("data-bm-details"));
         if (!book) return;
@@ -884,7 +1084,7 @@ export async function renderStudentProfilePage(mount, navigate) {
       });
     });
 
-    mount.querySelectorAll("[data-remove-bm]").forEach((btn) => {
+    bodyEl.querySelectorAll("[data-remove-bm]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const bookId = btn.getAttribute("data-remove-bm");
         btn.disabled = true;
@@ -901,12 +1101,12 @@ export async function renderStudentProfilePage(mount, navigate) {
       });
     });
 
-    const settingsForm = mount.querySelector("#lms-settings-form");
+    const settingsForm = bodyEl.querySelector("#lms-settings-form");
     settingsForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const errBox = mount.querySelector("#lms-settings-error");
-      const okBox = mount.querySelector("#lms-settings-success");
-      const saveBtn = mount.querySelector("#lms-save-profile-btn");
+      const errBox = bodyEl.querySelector("#lms-settings-error");
+      const okBox = bodyEl.querySelector("#lms-settings-success");
+      const saveBtn = bodyEl.querySelector("#lms-save-profile-btn");
       if (errBox) errBox.hidden = true;
       if (okBox) okBox.hidden = true;
 

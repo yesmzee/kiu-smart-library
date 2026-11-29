@@ -591,6 +591,20 @@ class LibraryStore {
     });
   }
 
+  async renewStudentBorrowing(borrowingId) {
+    return this.request(`/api/student/borrowings/${encodeURIComponent(borrowingId)}/renew`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async returnStudentBorrowing(borrowingId) {
+    return this.request(`/api/student/borrowings/${encodeURIComponent(borrowingId)}/return`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
   async sendOverdueReminder(borrowingId, payload = {}) {
     return this.request(`/api/borrowings/${encodeURIComponent(borrowingId)}/remind`, {
       method: "POST",

@@ -1,6 +1,8 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 import { openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
+import { formatDisplayDate } from "../../demo-data.js";
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -30,21 +32,29 @@ function buildPageList(currentPage, totalPages) {
 function renderBorrowStatusBadge(status, item = null) {
   const s = String(status || "Active").trim();
   if (s === "Pending Approval") {
-    return `<span class="status-badge status-pending-approval">Pending Approval</span>`;
+    return `<span class="status-badge status-pending-approval kiu-date-cell">Pending Approval</span>`;
   }
   if (s === "Rejected") {
-    return `<span class="status-badge status-overdue">Declined</span>`;
+    return `<span class="status-badge status-overdue kiu-date-cell">Declined</span>`;
   }
-  const label = s === "Active" && item?.pickup_status === "Online Request" ? "Active (Confirmed)" : s;
-  const cls =
-    s === "Overdue"
-      ? "status-overdue"
-      : s === "Due Soon"
-      ? "status-due-soon"
-      : s === "Returned"
-      ? "status-available"
-      : "status-active";
-  return `<span class="status-badge ${cls}">${escapeHtml(label)}</span>`;
+  if (s === "Returned") {
+    return `<span class="status-badge status-available kiu-date-cell">Returned</span>`;
+  }
+  const calc = store.calculateFine(item?.dueDate, s, item?.returnDate);
+  if (calc.isOverdue || s === "Overdue") {
+    const fine = Number(item?.calculatedFine ?? calc.fine ?? 0);
+    return `<span class="status-badge status-overdue kiu-date-cell">Overdue · Rs. ${fine.toLocaleString("en-US")}</span>`;
+  }
+  const daysRem = item?.daysRemaining ?? calc.daysRemaining;
+  if (daysRem === 0) {
+    return `<span class="status-badge status-due-soon kiu-date-cell">Due Today</span>`;
+  }
+  if (s === "Due Soon" || (daysRem !== null && daysRem <= 3)) {
+    const d = daysRem ?? 1;
+    return `<span class="status-badge status-due-soon kiu-date-cell">Due Soon · ${d} ${d === 1 ? "day" : "days"} left</span>`;
+  }
+  const suffix = daysRem !== null ? ` · ${daysRem} ${daysRem === 1 ? "day" : "days"} left` : "";
+  return `<span class="status-badge status-active kiu-date-cell">Active${suffix}</span>`;
 }
 
 function bindModalClose(mount) {
@@ -127,13 +137,16 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
 
       <div class="br-kpi-card br-kpi--crimson">
         <div class="br-kpi-top">
-          <span class="br-kpi-label">Overdue Books</span>
+          <span class="br-kpi-label">
+            Due Alerts &amp; Fines
+            <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>
+          </span>
           <span class="br-kpi-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </span>
         </div>
-        <div class="br-kpi-value" id="br-stat-overdue">—</div>
-        <div class="br-kpi-sub">Rs. 50/day fine follow-up</div>
+        <div class="br-kpi-value portal-kpi-value--duo" id="br-stat-overdue">—</div>
+        <div class="br-kpi-sub">Follow-up alerts &amp; desk returns</div>
       </div>
 
       <div class="br-kpi-card br-kpi--emerald">
@@ -200,13 +213,15 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
         </div>
 
         <div class="br-meta-strip">
-          <div id="br-count-label" class="br-count-text">Loading circulation records...</div>
+          <div id="br-count-label" class="br-count-text"><span class="kiu-skeleton kiu-skeleton-line" style="width:190px; height:14px;"></span></div>
         </div>
 
         <div class="lms-table-wrap br-table-shell">
           <table class="lms-table br-data-table" id="br-table">
             <thead id="br-table-head"></thead>
-            <tbody id="br-table-body"></tbody>
+            <tbody id="br-table-body">
+              ${renderSkeletonTableRows(6, 5)}
+            </tbody>
           </table>
         </div>
 
@@ -298,12 +313,12 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
           <div class="br-modal-navy-head">
             <div>
               <span class="br-modal-kicker">Physical Shelf Circulation</span>
-              <h2>Loading Issue Interface...</h2>
+              <h2>Issue Book to Student</h2>
             </div>
             <button type="button" class="modal-close br-modal-close" id="modal-close-btn">×</button>
           </div>
           <div class="br-modal-body">
-            <p style="color:var(--text-muted); margin:0;">Loading active students and available physical books...</p>
+            ${renderSkeletonList(2)}
           </div>
         </div>
       </div>
@@ -517,12 +532,12 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
           <div class="br-modal-navy-head">
             <div>
               <span class="br-modal-kicker">Circulation Desk Check-In</span>
-              <h2>Loading Return Interface...</h2>
+              <h2>Process Book Return</h2>
             </div>
             <button type="button" class="modal-close br-modal-close" id="modal-close-btn">×</button>
           </div>
           <div class="br-modal-body">
-            <p style="color:var(--text-muted); margin:0;">Loading active &amp; overdue circulation records...</p>
+            ${renderSkeletonList(3)}
           </div>
         </div>
       </div>
@@ -733,8 +748,21 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
     });
   }
 
+  function resetFilters() {
+    state.q = "";
+    state.status = "";
+    state.date = "";
+    state.studentId = "";
+    state.page = 1;
+    if (searchInput) searchInput.value = "";
+    if (statusSelect) statusSelect.value = "";
+    if (dateInput) dateInput.value = "";
+    loadBorrowings();
+  }
+
   async function loadBorrowings() {
-    if (!document.body.contains(mount)) return;
+    if (!document.body.contains(workspaceBodyEl)) return;
+    tbody.innerHTML = renderSkeletonTableRows(state.tab === "current" ? 7 : 6, 5);
     try {
       const data = await store.listBorrowingsAdmin({
         tab: state.tab,
@@ -752,7 +780,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       mount.querySelector("#br-stat-active").textContent = String(stats.activeBorrowings ?? 0);
       mount.querySelector("#br-stat-duetoday").textContent = String(stats.dueToday ?? 0);
       mount.querySelector("#br-stat-pending").textContent = String(pendingOnlineTotal);
-      mount.querySelector("#br-stat-overdue").textContent = String(stats.overdue ?? 0);
+      mount.querySelector("#br-stat-overdue").textContent = `${stats.overdue ?? 0} overdue · Rs. ${Number(stats.totalOverdueFines ?? 0).toLocaleString("en-US")}`;
       mount.querySelector("#br-stat-returned").textContent = String(stats.returnedThisMonth ?? 0);
       mount.querySelector("#br-overdue-tab-count").textContent = String(stats.overdue ?? 0);
       const pendingTabBadge = mount.querySelector("#br-pending-tab-count");
@@ -793,7 +821,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
             <th>Student</th>
             <th>Book</th>
             <th>Due Date</th>
-            <th>Overdue &amp; Est. Fine</th>
+            <th>Status</th>
             <th style="text-align:right;">Actions</th>
           </tr>
         `;
@@ -822,31 +850,28 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
         `;
       }
 
+      const hasActiveFilters = Boolean(state.q || state.status || state.date || state.studentId);
+      const colSpan = state.tab === "current" ? 7 : 6;
       if (!records.length) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="7" style="text-align:center; padding:34px 16px;">
-              <div style="font-weight:700; margin-bottom:6px;">
-                ${
-                  state.tab === "pending"
-                    ? "No pending online borrow requests"
-                    : state.tab === "overdue"
-                    ? "No overdue books right now"
-                    : "No matching circulation records found"
-                }
-              </div>
-              <div style="font-size:0.86rem; color:var(--text-muted);">
-                ${
-                  state.tab === "pending"
-                    ? "New online student bookings from /books will appear here for staff confirmation."
-                    : state.tab === "overdue"
-                    ? "All borrowed textbooks are currently within their return window."
-                    : "Try adjusting your search query or status filters."
-                }
-              </div>
-            </td>
-          </tr>
-        `;
+        tbody.innerHTML = renderTableEmptyState(colSpan, {
+          icon: state.tab === "overdue" ? "shield" : "book",
+          title:
+            state.tab === "pending"
+              ? "No pending online borrow requests"
+              : state.tab === "overdue"
+              ? "No overdue books right now"
+              : "No matching circulation records found",
+          message:
+            hasActiveFilters
+              ? "Clear your search query or filter selections to see all circulation records."
+              : state.tab === "pending"
+              ? "New online student bookings from /books will appear here for staff confirmation."
+              : state.tab === "overdue"
+              ? "All borrowed textbooks are currently within their return window."
+              : "Active loans, returns, and online bookings will appear here.",
+          showClear: hasActiveFilters,
+        });
+        tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetFilters);
         renderPagination(1, 1);
         return;
       }
@@ -870,7 +895,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
                 </div>
               </td>
               <td style="max-width:240px;">
-                <div style="font-weight:600; font-size:0.86rem;">Pickup: ${escapeHtml(r.issueDate || "—")}</div>
+                <div class="kiu-date-cell" style="font-weight:600; font-size:0.86rem;">Pickup: ${escapeHtml(formatDisplayDate(r.issueDate))}</div>
                 <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.pickup_note || "Standard desk pickup")}</div>
               </td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus || r.status, r)}</td>
@@ -905,9 +930,9 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
                   <span>${escapeHtml(r.bookAuthor || r.bookIsbn || r.bookId)}</span>
                 </div>
               </td>
-              <td style="white-space:nowrap;">${escapeHtml(r.dueDate)}</td>
+              <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.dueDate))}</td>
               <td>
-                <span class="lms-countdown lms-countdown--danger">${overDays} ${overDays === 1 ? "day" : "days"} · Rs. ${estFine.toLocaleString("en-US")}</span>
+                <span class="status-badge status-overdue kiu-date-cell">Overdue · ${overDays}d · Rs. ${estFine.toLocaleString("en-US")}</span>
               </td>
               <td style="text-align:right; white-space:nowrap;">
                 <div class="admin-action-cluster">
@@ -925,7 +950,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
           .map(
             (r) => `
             <tr>
-              <td style="white-space:nowrap;">${escapeHtml(r.returnDate || r.issueDate)}</td>
+              <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.returnDate || r.issueDate))}</td>
               <td><code class="br-id-pill">${escapeHtml(r.id)}</code></td>
               <td>
                 <div class="lms-book-cell">
@@ -939,7 +964,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
                   <span>${escapeHtml(r.bookAuthor || r.bookIsbn || r.bookId)}</span>
                 </div>
               </td>
-              <td style="white-space:nowrap;">${escapeHtml(r.dueDate || "—")}</td>
+              <td class="kiu-date-cell">${escapeHtml(r.status === "Pending Approval" ? "—" : formatDisplayDate(r.dueDate))}</td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus || r.status, r)}</td>
             </tr>
           `
@@ -963,8 +988,8 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
                   <span>${escapeHtml(r.bookAuthor || r.bookIsbn || r.bookId)}</span>
                 </div>
               </td>
-              <td style="white-space:nowrap;">${escapeHtml(r.issueDate)}</td>
-              <td style="white-space:nowrap;">${escapeHtml(r.dueDate)}</td>
+              <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.issueDate))}</td>
+              <td class="kiu-date-cell">${escapeHtml(r.status === "Pending Approval" ? "—" : formatDisplayDate(r.dueDate))}</td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus || r.status, r)}</td>
               <td style="text-align:right; white-space:nowrap;">
                 <div class="admin-action-cluster">
@@ -1134,17 +1159,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
     state.page = 1;
     loadBorrowings();
   });
-  clearBtn?.addEventListener("click", () => {
-    state.q = "";
-    state.status = "";
-    state.date = "";
-    state.studentId = "";
-    state.page = 1;
-    if (searchInput) searchInput.value = "";
-    if (statusSelect) statusSelect.value = "";
-    if (dateInput) dateInput.value = "";
-    loadBorrowings();
-  });
+  clearBtn?.addEventListener("click", resetFilters);
 
   syncTabUi();
   await loadBorrowings();

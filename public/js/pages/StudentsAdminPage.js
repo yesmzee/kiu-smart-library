@@ -1,6 +1,8 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { TRASH_ICON, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { renderEmptyState, renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
+import { formatDisplayDate } from "../../demo-data.js";
 
 const DEFAULT_PROGRAMS = [
   "BS Artificial Intelligence",
@@ -175,7 +177,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
       <div class="br-workspace-body">
         <div class="br-meta-strip">
-          <div id="stu-count-label" class="br-count-text">Loading students...</div>
+          <div id="stu-count-label" class="br-count-text"><span class="kiu-skeleton kiu-skeleton-line" style="width:180px; height:14px;"></span></div>
         </div>
 
         <div class="lms-table-wrap br-table-shell">
@@ -188,11 +190,11 @@ export async function renderStudentsAdminPage(mount, navigate) {
                 <th>Department</th>
                 <th>Books Borrowed</th>
                 <th>Status</th>
-                <th style="text-align:right;">Actions</th>
+                <th style="text-align:right; width:112px;">Actions</th>
               </tr>
             </thead>
             <tbody id="stu-table-body">
-              <tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">Loading student directory...</td></tr>
+              ${renderSkeletonTableRows(7, 6)}
             </tbody>
           </table>
         </div>
@@ -213,6 +215,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
   const paginationEl = mount.querySelector("#stu-pagination");
 
   let openMenuClickCloser = null;
+  let openMenuKeyCloser = null;
   let lastFilterOptions = {
     departments: DEFAULT_DEPARTMENTS,
     programs: DEFAULT_PROGRAMS,
@@ -424,10 +427,10 @@ export async function renderStudentsAdminPage(mount, navigate) {
       <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true">
         <div class="modal-dialog" style="max-width:640px;">
           <div class="modal-header">
-            <h2>Loading Student Record...</h2>
+            <h2>Student Circulation Record</h2>
             <button type="button" class="modal-close" id="modal-close-btn">×</button>
           </div>
-          <p style="color:var(--text-muted);">Fetching profile and circulation history from SQLite...</p>
+          ${renderSkeletonList(3)}
         </div>
       </div>
     `;
@@ -464,7 +467,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
               <div class="detail-label">Semester</div>
               <div>${escapeHtml(u.semester || "—")}</div>
               <div class="detail-label">Member Since</div>
-              <div>${escapeHtml(u.createdAt || "—")}</div>
+              <div class="kiu-date-cell">${escapeHtml(formatDisplayDate(u.createdAt))}</div>
             </div>
 
             <div class="admin-view-section">
@@ -473,7 +476,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
                 activeList.length
                   ? `<ul class="admin-mini-list">${activeList
                       .map(
-                        (b) => `<li><strong>${escapeHtml(b.bookTitle || b.bookId)}</strong> <span>Due ${escapeHtml(b.dueDate)} · ${escapeHtml(b.status)}</span></li>`
+                        (b) => `<li><strong>${escapeHtml(b.bookTitle || b.bookId)}</strong> <span class="kiu-date-cell">${b.status === "Pending Approval" ? `Pickup by ${escapeHtml(formatDisplayDate(b.issueDate))}` : `Due ${escapeHtml(formatDisplayDate(b.dueDate))}`} · ${escapeHtml(b.status)}</span></li>`
                       )
                       .join("")}</ul>`
                   : `<p class="admin-mini-empty">No active borrowed books.</p>`
@@ -486,7 +489,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
                 historyList.length
                   ? `<ul class="admin-mini-list">${historyList
                       .map(
-                        (b) => `<li><strong>${escapeHtml(b.bookTitle || b.bookId)}</strong> <span>Returned ${escapeHtml(b.returnDate || b.dueDate)}</span></li>`
+                        (b) => `<li><strong>${escapeHtml(b.bookTitle || b.bookId)}</strong> <span class="kiu-date-cell">Returned ${escapeHtml(formatDisplayDate(b.returnDate || b.dueDate))}</span></li>`
                       )
                       .join("")}</ul>`
                   : `<p class="admin-mini-empty">No returned book history yet.</p>`
@@ -525,7 +528,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
           </p>
           <div style="display:flex; justify-content:flex-end; gap:10px;">
             <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-            <button type="button" class="btn admin-btn-danger" id="confirm-del-stu-btn">Delete Student</button>
+            <button type="button" class="btn admin-btn-danger" id="confirm-del-stu-btn">${TRASH_ICON}<span>Delete Student</span></button>
           </div>
         </div>
       </div>
@@ -549,7 +552,8 @@ export async function renderStudentsAdminPage(mount, navigate) {
   }
 
   async function loadStudents() {
-    if (!document.body.contains(mount)) return;
+    if (!document.body.contains(workspaceBodyEl)) return;
+    tbody.innerHTML = renderSkeletonTableRows(7, 6);
     try {
       const data = await store.listStudentsAdmin({
         q: state.q,
@@ -587,17 +591,20 @@ export async function renderStudentsAdminPage(mount, navigate) {
         countLabel.textContent = `Showing ${startIdx}–${endIdx} of ${total} registered students`;
       }
 
+      const hasActiveFilters = Boolean(
+        state.q || state.department || state.program || state.semester || state.status
+      );
+
       if (!students.length) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="7" style="text-align:center; padding:34px 16px;">
-              <div style="font-weight:700; margin-bottom:6px;">No students matched your filters</div>
-              <div style="font-size:0.86rem; color:var(--text-muted); margin-bottom:14px;">Try clearing your search or filter selections.</div>
-              <button type="button" class="btn btn-outline btn-sm" id="stu-empty-clear">Reset Filters</button>
-            </td>
-          </tr>
-        `;
-        tbody.querySelector("#stu-empty-clear")?.addEventListener("click", resetFilters);
+        tbody.innerHTML = renderTableEmptyState(7, {
+          icon: "users",
+          title: hasActiveFilters ? "No students matched your filters" : "No student records yet",
+          message: hasActiveFilters
+            ? "Try adjusting or clearing your search query and academic filters."
+            : "Add a KIU student account to start managing circulation and enrollments.",
+          showClear: hasActiveFilters,
+        });
+        tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetFilters);
         renderPagination(1, 1);
         return;
       }
@@ -621,16 +628,24 @@ export async function renderStudentsAdminPage(mount, navigate) {
             <td>${renderStudentStatusBadge(s.displayStatus)}</td>
             <td style="text-align:right; white-space:nowrap;">
               <div class="admin-action-cluster">
-                <button type="button" class="admin-row-btn is-gold" data-stu-msg="${escapeHtml(s.id)}">✉ Message</button>
                 <button type="button" class="admin-row-btn" data-stu-view="${escapeHtml(s.id)}">View</button>
-                <button type="button" class="admin-row-btn" data-stu-edit="${escapeHtml(s.id)}">Edit</button>
                 <div class="admin-more-wrap" data-stu-more-wrap="${escapeHtml(s.id)}">
-                  <button type="button" class="admin-row-btn admin-row-btn--more" data-stu-more-btn="${escapeHtml(s.id)}">More ▾</button>
-                  <div class="admin-more-menu" hidden>
-                    <button type="button" class="admin-more-item" data-stu-toggle="${escapeHtml(s.id)}">
-                      ${s.status === "Active" ? "Mark Inactive" : "Activate Account"}
+                  <button
+                    type="button"
+                    class="admin-row-btn admin-row-btn--kebab"
+                    data-stu-more-btn="${escapeHtml(s.id)}"
+                    aria-label="More actions for ${escapeHtml(s.fullName)}"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                  >⋯</button>
+                  <div class="admin-more-menu admin-more-menu--floating" role="menu" hidden>
+                    <button type="button" class="admin-more-item" role="menuitem" data-stu-msg="${escapeHtml(s.id)}">✉ Message</button>
+                    <button type="button" class="admin-more-item" role="menuitem" data-stu-edit="${escapeHtml(s.id)}">✎ Edit</button>
+                    <button type="button" class="admin-more-item" role="menuitem" data-stu-toggle="${escapeHtml(s.id)}">
+                      ${s.status === "Active" ? "Deactivate" : "Activate"}
                     </button>
-                    <button type="button" class="admin-more-item is-danger" data-stu-delete="${escapeHtml(s.id)}">
+                    <div class="admin-more-divider"></div>
+                    <button type="button" class="admin-more-item is-danger" role="menuitem" data-stu-delete="${escapeHtml(s.id)}">
                       Delete Student
                     </button>
                   </div>
@@ -644,8 +659,18 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
       const stuMap = new Map(students.map((s) => [s.id, s]));
 
+      const closeAllMenus = () => {
+        tbody.querySelectorAll(".admin-more-menu").forEach((m) => {
+          m.hidden = true;
+        });
+        tbody.querySelectorAll("[data-stu-more-btn]").forEach((b) => {
+          b.setAttribute("aria-expanded", "false");
+        });
+      };
+
       tbody.querySelectorAll("[data-stu-msg]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-msg"));
           if (!s) return;
           openSendMessageModal({
@@ -661,6 +686,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
       tbody.querySelectorAll("[data-stu-view]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-view"));
           if (s) openViewStudentModal(s);
         });
@@ -668,22 +694,20 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
       tbody.querySelectorAll("[data-stu-edit]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-edit"));
           if (s) openAddOrEditStudentModal(s);
         });
       });
 
-      const closeAllMenus = () => {
-        tbody.querySelectorAll(".admin-more-menu").forEach((m) => {
-          m.hidden = true;
-        });
-      };
-
       if (openMenuClickCloser) {
         document.removeEventListener("click", openMenuClickCloser);
       }
+      if (openMenuKeyCloser) {
+        document.removeEventListener("keydown", openMenuKeyCloser);
+      }
       openMenuClickCloser = (e) => {
-        if (!document.body.contains(mount)) {
+        if (!document.body.contains(tbody)) {
           document.removeEventListener("click", openMenuClickCloser);
           openMenuClickCloser = null;
           return;
@@ -692,7 +716,18 @@ export async function renderStudentsAdminPage(mount, navigate) {
           closeAllMenus();
         }
       };
+      openMenuKeyCloser = (e) => {
+        if (!document.body.contains(tbody)) {
+          document.removeEventListener("keydown", openMenuKeyCloser);
+          openMenuKeyCloser = null;
+          return;
+        }
+        if (e.key === "Escape") {
+          closeAllMenus();
+        }
+      };
       document.addEventListener("click", openMenuClickCloser);
+      document.addEventListener("keydown", openMenuKeyCloser);
 
       tbody.querySelectorAll("[data-stu-more-btn]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
@@ -701,12 +736,24 @@ export async function renderStudentsAdminPage(mount, navigate) {
           const menu = wrap?.querySelector(".admin-more-menu");
           const wasHidden = menu ? menu.hidden : true;
           closeAllMenus();
-          if (menu) menu.hidden = !wasHidden;
+          if (menu && wasHidden) {
+            menu.hidden = false;
+            btn.setAttribute("aria-expanded", "true");
+            const rect = btn.getBoundingClientRect();
+            const menuW = 196;
+            const menuH = menu.offsetHeight || 168;
+            const leftPos = Math.max(10, Math.min(window.innerWidth - menuW - 10, rect.right - menuW));
+            const openAbove = rect.bottom + menuH + 10 > window.innerHeight && rect.top - menuH - 6 > 10;
+            const topPos = openAbove ? rect.top - menuH - 6 : rect.bottom + 6;
+            menu.style.left = `${leftPos}px`;
+            menu.style.top = `${topPos}px`;
+          }
         });
       });
 
       tbody.querySelectorAll("[data-stu-toggle]").forEach((btn) => {
         btn.addEventListener("click", async () => {
+          closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-toggle"));
           if (!s) return;
           const nextStatus = s.status === "Active" ? "Inactive" : "Active";

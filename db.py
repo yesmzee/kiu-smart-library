@@ -1231,7 +1231,8 @@ def _init_postgres_db(conn: Any) -> None:
             status TEXT NOT NULL CHECK(status IN ('Pending Approval', 'Active', 'Due Soon', 'Overdue', 'Returned', 'Rejected')),
             pickup_note TEXT DEFAULT '',
             pickup_status TEXT DEFAULT 'Collected',
-            fine_amount DOUBLE PRECISION NOT NULL DEFAULT 0
+            fine_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+            renew_count INTEGER NOT NULL DEFAULT 0
         )
         """,
         """
@@ -1316,6 +1317,7 @@ def _init_postgres_db(conn: Any) -> None:
         "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS staff_note TEXT DEFAULT ''",
         "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS resolved_by TEXT DEFAULT ''",
         "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS resolved_at TEXT DEFAULT ''",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS renew_count INTEGER NOT NULL DEFAULT 0",
         "CREATE INDEX IF NOT EXISTS idx_books_cat_type ON books(category, resourceType)",
         "CREATE INDEX IF NOT EXISTS idx_books_status ON books(status)",
         "CREATE INDEX IF NOT EXISTS idx_books_added ON books(addedAt DESC, id DESC)",
@@ -1457,6 +1459,7 @@ def init_db() -> None:
                 pickup_note TEXT DEFAULT '',
                 pickup_status TEXT DEFAULT 'Collected',
                 fine_amount REAL NOT NULL DEFAULT 0,
+                renew_count INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (bookId) REFERENCES books(id) ON DELETE CASCADE
             );
 
@@ -1577,6 +1580,8 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE borrowings ADD COLUMN pickup_status TEXT DEFAULT 'Collected'")
             if "fine_amount" not in br_cols:
                 conn.execute("ALTER TABLE borrowings ADD COLUMN fine_amount REAL NOT NULL DEFAULT 0")
+            if "renew_count" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN renew_count INTEGER NOT NULL DEFAULT 0")
 
         # Safe migration for book_requests table (Received / Under Processing / Done / Declined)
         req_sql_row = conn.execute(
@@ -2517,7 +2522,7 @@ def _build_books_where(
             where += " AND LOWER(TRIM(resourceType)) = 'book' AND LOWER(TRIM(status)) = 'available'"
         elif status_lower in ("borrowed_physical", "borrowed (physical books)"):
             where += " AND LOWER(TRIM(resourceType)) = 'book' AND LOWER(TRIM(status)) = 'borrowed'"
-        elif status_lower in ("downloadable", "downloadable (digital)"):
+        elif status_lower in ("digital", "downloadable", "downloadable (digital)"):
             where += " AND LOWER(TRIM(resourceType)) IN ('e-book', 'notes', 'papers', 'research')"
         else:
             where += " AND LOWER(TRIM(status)) = LOWER(?)"
@@ -2541,6 +2546,10 @@ def list_books(
         sql += " ORDER BY LOWER(title) ASC, id ASC"
     elif sort == "title_desc":
         sql += " ORDER BY LOWER(title) DESC, id DESC"
+    elif sort == "category":
+        sql += " ORDER BY LOWER(category) ASC, LOWER(title) ASC, id ASC"
+    elif sort == "status":
+        sql += " ORDER BY LOWER(status) ASC, LOWER(title) ASC, id ASC"
     else:
         sql += " ORDER BY addedAt DESC, id DESC"
 
@@ -3262,6 +3271,7 @@ def list_borrowings_admin(
     pending_online_count = 0
     due_today_count = 0
     overdue_count = 0
+    total_overdue_fines = 0.0
     returned_month_count = 0
 
     for r in rows:
@@ -3287,6 +3297,7 @@ def list_borrowings_admin(
             if is_over:
                 eff_status = "Overdue"
                 overdue_count += 1
+                total_overdue_fines += fine_val
             elif days_rem is not None and days_rem <= 2:
                 eff_status = "Due Soon"
             else:
@@ -3369,6 +3380,7 @@ def list_borrowings_admin(
             "pendingOnlineCount": pending_online_count,
             "dueToday": due_today_count,
             "overdue": overdue_count,
+            "totalOverdueFines": round(total_overdue_fines, 2),
             "returnedThisMonth": returned_month_count,
             "pendingBookRequestsCount": pending_req_count,
         },
@@ -3485,6 +3497,87 @@ def extend_borrowing_due_date(borrowing_id: str, days: int = 7, new_due_date: st
             (next_due, next_status, bid),
         )
         conn.execute("UPDATE books SET status = 'Borrowed' WHERE id = ?", (existing["bookId"],))
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        return dict(row)
+
+
+def renew_student_borrowing(borrowing_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
+    bid = str(borrowing_id or "").strip()
+    sid = str((user or {}).get("studentId") or "").strip()
+    if not bid or not sid:
+        raise ValueError("Borrowing ID and student identity are required")
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM borrowings WHERE id = ?", (bid,)).fetchone()
+        if not existing:
+            return None
+        if str(existing["studentId"] or "").strip().upper() != sid.upper():
+            raise ValueError("You can only renew your own borrowed books")
+        st = str(existing["status"] or "").strip()
+        if st in ("Pending Approval", "Returned", "Rejected"):
+            raise ValueError("Only active borrowed books can be renewed")
+        _, _, _, is_over = _compute_borrowing_metrics(
+            existing["dueDate"], st, existing["returnDate"]
+        )
+        if is_over or st == "Overdue":
+            raise ValueError("Overdue books cannot be renewed. Please return the book to KIU Central Library.")
+        if int(existing["renew_count"] or 0) >= 1:
+            raise ValueError("Maximum 1 renewal per loan has already been used")
+        today_d = datetime.now(timezone.utc).date()
+        try:
+            cur_d = datetime.strptime(str(existing["dueDate"])[:10], "%Y-%m-%d").date()
+        except ValueError:
+            cur_d = today_d
+        next_due = (max(today_d, cur_d) + timedelta(days=7)).strftime("%Y-%m-%d")
+        rem = _compute_days_remaining(next_due)
+        next_status = "Due Soon" if rem is not None and rem <= 3 else "Active"
+        conn.execute(
+            "UPDATE borrowings SET dueDate = ?, status = ?, renew_count = COALESCE(renew_count, 0) + 1 WHERE id = ?",
+            (next_due, next_status, bid),
+        )
+        row = conn.execute(
+            """
+            SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
+                   u.fullName AS studentName
+            FROM borrowings b
+            LEFT JOIN books bk ON b.bookId = bk.id
+            LEFT JOIN users u ON b.studentId = u.studentId
+            WHERE b.id = ?
+            """,
+            (bid,),
+        ).fetchone()
+        return dict(row)
+
+
+def return_student_borrowing(borrowing_id: str, user: dict[str, Any]) -> dict[str, Any] | None:
+    bid = str(borrowing_id or "").strip()
+    sid = str((user or {}).get("studentId") or "").strip()
+    if not bid or not sid:
+        raise ValueError("Borrowing ID and student identity are required")
+    today_str = _utc_today()
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM borrowings WHERE id = ?", (bid,)).fetchone()
+        if not existing:
+            return None
+        if str(existing["studentId"] or "").strip().upper() != sid.upper():
+            raise ValueError("You can only return your own borrowed books")
+        st = str(existing["status"] or "").strip()
+        if st in ("Pending Approval", "Returned", "Rejected"):
+            raise ValueError("Only active borrowed books can be returned")
+        conn.execute(
+            "UPDATE borrowings SET status = 'Returned', returnDate = ? WHERE id = ?",
+            (today_str, bid),
+        )
+        conn.execute("UPDATE books SET status = 'Available' WHERE id = ?", (existing["bookId"],))
         row = conn.execute(
             """
             SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,

@@ -1,9 +1,11 @@
 import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { TRASH_ICON, openConfirmDeleteModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
+import { renderEmptyState, renderSkeletonCards, renderSkeletonTableRows, renderSkeletonWorkspace, renderTableEmptyState } from "../components/PortalUI.js";
 import { renderBookRequestsQueueView, renderMessagesCenterView } from "./AdminPortalPages.js";
 import { renderBorrowingWorkbench } from "./BorrowingAdminPage.js";
+import { formatDisplayDate } from "../../demo-data.js";
 
 const KPI_SVGS = {
   book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
@@ -209,7 +211,7 @@ export async function renderStaffPortalPage(mount, navigate) {
 }
 
 async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
-  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading ${escapeHtml(duty)} workspace...</p></div>`;
+  bodyEl.innerHTML = renderSkeletonWorkspace();
 
   let analytics = null;
   try {
@@ -230,7 +232,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     kpiCards = [
       { tone: "gold", label: "Online Borrow Requests", value: s.pendingOnlineBookings || 0, sub: "Awaiting pickup confirmation", svg: KPI_SVGS.clock },
       { tone: "navy", label: "Active Circulation", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
-      { tone: s.overdueBorrowings > 0 ? "danger" : "teal", label: "Overdue Books & Fines", value: s.overdueBorrowings || 0, sub: `Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")} est. (Rs. 50/day)`, svg: KPI_SVGS.alert },
+      { tone: s.overdueBorrowings > 0 ? "danger" : "teal", label: `Due Alerts & Fines <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>`, value: `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`, sub: Number(s.overdueBorrowings || 0) > 0 ? "Overdue notice follow-up needed" : "All active loans within due date", svg: KPI_SVGS.alert, isHtmlLabel: true, duo: true },
       { tone: "teal", label: "Student Inbox Notices", value: s.sentMessages || 0, sub: "Direct pickup & fine alerts", svg: KPI_SVGS.mail },
     ];
   } else if (duty === "Technical & Cataloging") {
@@ -257,7 +259,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
         <div class="staff-duty-banner-copy">
           <div class="staff-duty-badge-row">
             <span class="staff-duty-pill">${escapeHtml(cfg.badge)}</span>
-            <span class="staff-shift-pill">Shift Date: ${escapeHtml(todayStr)}</span>
+            <span class="staff-shift-pill kiu-date-cell">Shift Date: ${escapeHtml(formatDisplayDate(todayStr))}</span>
             <span class="demo-data-badge">Demo data</span>
           </div>
           <h2>${escapeHtml(user.fullName || cfg.officerTitle)}</h2>
@@ -278,8 +280,8 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
             (card) => `
             <div class="portal-kpi-card portal-kpi-card--${card.tone} portal-kpi--exec">
               <div class="portal-kpi-watermark" aria-hidden="true">${card.svg}</div>
-              <div class="portal-kpi-label">${escapeHtml(card.label)}</div>
-              <div class="portal-kpi-value">${escapeHtml(String(card.value))}</div>
+              <div class="portal-kpi-label">${card.isHtmlLabel ? card.label : escapeHtml(card.label)}</div>
+              <div class="portal-kpi-value ${card.duo ? "portal-kpi-value--duo" : ""}">${escapeHtml(String(card.value))}</div>
               <div class="portal-kpi-sub">${escapeHtml(card.sub)}</div>
             </div>
           `
@@ -374,9 +376,9 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
               </div>
             </div>
             <div class="auth-grid-2">
-              <div class="form-group">
-                <label class="form-label" for="sb-isbn">ISBN / Classification Code</label>
-                <input id="sb-isbn" name="isbn" type="text" class="form-input" value="${escapeHtml(existingBook?.isbn || "")}" placeholder="Auto-generated if left blank" />
+              <div class="form-group" id="sb-isbn-group" ${(existingBook?.resourceType || "Book") !== "Book" ? "hidden" : ""}>
+                <label class="form-label" for="sb-isbn">ISBN</label>
+                <input id="sb-isbn" name="isbn" type="text" class="form-input" value="${escapeHtml((existingBook?.resourceType || "Book") === "Book" ? existingBook?.isbn || "" : "")}" placeholder="Auto-generated if left blank" />
               </div>
               <div class="form-group">
                 <label class="form-label" for="sb-status">Availability Status</label>
@@ -399,16 +401,28 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
     const form = modalMount.querySelector("#stf-book-form");
     const errEl = modalMount.querySelector("#stf-book-err");
     const saveBtn = modalMount.querySelector("#sb-save-btn");
+    const typeSelectEl = modalMount.querySelector("#sb-type");
+    const isbnGroupEl = modalMount.querySelector("#sb-isbn-group");
+    const isbnInputEl = modalMount.querySelector("#sb-isbn");
+
+    const syncIsbnVisibility = () => {
+      const isBook = (typeSelectEl?.value || "Book") === "Book";
+      if (isbnGroupEl) isbnGroupEl.hidden = !isBook;
+      if (!isBook && isbnInputEl) isbnInputEl.value = "";
+    };
+    typeSelectEl?.addEventListener("change", syncIsbnVisibility);
+    syncIsbnVisibility();
 
     form?.addEventListener("submit", async (e) => {
       e.preventDefault();
       errEl.hidden = true;
+      const resourceType = form.resourceType.value;
       const payload = {
         title: form.title.value.trim(),
         author: form.author.value.trim(),
         category: form.category.value,
-        resourceType: form.resourceType.value,
-        isbn: form.isbn.value.trim(),
+        resourceType,
+        isbn: resourceType === "Book" ? form.isbn.value.trim() : "",
         status: form.status.value,
       };
       if (!payload.title || !payload.author) {
@@ -465,7 +479,7 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
         <button type="button" class="btn btn-outline btn-sm" id="stf-cat-reset">Reset</button>
       </div>
 
-      <div id="stf-cat-count" class="br-count-text" style="margin:12px 0;">Loading catalog...</div>
+      <div id="stf-cat-count" class="br-count-text" style="margin:12px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
       <div class="lms-table-wrap br-table-shell">
         <table class="lms-table">
           <thead>
@@ -479,7 +493,7 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
               <th style="text-align:right;">Actions</th>
             </tr>
           </thead>
-          <tbody id="stf-cat-tbody"></tbody>
+          <tbody id="stf-cat-tbody">${renderSkeletonTableRows(7, 6)}</tbody>
         </table>
       </div>
       <nav id="stf-cat-pagination" class="catalog-pagination" aria-label="Catalog pagination"></nav>
@@ -490,7 +504,21 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
   const countEl = bodyEl.querySelector("#stf-cat-count");
   const pagEl = bodyEl.querySelector("#stf-cat-pagination");
 
+  const resetCatalogFilters = () => {
+    state.q = "";
+    state.category = "";
+    state.type = "";
+    state.status = "";
+    state.page = 1;
+    bodyEl.querySelector("#stf-cat-q").value = "";
+    bodyEl.querySelector("#stf-cat-sel").value = "";
+    bodyEl.querySelector("#stf-type-sel").value = "";
+    bodyEl.querySelector("#stf-status-sel").value = "";
+    loadCatalogRows();
+  };
+
   async function loadCatalogRows() {
+    tbody.innerHTML = renderSkeletonTableRows(7, 6);
     const res = await store.listBooksPaginated({
       q: state.q,
       category: state.category,
@@ -502,10 +530,19 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
     });
     if (!document.body.contains(bodyEl)) return;
     const books = res.books || [];
+    const hasFilters = Boolean(state.q || state.category || state.type || state.status);
     countEl.textContent = `Showing ${books.length} of ${Number(res.total || 0).toLocaleString("en-US")} catalog items (Page ${res.page} of ${res.totalPages})`;
 
     if (!books.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:26px; color:var(--text-muted);">No matching catalog items found.</td></tr>`;
+      tbody.innerHTML = renderTableEmptyState(7, {
+        icon: "book",
+        title: hasFilters ? "No matching catalog items found" : "No catalog resources found",
+        message: hasFilters
+          ? "Clear your search term or category filters to inspect all catalog items."
+          : "Click + Add Book / Resource to add physical books or digital resources.",
+        showClear: hasFilters,
+      });
+      tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetCatalogFilters);
     } else {
       tbody.innerHTML = books
         .map(
@@ -520,11 +557,13 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
             <td>${escapeHtml(b.author)}</td>
             <td>${escapeHtml(b.category)}</td>
             <td><span class="status-badge status-active">${escapeHtml(b.resourceType || "Book")}</span></td>
-            <td><code>${escapeHtml(b.isbn)}</code></td>
+            <td>${(b.resourceType || "Book") === "Book" && b.isbn ? `<code>${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
             <td><span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span></td>
             <td style="text-align:right; white-space:nowrap;">
-              <button type="button" class="btn btn-outline btn-sm" data-stf-edit="${escapeHtml(b.id)}">Edit</button>
-              <button type="button" class="btn admin-btn-danger btn-sm" data-stf-del="${escapeHtml(b.id)}">Delete</button>
+              <div class="admin-action-cluster">
+                <button type="button" class="admin-row-btn" data-stf-edit="${escapeHtml(b.id)}">Edit</button>
+                <button type="button" class="admin-row-btn is-danger" data-stf-del="${escapeHtml(b.id)}" aria-label="Delete ${escapeHtml(b.title)}" title="Delete Resource">${TRASH_ICON}</button>
+              </div>
             </td>
           </tr>
         `
@@ -539,17 +578,19 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
       });
 
       tbody.querySelectorAll("[data-stf-del]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", () => {
           const found = books.find((x) => x.id === btn.getAttribute("data-stf-del"));
           if (!found) return;
-          if (!window.confirm(`Delete "${found.title}" (${found.id}) from catalog?`)) return;
-          try {
-            await store.deleteBookAdmin(found.id);
-            showToast(`Removed "${found.title}" from catalog.`);
-            await Promise.all([loadCatalogRows(), shell.refreshCounts()]);
-          } catch (err) {
-            showToast(err.message || "Could not delete resource.");
-          }
+          openConfirmDeleteModal({
+            title: "Delete Catalog Resource?",
+            message: `Remove <strong>${escapeHtml(found.title)}</strong> (<code>${escapeHtml(found.id)}</code>) from catalog?`,
+            confirmLabel: "Delete Resource",
+            onConfirm: async () => {
+              await store.deleteBookAdmin(found.id);
+              showToast(`Removed "${found.title}" from catalog.`);
+              await Promise.all([loadCatalogRows(), shell.refreshCounts()]);
+            },
+          });
         });
       });
     }
@@ -592,18 +633,7 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
     state.page = 1;
     loadCatalogRows();
   });
-  bodyEl.querySelector("#stf-cat-reset")?.addEventListener("click", () => {
-    state.q = "";
-    state.category = "";
-    state.type = "";
-    state.status = "";
-    state.page = 1;
-    bodyEl.querySelector("#stf-cat-q").value = "";
-    bodyEl.querySelector("#stf-cat-sel").value = "";
-    bodyEl.querySelector("#stf-type-sel").value = "";
-    bodyEl.querySelector("#stf-status-sel").value = "";
-    loadCatalogRows();
-  });
+  bodyEl.querySelector("#stf-cat-reset")?.addEventListener("click", resetCatalogFilters);
 
   bodyEl.querySelector("#stf-cat-add-btn")?.addEventListener("click", () => openBookFormModal(null));
   mount.querySelector("#stf-cat-add-top")?.addEventListener("click", () => openBookFormModal(null));
@@ -636,27 +666,42 @@ async function renderReferenceInquiriesView(mount, bodyEl, shell) {
       </div>
 
       <div id="stf-inq-list-mount">
-        <p style="color:var(--text-muted); margin:0;">Loading contact inquiries...</p>
+        ${renderSkeletonCards(3)}
       </div>
     </div>
   `;
 
   const listMount = bodyEl.querySelector("#stf-inq-list-mount");
 
+  const resetInqFilters = () => {
+    filterState.q = "";
+    filterState.status = "";
+    const qEl = bodyEl.querySelector("#stf-inq-search");
+    const sEl = bodyEl.querySelector("#stf-inq-status");
+    if (qEl) qEl.value = "";
+    if (sEl) sEl.value = "";
+    loadInquiries();
+  };
+
   async function loadInquiries() {
     if (!document.body.contains(bodyEl)) return;
+    listMount.innerHTML = renderSkeletonCards(3);
     try {
       const data = await store.listContactInquiries(filterState);
       const list = data.inquiries || [];
       if (!document.body.contains(bodyEl)) return;
 
+      const hasFilters = Boolean(filterState.q || filterState.status);
       if (!list.length) {
-        listMount.innerHTML = `
-          <div class="lms-empty-state">
-            <h3>No reference inquiries matching filter</h3>
-            <p>Public &amp; student inquiries submitted via the Contact form on <code>/about#contact</code> appear here.</p>
-          </div>
-        `;
+        listMount.innerHTML = renderEmptyState({
+          icon: "mail",
+          title: hasFilters ? "No reference inquiries matched your filter" : "No reference inquiries right now",
+          message: hasFilters
+            ? "Clear your search query or status filter to view all campus inquiries."
+            : "Public & student inquiries submitted via the Contact form on <code>/about#contact</code> appear here.",
+          showClear: hasFilters,
+        });
+        listMount.querySelector("[data-clear-filters]")?.addEventListener("click", resetInqFilters);
         return;
       }
 
@@ -680,7 +725,7 @@ async function renderReferenceInquiriesView(mount, bodyEl, shell) {
                         ${inq.student_id ? `<span class="stu-id-badge">${escapeHtml(inq.student_id)}</span>` : ""}
                       </div>
                     </div>
-                    <span class="ver-date-chip">${escapeHtml((inq.created_at || "").slice(0, 16).replace("T", " "))}</span>
+                    <span class="ver-date-chip kiu-date-cell">${escapeHtml(formatDisplayDate(inq.created_at))}</span>
                   </div>
 
                   <p style="margin:8px 0 12px; font-size:0.88rem; color:var(--text-main); line-height:1.55;">${escapeHtml(inq.message)}</p>
@@ -760,7 +805,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
 
       <div class="br-navy-header-bar" style="border-radius:12px; margin-bottom:16px;">
         <div class="br-filters-cluster" style="width:100%; justify-content:space-between;">
-          <input type="search" id="stf-dir-q" class="form-input br-bar-search" style="flex:1; min-width:220px;" placeholder="Search student name, 2025-KIU-BSxxxx, email, or program..." />
+          <input type="search" id="stf-dir-q" class="form-input br-bar-search" style="flex:1 1 340px; min-width:260px; max-width:none;" placeholder="Search student name, 2025-KIU-BS0000, email, or program..." />
           <select id="stf-dir-status" class="form-select br-bar-select">
             <option value="">All Statuses</option>
             <option value="Active">Active</option>
@@ -782,7 +827,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
             </tr>
           </thead>
           <tbody id="stf-dir-tbody">
-            <tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-muted);">Loading students...</td></tr>
+            ${renderSkeletonTableRows(5, 5)}
           </tbody>
         </table>
       </div>
@@ -791,13 +836,33 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
 
   const tbody = bodyEl.querySelector("#stf-dir-tbody");
 
+  const resetDirFilters = () => {
+    filterState.q = "";
+    filterState.status = "";
+    const qEl = bodyEl.querySelector("#stf-dir-q");
+    const sEl = bodyEl.querySelector("#stf-dir-status");
+    if (qEl) qEl.value = "";
+    if (sEl) sEl.value = "";
+    loadDir();
+  };
+
   async function loadDir() {
+    tbody.innerHTML = renderSkeletonTableRows(5, 5);
     try {
       const data = await store.listStudentsAdmin({ q: filterState.q, status: filterState.status, page: 1, limit: 30 });
       const students = data.students || [];
       if (!document.body.contains(bodyEl)) return;
+      const hasFilters = Boolean(filterState.q || filterState.status);
       if (!students.length) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-muted);">No matching students found.</td></tr>`;
+        tbody.innerHTML = renderTableEmptyState(5, {
+          icon: "users",
+          title: hasFilters ? "No matching students found" : "No student records available",
+          message: hasFilters
+            ? "Clear your search term or status filter to list students."
+            : "Student records will appear here once accounts are registered.",
+          showClear: hasFilters,
+        });
+        tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetDirFilters);
         return;
       }
 
@@ -865,7 +930,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
 }
 
 async function renderStaffNoticesView(bodyEl) {
-  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading KIU Library Announcements...</p></div>`;
+  bodyEl.innerHTML = `<div class="portal-panel-box">${renderSkeletonCards(3)}</div>`;
   try {
     const items = await store.listNotifications(25);
     if (!document.body.contains(bodyEl)) return;
@@ -877,24 +942,32 @@ async function renderStaffNoticesView(bodyEl) {
             <p>Current announcements published by KIU Library Administration across campus portals.</p>
           </div>
         </div>
-        <div class="ver-cards-grid">
-          ${items
-            .map(
-              (n) => `
-              <article class="ver-card is-verified">
-                <div class="ver-card-head">
-                  <div class="ver-card-name-row">
-                    <strong>${escapeHtml(n.title)}</strong>
-                    <span class="status-badge status-active">${escapeHtml(n.tag || "Notice")}</span>
-                  </div>
-                  <span class="ver-date-chip">${escapeHtml(n.createdAt || "")}</span>
-                </div>
-                <p style="margin:8px 0 0; font-size:0.88rem; color:var(--text-muted); line-height:1.55;">${escapeHtml(n.message)}</p>
-              </article>
-            `
-            )
-            .join("")}
-        </div>
+        ${
+          !items.length
+            ? renderEmptyState({
+                icon: "bell",
+                title: "No library notices posted",
+                message: "Official announcements published by KIU Administration will display here.",
+              })
+            : `<div class="ver-cards-grid">
+                ${items
+                  .map(
+                    (n) => `
+                    <article class="ver-card is-verified">
+                      <div class="ver-card-head">
+                        <div class="ver-card-name-row">
+                          <strong>${escapeHtml(n.title)}</strong>
+                          <span class="status-badge status-active">${escapeHtml(n.tag || "Notice")}</span>
+                        </div>
+                        <span class="ver-date-chip kiu-date-cell">${escapeHtml(formatDisplayDate(n.createdAt))}</span>
+                      </div>
+                      <p style="margin:8px 0 0; font-size:0.88rem; color:var(--text-muted); line-height:1.55;">${escapeHtml(n.message)}</p>
+                    </article>
+                  `
+                  )
+                  .join("")}
+              </div>`
+        }
       </div>
     `;
   } catch (err) {

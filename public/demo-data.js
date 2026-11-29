@@ -1,5 +1,20 @@
 export const DAILY_OVERDUE_FINE_PKR = 50;
 
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function formatDisplayDate(dateStr) {
+  const raw = String(dateStr || "").trim();
+  if (!raw) return "—";
+  const isoPart = raw.slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoPart);
+  if (!match) return raw;
+  const year = match[1];
+  const monthIdx = Number(match[2]) - 1;
+  const day = match[3];
+  if (monthIdx < 0 || monthIdx > 11) return raw;
+  return `${day} ${SHORT_MONTHS[monthIdx]} ${year}`;
+}
+
 export function getTodayIsoDate() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -258,6 +273,7 @@ export function reconcileStudentProfilePayload(profileData) {
 
   const pendingOnlineList = activeBorrowings.filter((b) => b.status === "Pending Approval");
   const borrowedList = activeBorrowings.filter((b) => b.status !== "Pending Approval");
+  const overdueList = borrowedList.filter((b) => b.isOverdue || b.effectiveStatus === "Overdue");
   const dueSoonOrOverdue = borrowedList.filter(
     (b) => b.isOverdue || b.effectiveStatus === "Overdue" || b.effectiveStatus === "Due Soon" || (b.daysRemaining !== null && b.daysRemaining <= 3)
   ).length;
@@ -273,6 +289,7 @@ export function reconcileStudentProfilePayload(profileData) {
       currentlyBorrowed: borrowedList.length,
       activeBorrowings: borrowedList.length,
       pendingOnlineCount: pendingOnlineList.length,
+      overdueCount: overdueList.length,
       dueSoonOrOverdue,
       totalFineDue,
       totalReturned: historyBorrowings.length,
@@ -291,6 +308,7 @@ export function reconcileBorrowingsAdminPayload(data) {
     activeBorrowings: stats.activeBorrowings,
     pendingOnlineBookings: stats.pendingOnlineCount ?? stats.pendingOnline,
     overdueBorrowings: stats.overdue,
+    totalOverdueFines: stats.totalOverdueFines,
     pendingBookRequests: stats.pendingBookRequests,
   });
   return {
@@ -301,6 +319,7 @@ export function reconcileBorrowingsAdminPayload(data) {
       activeBorrowings: unified.activeBorrowings,
       pendingOnlineCount: unified.pendingOnlineBookings,
       overdue: unified.overdueBorrowings,
+      totalOverdueFines: unified.totalOverdueFines,
     },
   };
 }

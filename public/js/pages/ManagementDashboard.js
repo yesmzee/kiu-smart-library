@@ -1,5 +1,8 @@
 import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
+import { TRASH_ICON, openConfirmDeleteModal } from "../components/AdminSidebar.js";
+import { renderEmptyState, renderSkeletonTableRows, renderSkeletonWorkspace, renderTableEmptyState } from "../components/PortalUI.js";
+import { formatDisplayDate } from "../../demo-data.js";
 
 const CAT_COLORS = {
   "Computer Science": "#1D4ED8",
@@ -178,7 +181,7 @@ function renderDonutSectionHtml(summary) {
 }
 
 export async function renderManagementDashboardView(mount, bodyEl, shell, navigate) {
-  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading Executive Management Dashboard...</p></div>`;
+  bodyEl.innerHTML = renderSkeletonWorkspace();
 
   const state = {
     activeTab: "catalog",
@@ -263,7 +266,11 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     setKpi("#mgmt-kpi-val-catalog", Number(s.totalCatalog || 0).toLocaleString("en-US"), s.totalCatalog !== prevSummary.totalCatalog);
     setKpi("#mgmt-kpi-val-pending", String(pendingTotal), pendingTotal !== prevPendingTotal);
     setKpi("#mgmt-kpi-val-active", String(s.activeBorrowings || 0), s.activeBorrowings !== prevSummary.activeBorrowings);
-    setKpi("#mgmt-kpi-val-overdue", String(s.overdueBorrowings || 0), s.overdueBorrowings !== prevSummary.overdueBorrowings);
+    setKpi(
+      "#mgmt-kpi-val-overdue",
+      `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`,
+      s.overdueBorrowings !== prevSummary.overdueBorrowings || s.totalOverdueFines !== prevSummary.totalOverdueFines
+    );
 
     const donutMount = bodyEl.querySelector("#mgmt-donut-mount");
     if (donutMount) {
@@ -359,9 +366,9 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
               </div>
             </div>
             <div class="auth-grid-2">
-              <div class="form-group">
-                <label class="form-label" for="mb-isbn">ISBN / Catalog Code</label>
-                <input id="mb-isbn" name="isbn" type="text" class="form-input" value="${escapeHtml(existingBook?.isbn || "")}" placeholder="Auto-generated if left blank" />
+              <div class="form-group" id="mb-isbn-group" ${(existingBook?.resourceType || "Book") !== "Book" ? "hidden" : ""}>
+                <label class="form-label" for="mb-isbn">ISBN</label>
+                <input id="mb-isbn" name="isbn" type="text" class="form-input" value="${escapeHtml((existingBook?.resourceType || "Book") === "Book" ? existingBook?.isbn || "" : "")}" placeholder="Auto-generated if left blank" />
               </div>
               <div class="form-group">
                 <label class="form-label" for="mb-status">Availability Status</label>
@@ -384,16 +391,28 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     const form = modalMount.querySelector("#mgmt-book-form");
     const errEl = modalMount.querySelector("#mgmt-book-err");
     const saveBtn = modalMount.querySelector("#mb-save-btn");
+    const typeSelectEl = modalMount.querySelector("#mb-type");
+    const isbnGroupEl = modalMount.querySelector("#mb-isbn-group");
+    const isbnInputEl = modalMount.querySelector("#mb-isbn");
+
+    const syncIsbnVisibility = () => {
+      const isBook = (typeSelectEl?.value || "Book") === "Book";
+      if (isbnGroupEl) isbnGroupEl.hidden = !isBook;
+      if (!isBook && isbnInputEl) isbnInputEl.value = "";
+    };
+    typeSelectEl?.addEventListener("change", syncIsbnVisibility);
+    syncIsbnVisibility();
 
     form?.addEventListener("submit", async (e) => {
       e.preventDefault();
       errEl.hidden = true;
+      const resourceType = form.resourceType.value;
       const payload = {
         title: form.title.value.trim(),
         author: form.author.value.trim(),
         category: form.category.value,
-        resourceType: form.resourceType.value,
-        isbn: form.isbn.value.trim(),
+        resourceType,
+        isbn: resourceType === "Book" ? form.isbn.value.trim() : "",
         status: form.status.value,
       };
       if (!payload.title || !payload.author) {
@@ -584,7 +603,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           </select>
           <button type="button" class="btn btn-primary btn-sm" id="mg-cat-add-btn">+ Add Book / Resource</button>
         </div>
-        <div id="mg-cat-count" class="br-count-text" style="margin:12px 0;">Loading catalog...</div>
+        <div id="mg-cat-count" class="br-count-text" style="margin:12px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
         <div class="lms-table-wrap br-table-shell">
           <table class="lms-table">
             <thead>
@@ -598,13 +617,32 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
                 <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
-            <tbody id="mg-cat-tbody"></tbody>
+            <tbody id="mg-cat-tbody">${renderSkeletonTableRows(7, 6)}</tbody>
           </table>
         </div>
         <nav id="mg-cat-pagination" class="catalog-pagination" aria-label="Catalog pagination"></nav>
       `;
 
+      const resetCatFilters = () => {
+        state.catQ = "";
+        state.catCategory = "";
+        state.catType = "";
+        state.catStatus = "";
+        state.catPage = 1;
+        const qEl = tabBody.querySelector("#mg-cat-q");
+        const cEl = tabBody.querySelector("#mg-cat-sel");
+        const tEl = tabBody.querySelector("#mg-type-sel");
+        const sEl = tabBody.querySelector("#mg-status-sel");
+        if (qEl) qEl.value = "";
+        if (cEl) cEl.value = "";
+        if (tEl) tEl.value = "";
+        if (sEl) sEl.value = "";
+        loadCatalogRows();
+      };
+
       const loadCatalogRows = async () => {
+        const tbodyEl = tabBody.querySelector("#mg-cat-tbody");
+        if (tbodyEl) tbodyEl.innerHTML = renderSkeletonTableRows(7, 6);
         const res = await store.listBooksPaginated({
           q: state.catQ,
           category: state.catCategory,
@@ -620,9 +658,18 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
         const pagEl = tabBody.querySelector("#mg-cat-pagination");
         if (!tbody || !document.body.contains(tabBody)) return;
 
+        const hasCatFilters = Boolean(state.catQ || state.catCategory || state.catType || state.catStatus);
         countEl.textContent = `Showing ${books.length} of ${Number(res.total || 0).toLocaleString("en-US")} catalog items (Page ${res.page} of ${res.totalPages})`;
         if (!books.length) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:26px; color:var(--text-muted);">No matching resources found.</td></tr>`;
+          tbody.innerHTML = renderTableEmptyState(7, {
+            icon: "book",
+            title: hasCatFilters ? "No matching resources found" : "Catalog is empty",
+            message: hasCatFilters
+              ? "Try clearing your search or filter selections to browse all catalog entries."
+              : "Click + Add Book / Resource to add physical books or digital materials.",
+            showClear: hasCatFilters,
+          });
+          tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetCatFilters);
         } else {
           tbody.innerHTML = books
             .map(
@@ -637,12 +684,12 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
                 <td>${escapeHtml(b.author)}</td>
                 <td>${escapeHtml(b.category)}</td>
                 <td><span class="status-badge status-active">${escapeHtml(b.resourceType || "Book")}</span></td>
-                <td><code>${escapeHtml(b.isbn)}</code></td>
+                <td>${(b.resourceType || "Book") === "Book" && b.isbn ? `<code>${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
                 <td><span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span></td>
                 <td style="text-align:right; white-space:nowrap;">
                   <div class="admin-action-cluster">
                     <button type="button" class="admin-row-btn" data-mg-edit="${escapeHtml(b.id)}">Edit</button>
-                    <button type="button" class="admin-row-btn is-danger" data-mg-del="${escapeHtml(b.id)}">Delete</button>
+                    <button type="button" class="admin-row-btn is-danger" data-mg-del="${escapeHtml(b.id)}" aria-label="Delete ${escapeHtml(b.title)}" title="Delete Resource">${TRASH_ICON}</button>
                   </div>
                 </td>
               </tr>
@@ -704,7 +751,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
       tabBody.querySelector("#mg-cat-add-btn")?.addEventListener("click", () => openResourceModal(null));
       await loadCatalogRows();
     } else if (state.activeTab === "announcements") {
-      tabBody.innerHTML = `<p style="color:var(--text-muted); margin:0;">Loading announcements...</p>`;
+      tabBody.innerHTML = `<div class="lms-table-wrap br-table-shell"><table class="lms-table"><tbody>${renderSkeletonTableRows(4, 4)}</tbody></table></div>`;
       const notifs = await store.listNotifications();
       if (!document.body.contains(tabBody)) return;
 
@@ -729,19 +776,23 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
             <tbody>
               ${
                 !notifs.length
-                  ? `<tr><td colspan="4" style="text-align:center; padding:26px; color:var(--text-muted);">No announcements found.</td></tr>`
+                  ? renderTableEmptyState(4, {
+                      icon: "bell",
+                      title: "No announcements published",
+                      message: "Click + Publish Announcement to notify students across campus portals.",
+                    })
                   : notifs
                       .map(
                         (n) => `
                         <tr>
-                          <td style="white-space:nowrap;">${escapeHtml(n.createdAt || "—")}</td>
+                          <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(n.createdAt))}</td>
                           <td><span class="status-badge status-active">${escapeHtml(n.tag || n.type || "Notice")}</span></td>
                           <td>
                             <strong>${escapeHtml(n.title)}</strong>
                             <div style="font-size:0.83rem; color:var(--text-muted); margin-top:3px;">${escapeHtml(n.message)}</div>
                           </td>
                           <td style="text-align:right;">
-                            <button type="button" class="admin-row-btn is-danger" data-ann-del="${escapeHtml(n.id)}">Delete</button>
+                            <button type="button" class="admin-row-btn is-danger" data-ann-del="${escapeHtml(n.id)}" aria-label="Delete Announcement" title="Delete Announcement">${TRASH_ICON}</button>
                           </td>
                         </tr>
                       `
@@ -755,17 +806,19 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
 
       tabBody.querySelector("#mg-pub-ann-btn")?.addEventListener("click", openPublishAnnouncementModal);
       tabBody.querySelectorAll("[data-ann-del]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", () => {
           const nid = btn.getAttribute("data-ann-del");
-          btn.disabled = true;
-          try {
-            await store.deleteNotificationAdmin(nid);
-            showToast("Announcement deleted from Homepage & database.");
-            await refreshAnalyticsFull();
-          } catch (err) {
-            btn.disabled = false;
-            showToast(err.message || "Could not delete announcement.");
-          }
+          const item = notifs.find((x) => x.id === nid);
+          openConfirmDeleteModal({
+            title: "Delete Announcement?",
+            message: `Remove announcement <strong>${escapeHtml(item?.title || nid)}</strong> from Homepage &amp; database?`,
+            confirmLabel: "Delete Announcement",
+            onConfirm: async () => {
+              await store.deleteNotificationAdmin(nid);
+              showToast("Announcement deleted from Homepage & database.");
+              await refreshAnalyticsFull();
+            },
+          });
         });
       });
     } else if (state.activeTab === "reports") {
@@ -862,7 +915,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
                         <strong>${escapeHtml(ev.title)}</strong>
                         <span>${escapeHtml(ev.subtitle)}</span>
                       </div>
-                      <span class="mgmt-activity-time">${escapeHtml(ev.timestamp || "")}</span>
+                      <span class="mgmt-activity-time kiu-date-cell">${escapeHtml(formatDisplayDate(ev.timestamp))}</span>
                     </div>
                   `
                   )
@@ -919,9 +972,12 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           </div>
 
           <div class="mgmt-kpi-card mgmt-kpi--crimson">
-            <div class="mgmt-kpi-label">Overdue &amp; Accrued Fines</div>
-            <div class="mgmt-kpi-value" id="mgmt-kpi-val-overdue">${s.overdueBorrowings || 0}</div>
-            <div class="mgmt-kpi-sub">Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")} est. (Rs. 50/day)</div>
+            <div class="mgmt-kpi-label">
+              Due Alerts &amp; Fines
+              <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>
+            </div>
+            <div class="mgmt-kpi-value portal-kpi-value--duo" id="mgmt-kpi-val-overdue">${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}</div>
+            <div class="mgmt-kpi-sub">${Number(s.overdueBorrowings || 0) > 0 ? "Overdue circulation follow-up needed" : "All active loans within due window"}</div>
           </div>
         </div>
 

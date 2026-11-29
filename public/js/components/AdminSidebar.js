@@ -18,6 +18,68 @@ const ADMIN_ICONS = {
   menu: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
 };
 
+export const TRASH_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+
+export function openConfirmDeleteModal({
+  title = "Confirm Deletion",
+  message = "Are you sure you want to delete this item? This action cannot be undone.",
+  confirmLabel = "Delete",
+  onConfirm,
+} = {}) {
+  const modalMount = document.getElementById("modal-mount");
+  if (!modalMount) return;
+
+  modalMount.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-del-title">
+      <div class="modal-dialog gate-modal-dialog" style="max-width:460px;">
+        <div class="modal-header" style="margin-bottom:10px;">
+          <h2 id="confirm-del-title" style="font-size:1.22rem;">${escapeHtml(title)}</h2>
+          <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close">×</button>
+        </div>
+        <div id="confirm-del-err" class="alert alert-error auth-compact-alert" hidden></div>
+        <p style="color:var(--text-muted); font-size:0.9rem; line-height:1.6; margin:0 0 18px;">${message}</p>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+          <button type="button" class="btn admin-btn-danger" id="confirm-del-action-btn">${TRASH_ICON}<span>${escapeHtml(confirmLabel)}</span></button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    modalMount.innerHTML = "";
+  };
+  document.addEventListener("keydown", onKey);
+  modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+  modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+  modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target.id === "modal-backdrop") close();
+  });
+
+  const actionBtn = modalMount.querySelector("#confirm-del-action-btn");
+  const errEl = modalMount.querySelector("#confirm-del-err");
+  actionBtn?.addEventListener("click", async () => {
+    if (errEl) errEl.hidden = true;
+    actionBtn.disabled = true;
+    actionBtn.textContent = "Deleting...";
+    try {
+      await onConfirm?.();
+      close();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || "Could not complete deletion.";
+        errEl.hidden = false;
+      }
+      actionBtn.disabled = false;
+      actionBtn.innerHTML = `${TRASH_ICON}<span>${escapeHtml(confirmLabel)}</span>`;
+    }
+  });
+}
+
 function getInitials(fullName) {
   const parts = String(fullName || "KIU")
     .trim()
@@ -130,8 +192,78 @@ export function renderAdminSidebarShell(
     navItems.push({ key: "notices", label: "Library Notices", path: "/staff-portal?section=notices", icon: ADMIN_ICONS.notices });
   }
 
+  const existingShell = mount.querySelector("#admin-portal-shell");
+  const existingBody = mount.querySelector("#admin-workspace-body");
+  const canReuseShell =
+    Boolean(existingShell && existingBody) &&
+    existingShell.getAttribute("data-shell-user") === String(user.id || "") &&
+    existingShell.getAttribute("data-shell-role") === String(user.role || "") &&
+    existingShell.getAttribute("data-shell-duty") === String(duty || "");
+
+  async function refreshCounts() {
+    if (!document.body.contains(mount)) return null;
+    try {
+      const counts = await store.getAdminSummaryCounts();
+      if (!document.body.contains(mount)) return counts;
+
+      const actionBadgeValues = {
+        verifications: Number(counts.pendingVerifications || 0),
+        borrowing: Number(counts.pendingBorrowings || 0) + Number(counts.overdueBorrowings || 0),
+        borrowings_pending: Number(counts.pendingBorrowings || 0),
+        borrowings_desk: Number(counts.overdueBorrowings || 0),
+        requests: Number(counts.pendingBookRequests || 0),
+        inquiries: Number(counts.openInquiries || 0),
+      };
+
+      mount.querySelectorAll("[data-admin-count]").forEach((badge) => {
+        const key = badge.getAttribute("data-admin-count") || "";
+        const val = Object.prototype.hasOwnProperty.call(actionBadgeValues, key) ? actionBadgeValues[key] : 0;
+        badge.textContent = String(val);
+        badge.hidden = val <= 0;
+        badge.classList.remove("is-unread", "is-gold-pulse");
+        if (val > 0) {
+          badge.classList.add("is-unread");
+        }
+      });
+      return counts;
+    } catch {
+      return null;
+    }
+  }
+
+  if (canReuseShell) {
+    existingShell.classList.remove("is-mobile-drawer-open");
+    existingShell.querySelectorAll("[data-admin-key]").forEach((el) => {
+      el.classList.toggle("is-active", el.getAttribute("data-admin-key") === activeKey);
+    });
+    const kickerEl = existingShell.querySelector("#admin-portal-kicker");
+    const headingEl = existingShell.querySelector("#admin-portal-heading");
+    const actionsSlot = existingShell.querySelector("#admin-topbar-actions-slot");
+    if (kickerEl) kickerEl.textContent = kicker;
+    if (headingEl) headingEl.textContent = title;
+    if (actionsSlot) actionsSlot.innerHTML = actionsHtml;
+
+    existingBody.scrollTop = 0;
+    existingBody.classList.remove("portal-view-enter");
+    void existingBody.offsetWidth;
+    existingBody.classList.add("portal-view-enter");
+
+    refreshCounts();
+    return {
+      workspaceBodyEl: existingBody,
+      topbarActionsEl: existingShell.querySelector("#admin-topbar-actions"),
+      refreshCounts,
+    };
+  }
+
   mount.innerHTML = `
-    <section class="portal-shell-page portal-shell-page--admin ${isCollapsed ? "is-sidebar-collapsed" : ""}" id="admin-portal-shell">
+    <section
+      class="portal-shell-page portal-shell-page--admin ${isCollapsed ? "is-sidebar-collapsed" : ""}"
+      id="admin-portal-shell"
+      data-shell-user="${escapeHtml(user.id || "")}"
+      data-shell-role="${escapeHtml(user.role || "")}"
+      data-shell-duty="${escapeHtml(duty || "")}"
+    >
       <div class="portal-mobile-backdrop" id="admin-mobile-backdrop"></div>
 
       <aside class="portal-sidebar portal-sidebar--admin" aria-label="Admin & Staff Navigation">
@@ -191,17 +323,17 @@ export function renderAdminSidebarShell(
               <span>Menu</span>
             </button>
             <div>
-              <span class="portal-kicker">${escapeHtml(kicker)}</span>
-              <h1 class="portal-page-heading">${escapeHtml(title)}</h1>
+              <span class="portal-kicker" id="admin-portal-kicker">${escapeHtml(kicker)}</span>
+              <h1 class="portal-page-heading" id="admin-portal-heading">${escapeHtml(title)}</h1>
             </div>
           </div>
           <div class="portal-topbar-right" id="admin-topbar-actions">
             <span class="demo-data-badge">Demo data</span>
-            ${actionsHtml}
+            <span id="admin-topbar-actions-slot">${actionsHtml}</span>
           </div>
         </header>
 
-        <div class="portal-workspace-body" id="admin-workspace-body"></div>
+        <div class="portal-workspace-body portal-view-enter" id="admin-workspace-body"></div>
       </main>
     </section>
   `;
@@ -234,47 +366,6 @@ export function renderAdminSidebarShell(
     showToast("Signed out of Admin Portal.");
     navigate("/");
   });
-
-  async function refreshCounts() {
-    if (!document.body.contains(mount)) return null;
-    try {
-      const counts = await store.getAdminSummaryCounts();
-      if (!document.body.contains(mount)) return counts;
-
-      const badgeValues = {
-        verifications: Number(counts.pendingVerifications || 0),
-        borrowing: Number(counts.pendingBorrowings || 0) + Number(counts.overdueBorrowings || 0),
-        borrowings_pending: Number(counts.pendingBorrowings || 0),
-        borrowings_desk: Number(counts.overdueBorrowings || 0),
-        students: Number(counts.totalStudents || 0),
-        directory: Number(counts.totalStudents || 0),
-        requests: Number(counts.pendingBookRequests || 0),
-        inquiries: Number(counts.openInquiries || 0),
-        catalog: Number(counts.totalCatalog || 0),
-        messages: Number(counts.sentMessages || 0),
-      };
-
-      Object.entries(badgeValues).forEach(([key, val]) => {
-        const badge = mount.querySelector(`[data-admin-count="${key}"]`);
-        if (!badge) return;
-        badge.textContent = String(val);
-        badge.hidden = val <= 0;
-        badge.classList.remove("is-unread", "is-gold-pulse");
-        if (key === "verifications" && val > 0) {
-          badge.classList.add("is-gold-pulse");
-        } else if (
-          ((key === "borrowing" || key === "borrowings_pending") && Number(counts.pendingBorrowings || 0) > 0) ||
-          (key === "inquiries" && val > 0) ||
-          (key === "requests" && val > 0)
-        ) {
-          badge.classList.add("is-unread");
-        }
-      });
-      return counts;
-    } catch {
-      return null;
-    }
-  }
 
   refreshCounts();
 

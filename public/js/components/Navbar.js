@@ -15,6 +15,7 @@ const CAP_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" st
 const SHIELD_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
 const USER_PLUS_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>`;
 const STAFF_BADGE_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 18c1.5-2 3.2-3 5-3s3.5 1 5 3"/></svg>`;
+const SETTINGS_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 const LOGOUT_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`;
 
 const COLLECTIONS_ITEMS = [
@@ -66,6 +67,35 @@ export function renderNavbar(currentPath, navigate) {
     unreadCount > 0
       ? `<span class="nav-unread-badge" title="${unreadCount} unread inbox message${unreadCount === 1 ? "" : "s"}"><span class="nav-unread-dot" aria-hidden="true"></span>${unreadCount}</span>`
       : "";
+
+  const isMinimalStudentBar = currentPath === "/student-profile" && Boolean(user);
+
+  const studentMinimalProfileHtml = user
+    ? `
+      <div class="nav-dropdown-wrap nav-dropdown-wrap--right" data-nav-dropdown="profile">
+        <button type="button" class="nav-profile-chip nav-profile-chip--minimal nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">
+          <span class="nav-avatar-initials" aria-hidden="true">${escapeHtml(initials)}</span>
+          <span class="nav-profile-name">${escapeHtml(user.fullName)}</span>
+          <span class="nav-chevron" aria-hidden="true">▾</span>
+        </button>
+        <div class="nav-glass-menu nav-glass-menu--right nav-glass-menu--compact" role="menu" aria-label="Student Account Menu">
+          <a href="/student-profile?tab=settings" class="nav-dropdown-item" data-nav="/student-profile?tab=settings" role="menuitem">
+            <span class="nav-dropdown-icon nav-dropdown-icon--navy">${SETTINGS_ICON}</span>
+            <span class="nav-dropdown-copy">
+              <strong>Account &amp; Settings</strong>
+            </span>
+          </a>
+          <div class="nav-menu-divider"></div>
+          <button type="button" class="nav-dropdown-item nav-dropdown-logout" id="nav-logout-btn" role="menuitem">
+            <span class="nav-dropdown-icon nav-dropdown-icon--danger">${LOGOUT_ICON}</span>
+            <span class="nav-dropdown-copy">
+              <strong>Logout</strong>
+            </span>
+          </button>
+        </div>
+      </div>
+    `
+    : "";
 
   const desktopAuthHtml = user
     ? `
@@ -208,7 +238,39 @@ export function renderNavbar(currentPath, navigate) {
       <a href="/admin-signup" class="btn btn-outline btn-pill btn-sm" data-nav="/admin-signup">Staff Registration</a>
     `;
 
-  mount.innerHTML = `
+  if (isMinimalStudentBar) {
+    mount.innerHTML = `
+      <header class="kiu-glass-header kiu-glass-header--student-minimal ${window.scrollY > 12 ? "is-scrolled" : ""}" id="kiu-main-header">
+        <div class="container kiu-header-inner">
+          <a href="/student-profile" class="kiu-brand-lockup" data-nav="/student-profile">
+            <span class="kiu-brand-logo-wrap">
+              <img src="/assets/kiu%20logo.png" alt="Karakoram International University Logo" class="kiu-brand-logo" />
+            </span>
+            <span class="kiu-brand-text">
+              <span class="kiu-brand-title">KIU Smart Library</span>
+            </span>
+          </a>
+
+          <div class="kiu-right-actions">
+            <button
+              type="button"
+              class="kiu-theme-pill"
+              id="theme-toggle-btn"
+              title="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
+              aria-label="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
+            >
+              ${isDark ? SUN_ICON : MOON_ICON}
+            </button>
+
+            <div class="kiu-desktop-auth">
+              ${studentMinimalProfileHtml}
+            </div>
+          </div>
+        </div>
+      </header>
+    `;
+  } else {
+    mount.innerHTML = `
     <header class="kiu-glass-header ${window.scrollY > 12 ? "is-scrolled" : ""}" id="kiu-main-header">
       <div class="container kiu-header-inner">
         <!-- Left: Brand -->
@@ -310,6 +372,7 @@ export function renderNavbar(currentPath, navigate) {
       </div>
     </header>
   `;
+  }
 
   if (activeScrollListener) {
     window.removeEventListener("scroll", activeScrollListener);
