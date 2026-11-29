@@ -20,48 +20,41 @@ const ARCHIVE_OFFSETS = {
 
 const HERO_SLIDES = [
   {
-    title: "Karakoram International University — Smart Library",
-    subtitle: "Grand university book stacks and 6,100+ academic volumes at your fingertips",
     image:
       "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1800&q=85",
+    headline: "Find any book in seconds",
+    subtext: "Search books, lecture notes, past papers and e-books from one place.",
+    buttonLabel: "Explore Catalog",
+    buttonLink: "/books",
   },
   {
-    title: "Warm Classic Academic Reading Halls",
-    subtitle: "Explore core textbooks, faculty course notes, and departmental reference shelves",
     image:
       "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1800&q=85",
+    headline: "Book online, pick up at the desk",
+    subtext: "Request a book from your phone and collect it once staff confirm.",
+    buttonLabel: "Check Availability",
+    buttonLink: "/books?type=Book",
   },
   {
-    title: "Modern University Library Interior",
-    subtitle: "Sunlit reading spaces engineered for focused university study and scholarship",
     image:
       "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=1800&q=85",
+    headline: "Notes and past papers, ready to download",
+    subtext: "Verified lecture notes and exam papers for every department.",
+    buttonLabel: "Browse Papers",
+    buttonLink: "/books?type=Papers",
   },
   {
-    title: "Focused Study with Textbooks & Research",
-    subtitle: "Search textbooks, past papers, and live shelf availability across all 6 disciplines",
     image:
       "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?auto=format&fit=crop&w=1800&q=85",
-  },
-  {
-    title: "Sunlit Academic Book Stacks & Monographs",
-    subtitle: "Curated print volumes, thesis archives, and quiet examination preparation shelves",
-    image:
-      "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=1800&q=85",
-  },
-  {
-    title: "KIU Digital & Reference Research Archive",
-    subtitle: "Seamless access to IEEE Xplore, HEC Digital Library, and downloadable e-books",
-    image:
-      "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=1800&q=85",
-  },
-  {
-    title: "Quiet Study Library Corridors & Carrels",
-    subtitle: "Empowering Karakoram International University students and faculty across Gilgit-Baltistan",
-    image:
-      "https://images.unsplash.com/photo-1529148482759-b35b25c5f217?auto=format&fit=crop&w=1800&q=85",
+    headline: "Never miss a due date",
+    subtext: "Track loans and fines in your student portal. 14-day loans, Rs. 50 per day late fee.",
+    buttonLabel: "Open My Portal",
+    buttonLink: "/student-profile",
   },
 ];
+
+const HERO_QUICK_CHIPS = ["Machine Learning", "Past Papers", "Python"];
+const HERO_AUTOPLAY_MS = 6000;
 
 const STAT_CARD_CONFIG = [
   {
@@ -530,7 +523,7 @@ function setupStatsCounter(sectionEl) {
 
 export async function renderHomePage(mount, navigate) {
   if (activeCarouselTimer) {
-    clearInterval(activeCarouselTimer);
+    clearTimeout(activeCarouselTimer);
     activeCarouselTimer = null;
   }
   if (activeEventsTimer) {
@@ -554,18 +547,31 @@ export async function renderHomePage(mount, navigate) {
     activeOutsideClickHandler = null;
   }
 
-  const slidesTrackHtml = HERO_SLIDES.map(
+  const slidesStageHtml = HERO_SLIDES.map(
     (s, idx) => `
-      <div class="hero-slide ${idx === 0 ? "is-active" : ""}" data-slide="${idx}">
-        <img src="${s.image}" alt="${escapeHtml(s.title)}" class="hero-slide-img" />
-        <div class="hero-slide-overlay"></div>
+      <div class="hero-slide ${idx === 0 ? "is-active" : ""}" data-slide="${idx}" aria-hidden="${idx === 0 ? "false" : "true"}">
+        <img
+          ${idx === 0 ? `src="${s.image}" loading="eager" fetchpriority="high" decoding="sync"` : `data-src="${s.image}" loading="lazy" decoding="async"`}
+          alt="${escapeHtml(s.headline)}"
+          class="hero-slide-img"
+        />
+        <div class="hero-slide-tint" aria-hidden="true"></div>
+        <div class="hero-slide-overlay" aria-hidden="true"></div>
       </div>
     `
   ).join("");
 
   const dotsHtml = HERO_SLIDES.map(
-    (_, idx) =>
-      `<button type="button" class="carousel-dot ${idx === 0 ? "active" : ""}" data-dot="${idx}" aria-label="Slide ${idx + 1}"></button>`
+    (_, idx) => `
+      <button type="button" class="carousel-dot ${idx === 0 ? "active" : ""}" data-dot="${idx}" aria-label="Go to slide ${idx + 1}" aria-pressed="${idx === 0 ? "true" : "false"}">
+        <span class="carousel-dot-fill" aria-hidden="true"></span>
+      </button>
+    `
+  ).join("");
+
+  const quickChipsHtml = HERO_QUICK_CHIPS.map(
+    (term) =>
+      `<button type="button" class="hero-quick-chip" data-quick-search="${escapeHtml(term)}">${escapeHtml(term)}</button>`
   ).join("");
 
   const exploreResourcesHtml = RESOURCE_CARDS.map((card) => {
@@ -664,28 +670,25 @@ export async function renderHomePage(mount, navigate) {
       `<button type="button" class="carousel-dot-dark ${idx === 0 ? "active" : ""}" data-event-dot="${idx}" aria-label="Event ${idx + 1}"></button>`
   ).join("");
 
-  // Render shell immediately so hero, Explore Our Resources, and IntersectionObserver attach without delay
   mount.innerHTML = `
-    <!-- 1. Sharp Full-Width Hero Carousel with Static Search Overlay -->
-    <section class="hero-carousel" aria-label="KIU Smart Library Highlights">
+    <section class="hero-carousel" id="hero-carousel" aria-label="KIU Smart Library Highlights" tabindex="0">
       <div class="hero-slides-viewport">
-        <div class="hero-slides-track" id="hero-slides-track">
-          ${slidesTrackHtml}
+        <div class="hero-slides-stage" id="hero-slides-stage">
+          ${slidesStageHtml}
         </div>
       </div>
 
-      <!-- Static overlay OUTSIDE sliding track so input never moves, re-mounts, or loses focus -->
       <div class="hero-static-overlay">
         <div class="container hero-content-layer">
           <div class="hero-content-inner">
-            <div class="hero-headline-group is-updating" id="hero-headline-group">
-              <h1 class="hero-slide-title" id="hero-slide-title">${escapeHtml(HERO_SLIDES[0].title)}</h1>
-              <p class="hero-slide-subtitle" id="hero-slide-subtitle">${escapeHtml(HERO_SLIDES[0].subtitle)}</p>
+            <div class="hero-headline-group is-entering" id="hero-headline-group" aria-live="polite">
+              <h1 class="hero-slide-title" id="hero-slide-title">${escapeHtml(HERO_SLIDES[0].headline)}</h1>
+              <p class="hero-slide-subtitle" id="hero-slide-subtitle">${escapeHtml(HERO_SLIDES[0].subtext)}</p>
             </div>
 
             <div class="hero-search-wrap" id="hero-search-wrap">
               <form class="hero-search-form" id="hero-search-form" role="search" autocomplete="off">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="hero-search-icon" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"></circle>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
@@ -699,7 +702,7 @@ export async function renderHomePage(mount, navigate) {
                   aria-expanded="false"
                   aria-controls="hero-search-dropdown"
                 />
-                <button type="submit" class="btn btn-primary">Search</button>
+                <button type="submit" class="hero-search-submit">Search</button>
               </form>
 
               <div
@@ -709,14 +712,17 @@ export async function renderHomePage(mount, navigate) {
                 aria-label="Live catalog suggestions"
                 hidden
               ></div>
+
+              <div class="hero-quick-chips" role="group" aria-label="Quick searches">
+                ${quickChipsHtml}
+              </div>
             </div>
 
-            <div class="hero-cta-row">
-              <a href="/books" class="btn btn-gold-outline" data-home-nav="/books">
-                <span>Explore Catalog</span>
-                <span class="arrow-shift">→</span>
+            <div class="hero-cta-row is-entering" id="hero-cta-row">
+              <a href="${HERO_SLIDES[0].buttonLink}" class="btn hero-cta-gold" id="hero-slide-cta" data-home-nav="${HERO_SLIDES[0].buttonLink}">
+                <span id="hero-slide-cta-label">${escapeHtml(HERO_SLIDES[0].buttonLabel)}</span>
+                <span class="arrow-shift" aria-hidden="true">→</span>
               </a>
-              <a href="/books?status=Available" class="btn btn-outline" data-home-nav="/books?status=Available">Check Availability</a>
             </div>
           </div>
         </div>
@@ -724,7 +730,10 @@ export async function renderHomePage(mount, navigate) {
 
       <button type="button" class="carousel-arrow prev" id="hero-prev" aria-label="Previous slide">‹</button>
       <button type="button" class="carousel-arrow next" id="hero-next" aria-label="Next slide">›</button>
-      <div class="carousel-dots">${dotsHtml}</div>
+      <div class="carousel-controls-bar">
+        <div class="carousel-dots" role="group" aria-label="Slide navigation">${dotsHtml}</div>
+        <div class="carousel-counter" id="hero-slide-counter" aria-label="Slide counter">01 / ${String(HERO_SLIDES.length).padStart(2, "0")}</div>
+      </div>
     </section>
 
     <!-- 2. Explore Our Resources (Editorial Showcase Cards) -->
@@ -902,11 +911,15 @@ export async function renderHomePage(mount, navigate) {
   const statsSection = mount.querySelector("#kiu-stats-band");
   activeStatsCleanup = setupStatsCounter(statsSection);
 
-  // Wire hero carousel + static search overlay + live suggestions
-  const trackEl = mount.querySelector("#hero-slides-track");
+  const heroEl = mount.querySelector("#hero-carousel");
+  const slideEls = Array.from(mount.querySelectorAll(".hero-slide"));
   const dots = Array.from(mount.querySelectorAll(".carousel-dot"));
   const titleEl = mount.querySelector("#hero-slide-title");
   const subtitleEl = mount.querySelector("#hero-slide-subtitle");
+  const ctaRowEl = mount.querySelector("#hero-cta-row");
+  const ctaEl = mount.querySelector("#hero-slide-cta");
+  const ctaLabelEl = mount.querySelector("#hero-slide-cta-label");
+  const counterEl = mount.querySelector("#hero-slide-counter");
   const headlineGroup = mount.querySelector("#hero-headline-group");
 
   const searchWrap = mount.querySelector("#hero-search-wrap");
@@ -917,81 +930,206 @@ export async function renderHomePage(mount, navigate) {
   let slideIdx = 0;
   let isSearchFocused = false;
   let isDropdownOpen = false;
+  let isHoverPaused = false;
+  let isFocusPaused = false;
+  let remainingMs = HERO_AUTOPLAY_MS;
+  let slideStartedAt = 0;
   let currentSuggestions = [];
   let activeSuggestionIdx = -1;
   let suggestDebounce = null;
   let searchSeq = 0;
 
+  const ensureSlideLoaded = (idx) => {
+    const img = slideEls[idx]?.querySelector("img[data-src]");
+    if (img) {
+      const src = img.getAttribute("data-src");
+      if (src) {
+        img.setAttribute("src", src);
+        img.removeAttribute("data-src");
+      }
+    }
+  };
+
+  const deferSecondarySlides = () => {
+    for (let i = 1; i < slideEls.length; i += 1) {
+      ensureSlideLoaded(i);
+    }
+  };
+  if (document.readyState === "complete") {
+    setTimeout(deferSecondarySlides, 180);
+  } else {
+    window.addEventListener("load", deferSecondarySlides, { once: true });
+  }
+
   const shouldPauseAutoplay = () => {
     const hasText = Boolean(searchInput && searchInput.value.trim().length > 0);
-    return isSearchFocused || hasText || isDropdownOpen;
+    return isHoverPaused || isFocusPaused || isSearchFocused || hasText || isDropdownOpen;
   };
 
   const stopAutoplay = () => {
     if (activeCarouselTimer) {
-      clearInterval(activeCarouselTimer);
+      clearTimeout(activeCarouselTimer);
       activeCarouselTimer = null;
     }
   };
 
+  const pauseProgressVisual = (paused) => {
+    heroEl?.classList.toggle("is-paused", paused);
+  };
+
   const syncAutoplay = () => {
-    if (shouldPauseAutoplay()) {
+    if (!document.body.contains(mount) || !heroEl) {
       stopAutoplay();
       return;
     }
-    if (!activeCarouselTimer && document.body.contains(mount) && mount.querySelector(".hero-carousel")) {
-      activeCarouselTimer = setInterval(() => {
-        if (!document.body.contains(mount) || !mount.querySelector(".hero-carousel")) {
-          stopAutoplay();
-          return;
-        }
+    if (shouldPauseAutoplay()) {
+      if (activeCarouselTimer) {
+        const elapsed = slideStartedAt ? Date.now() - slideStartedAt : 0;
+        remainingMs = Math.max(250, remainingMs - elapsed);
+        stopAutoplay();
+      }
+      pauseProgressVisual(true);
+      return;
+    }
+    pauseProgressVisual(false);
+    if (!activeCarouselTimer) {
+      slideStartedAt = Date.now();
+      activeCarouselTimer = setTimeout(() => {
+        activeCarouselTimer = null;
+        if (!document.body.contains(mount) || !heroEl) return;
         if (shouldPauseAutoplay()) {
-          stopAutoplay();
+          syncAutoplay();
           return;
         }
         showSlide(slideIdx + 1);
-      }, 3200);
+      }, remainingMs);
     }
   };
 
-  const slideEls = Array.from(mount.querySelectorAll(".hero-slide"));
   const showSlide = (nextIdx) => {
     slideIdx = (nextIdx + HERO_SLIDES.length) % HERO_SLIDES.length;
-    if (trackEl) {
-      trackEl.style.transform = `translateX(-${slideIdx * 100}%)`;
+    ensureSlideLoaded(slideIdx);
+
+    slideEls.forEach((el, i) => {
+      const active = i === slideIdx;
+      el.classList.toggle("is-active", active);
+      el.setAttribute("aria-hidden", active ? "false" : "true");
+    });
+
+    dots.forEach((dot, i) => {
+      dot.classList.remove("active");
+      dot.setAttribute("aria-pressed", i === slideIdx ? "true" : "false");
+    });
+    const activeDot = dots[slideIdx];
+    if (activeDot) {
+      void activeDot.offsetWidth;
+      activeDot.classList.add("active");
     }
-    slideEls.forEach((el, i) => el.classList.toggle("is-active", i === slideIdx));
-    dots.forEach((el, i) => el.classList.toggle("active", i === slideIdx));
+
+    if (counterEl) {
+      counterEl.textContent = `${String(slideIdx + 1).padStart(2, "0")} / ${String(HERO_SLIDES.length).padStart(2, "0")}`;
+    }
 
     const slide = HERO_SLIDES[slideIdx];
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     if (headlineGroup && titleEl && subtitleEl && slide) {
-      headlineGroup.classList.remove("is-updating");
-      void headlineGroup.offsetWidth;
-      void titleEl.offsetWidth;
-      void subtitleEl.offsetWidth;
-      titleEl.textContent = slide.title;
-      subtitleEl.textContent = slide.subtitle;
-      headlineGroup.classList.add("is-updating");
+      headlineGroup.classList.remove("is-entering");
+      ctaRowEl?.classList.remove("is-entering");
+      titleEl.textContent = slide.headline;
+      subtitleEl.textContent = slide.subtext;
+      if (ctaEl && ctaLabelEl) {
+        ctaEl.setAttribute("href", slide.buttonLink);
+        ctaEl.setAttribute("data-home-nav", slide.buttonLink);
+        ctaLabelEl.textContent = slide.buttonLabel;
+      }
+      if (!reducedMotion) {
+        void headlineGroup.offsetWidth;
+        headlineGroup.classList.add("is-entering");
+        ctaRowEl?.classList.add("is-entering");
+      }
     }
+
+    remainingMs = HERO_AUTOPLAY_MS;
+    stopAutoplay();
+    syncAutoplay();
   };
+
+  heroEl?.addEventListener("mouseenter", () => {
+    isHoverPaused = true;
+    syncAutoplay();
+  });
+
+  heroEl?.addEventListener("mouseleave", () => {
+    isHoverPaused = false;
+    syncAutoplay();
+  });
+
+  heroEl?.addEventListener("focusin", () => {
+    isFocusPaused = true;
+    syncAutoplay();
+  });
+
+  heroEl?.addEventListener("focusout", (e) => {
+    if (!e.relatedTarget || !heroEl.contains(e.relatedTarget)) {
+      isFocusPaused = false;
+      syncAutoplay();
+    }
+  });
+
+  heroEl?.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement?.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      showSlide(slideIdx - 1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      showSlide(slideIdx + 1);
+    }
+  });
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+  heroEl?.addEventListener(
+    "touchstart",
+    (e) => {
+      const t = e.changedTouches?.[0];
+      if (!t) return;
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    },
+    { passive: true }
+  );
+
+  heroEl?.addEventListener(
+    "touchend",
+    (e) => {
+      const t = e.changedTouches?.[0];
+      if (!t) return;
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+        showSlide(dx < 0 ? slideIdx + 1 : slideIdx - 1);
+      }
+    },
+    { passive: true }
+  );
 
   mount.querySelector("#hero-prev")?.addEventListener("click", () => {
     showSlide(slideIdx - 1);
-    stopAutoplay();
-    syncAutoplay();
   });
 
   mount.querySelector("#hero-next")?.addEventListener("click", () => {
     showSlide(slideIdx + 1);
-    stopAutoplay();
-    syncAutoplay();
   });
 
   dots.forEach((dot) => {
     dot.addEventListener("click", () => {
       showSlide(Number(dot.getAttribute("data-dot")));
-      stopAutoplay();
-      syncAutoplay();
     });
   });
 
@@ -1189,7 +1327,16 @@ export async function renderHomePage(mount, navigate) {
     gateOrNavigate(q ? `/books?q=${encodeURIComponent(q)}` : "/books");
   });
 
-  // Start autoplay initially
+  mount.querySelectorAll("[data-quick-search]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const term = (chip.getAttribute("data-quick-search") || "").trim();
+      if (!term) return;
+      if (searchInput) searchInput.value = term;
+      closeDropdown();
+      gateOrNavigate(`/books?q=${encodeURIComponent(term)}`);
+    });
+  });
+
   syncAutoplay();
 
   mount.querySelectorAll("[data-home-nav]").forEach((el) => {

@@ -8,13 +8,18 @@
     (function () {
       try {
         var saved = localStorage.getItem("kiu_library_theme");
-        if (saved === "dark" || saved === "light") {
-          document.documentElement.setAttribute("data-theme", saved);
-        }
+        var resolved =
+          saved === "dark" || saved === "light"
+            ? saved
+            : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        document.documentElement.setAttribute("data-theme", resolved);
       } catch (e) {}
     })();
   </script>
   <link rel="icon" type="image/png" href="/assets/kiu%20logo.png" />
+  <link rel="preload" as="image" href="/assets/kiu%20logo.png" fetchpriority="high" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />

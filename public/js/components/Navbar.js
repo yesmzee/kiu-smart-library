@@ -3,35 +3,37 @@ import { store, showToast } from "../store.js";
 const SUN_ICON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`;
 const MOON_ICON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
 
-const BOOK_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
-const NOTES_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>`;
-const PAPERS_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
-const RESEARCH_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
-const EBOOK_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`;
-const GRID_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>`;
-const CLOCK_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
-const MAIL_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`;
-const CAP_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`;
-const SHIELD_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
-const USER_PLUS_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>`;
-const STAFF_BADGE_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 18c1.5-2 3.2-3 5-3s3.5 1 5 3"/></svg>`;
-const SETTINGS_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
-const LOGOUT_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`;
-
 const COLLECTIONS_ITEMS = [
-  { href: "/books", label: "All Catalog", sub: "1,100+ physical & digital titles", icon: GRID_ICON, tone: "navy" },
-  { href: "/books?type=Book", label: "Physical Books", sub: "Core textbooks with shelf status", icon: BOOK_ICON, tone: "gold" },
-  { href: "/books?type=Notes", label: "Lecture Notes (DOCX)", sub: "Course handouts curated by faculty", icon: NOTES_ICON, tone: "teal" },
-  { href: "/books?type=Papers", label: "Past Papers (DOCX)", sub: "Examination & thesis archives", icon: PAPERS_ICON, tone: "navy" },
-  { href: "/books?type=Research", label: "Research & Journals", sub: "Scholarly monographs & studies", icon: RESEARCH_ICON, tone: "teal" },
-  { href: "/books?type=E-Book", label: "Digital E-Books (PDF)", sub: "Instant downloadable PDF volumes", icon: EBOOK_ICON, tone: "gold" },
+  { href: "/books", label: "All Catalog" },
+  { href: "/books?type=Book", label: "Physical Books" },
+  { href: "/books?type=Notes", label: "Lecture Notes" },
+  { href: "/books?type=Papers", label: "Past Papers" },
+  { href: "/books?type=Research", label: "Research & Journals" },
+  { href: "/books?type=E-Book", label: "Digital E-Books" },
 ];
 
 const ABOUT_ITEMS = [
-  { href: "/about#official-services", label: "Open Access & Services", sub: "Open shelves, Reference & OPAC", icon: BOOK_ICON, tone: "navy" },
-  { href: "/about#how-it-works", label: "How It Works", sub: "Catalog, online booking & portals", icon: GRID_ICON, tone: "teal" },
-  { href: "/about#policies", label: "Hours & Fine Policy", sub: "14-day loans & Rs. 50/day fine", icon: CLOCK_ICON, tone: "gold" },
-  { href: "/about#contact", label: "Contact & Inquiry", sub: "Gilgit campus desk & inquiry form", icon: MAIL_ICON, tone: "navy" },
+  { href: "/about#official-services", label: "Open Access & Services" },
+  { href: "/about#how-it-works", label: "How It Works" },
+  { href: "/about#policies", label: "Hours & Fine Policy" },
+  { href: "/about#contact", label: "Contact & Inquiry" },
+];
+
+const LOGIN_ITEMS = [
+  { href: "/login", label: "Student Login" },
+  { href: "/admin-login", label: "Staff Portal Login" },
+  { href: "/admin-login", label: "Admin Login" },
+];
+
+const SIGNUP_ITEMS = [
+  { href: "/signup", label: "Register as Student" },
+  { href: "/admin-signup", label: "Staff Registration" },
+];
+
+const THEME_OPTIONS = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
 ];
 
 function getInitials(fullName) {
@@ -42,14 +44,35 @@ function getInitials(fullName) {
 
 let activeDropdownOutsideHandler = null;
 let activeDropdownEscapeHandler = null;
+let activeDropdownFocusHandler = null;
 let activeScrollListener = null;
+let activeHoverOpenTimer = null;
+let activeHoverCloseTimer = null;
+let reopenDropdownKey = "";
+let keepMobileDrawerOpen = false;
+let mobileExpandedKey = "";
+
+function clearHoverTimers() {
+  if (activeHoverOpenTimer) {
+    clearTimeout(activeHoverOpenTimer);
+    activeHoverOpenTimer = null;
+  }
+  if (activeHoverCloseTimer) {
+    clearTimeout(activeHoverCloseTimer);
+    activeHoverCloseTimer = null;
+  }
+}
 
 export function renderNavbar(currentPath, navigate) {
   const mount = document.getElementById("navbar-mount");
   if (!mount) return;
 
+  const existingLogoEl = mount.querySelector(".kiu-brand-logo");
+  const canReuseLogo = Boolean(existingLogoEl && existingLogoEl.complete && existingLogoEl.naturalWidth > 0);
+
   const user = store.user;
   const isDark = store.theme === "dark";
+  const themePref = store.themePreference || "system";
   const roleLabel = user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : "";
   const isStudent = Boolean(user && user.role === "student");
   const isStaff = Boolean(user && user.role === "staff");
@@ -57,15 +80,11 @@ export function renderNavbar(currentPath, navigate) {
   const initials = getInitials(user?.fullName);
 
   const profileTarget = isStudent ? "/student-profile" : isStaff ? "/staff-portal" : "/management";
-  const profileTitle = isStudent
-    ? "Student Portal"
-    : isStaff
-    ? "Staff Portal"
-    : "Management Dashboard";
+  const profileTitle = isStudent ? "Student Portal" : isStaff ? "Staff Portal" : "Management Dashboard";
 
   const unreadBadgeHtml =
     unreadCount > 0
-      ? `<span class="nav-unread-badge" title="${unreadCount} unread inbox message${unreadCount === 1 ? "" : "s"}"><span class="nav-unread-dot" aria-hidden="true"></span>${unreadCount}</span>`
+      ? `<span class="nav-unread-badge" title="${unreadCount} unread inbox message${unreadCount === 1 ? "" : "s"}">${unreadCount}</span>`
       : "";
 
   const isMinimalStudentBar = currentPath === "/student-profile" && Boolean(user);
@@ -79,19 +98,9 @@ export function renderNavbar(currentPath, navigate) {
           <span class="nav-chevron" aria-hidden="true">▾</span>
         </button>
         <div class="nav-glass-menu nav-glass-menu--right nav-glass-menu--compact" role="menu" aria-label="Student Account Menu">
-          <a href="/student-profile?tab=settings" class="nav-dropdown-item" data-nav="/student-profile?tab=settings" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--navy">${SETTINGS_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Account &amp; Settings</strong>
-            </span>
-          </a>
+          <a href="/student-profile?tab=settings" class="nav-dropdown-item nav-dropdown-item--text" data-nav="/student-profile?tab=settings" role="menuitem">Account &amp; Settings</a>
           <div class="nav-menu-divider"></div>
-          <button type="button" class="nav-dropdown-item nav-dropdown-logout" id="nav-logout-btn" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--danger">${LOGOUT_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Logout</strong>
-            </span>
-          </button>
+          <button type="button" class="nav-dropdown-item nav-dropdown-item--text nav-dropdown-logout" id="nav-logout-btn" role="menuitem">Logout</button>
         </div>
       </div>
     `
@@ -108,144 +117,67 @@ export function renderNavbar(currentPath, navigate) {
           <span class="nav-chevron" aria-hidden="true">▾</span>
         </button>
         <div class="nav-glass-menu nav-glass-menu--right" role="menu" aria-label="Account Options">
-          <div class="nav-menu-user-head">
-            <strong>${escapeHtml(user.fullName)}</strong>
-            <span>${escapeHtml(user.studentId || user.email || roleLabel)}</span>
-          </div>
-          <a href="${profileTarget}" class="nav-dropdown-item" data-nav="${profileTarget}" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--navy">${isStudent ? CAP_ICON : SHIELD_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>${escapeHtml(profileTitle)}</strong>
-              <small>${isStudent ? "My borrowings, inbox & bookmarks" : "Open active workspace"}</small>
-            </span>
-          </a>
+          <a href="${profileTarget}" class="nav-dropdown-item nav-dropdown-item--text" data-nav="${profileTarget}" role="menuitem">${escapeHtml(profileTitle)}</a>
           ${
             isStudent
-              ? `<a href="/student-profile?tab=messages" class="nav-dropdown-item" data-nav="/student-profile?tab=messages" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--gold">${MAIL_ICON}</span>
-                  <span class="nav-dropdown-copy">
-                    <strong>Library Messages${unreadCount > 0 ? ` (${unreadCount})` : ""}</strong>
-                    <small>Notices &amp; pickup confirmations</small>
-                  </span>
-                </a>`
+              ? `<a href="/student-profile?tab=messages" class="nav-dropdown-item nav-dropdown-item--text" data-nav="/student-profile?tab=messages" role="menuitem">Library Messages${unreadCount > 0 ? ` (${unreadCount})` : ""}</a>`
               : isStaff
-              ? `<a href="/staff-portal" class="nav-dropdown-item" data-nav="/staff-portal" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--teal">${STAFF_BADGE_ICON}</span>
-                  <span class="nav-dropdown-copy">
-                    <strong>${escapeHtml(user.staff_duty || "Staff Section")}</strong>
-                    <small>Assigned duty tasks &amp; library tools</small>
-                  </span>
-                </a>`
-              : `<a href="/management" class="nav-dropdown-item" data-nav="/management" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--teal">${GRID_ICON}</span>
-                  <span class="nav-dropdown-copy">
-                    <strong>Management Dashboard</strong>
-                    <small>Analytics, catalog CRUD &amp; CSV reports</small>
-                  </span>
-                </a>
-                <a href="/management?view=verifications" class="nav-dropdown-item" data-nav="/management?view=verifications" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--gold">${USER_PLUS_ICON}</span>
-                  <span class="nav-dropdown-copy">
-                    <strong>Student Verifications</strong>
-                    <small>Approve new registrations &amp; assign portal</small>
-                  </span>
-                </a>
-                <a href="/borrowing" class="nav-dropdown-item" data-nav="/borrowing" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--navy">${BOOK_ICON}</span>
-                  <span class="nav-dropdown-copy">
-                    <strong>Borrowing &amp; Requests</strong>
-                    <small>Approve bookings &amp; issue returns</small>
-                  </span>
-                </a>`
+              ? `<a href="/staff-portal" class="nav-dropdown-item nav-dropdown-item--text" data-nav="/staff-portal" role="menuitem">${escapeHtml(user.staff_duty || "Staff Section")}</a>`
+              : `<a href="/management?view=verifications" class="nav-dropdown-item nav-dropdown-item--text" data-nav="/management?view=verifications" role="menuitem">Student Verifications</a>
+                 <a href="/borrowing" class="nav-dropdown-item nav-dropdown-item--text" data-nav="/borrowing" role="menuitem">Borrowing &amp; Requests</a>`
           }
           <div class="nav-menu-divider"></div>
-          <button type="button" class="nav-dropdown-item nav-dropdown-logout" id="nav-logout-btn" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--danger">${LOGOUT_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Logout</strong>
-              <small>Sign out of current session</small>
-            </span>
-          </button>
+          <button type="button" class="nav-dropdown-item nav-dropdown-item--text nav-dropdown-logout" id="nav-logout-btn" role="menuitem">Logout</button>
         </div>
       </div>
     `
     : `
       <div class="nav-dropdown-wrap nav-dropdown-wrap--right" data-nav-dropdown="login">
-        <button type="button" class="nav-pill-btn nav-pill-btn--ghost nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">
+        <button type="button" class="nav-rect-btn nav-rect-btn--outline nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">
           <span>Login</span>
           <span class="nav-chevron" aria-hidden="true">▾</span>
         </button>
         <div class="nav-glass-menu nav-glass-menu--right" role="menu" aria-label="Login Options">
-          <a href="/login" class="nav-dropdown-item" data-nav="/login" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--navy">${CAP_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Student Login</strong>
-              <small>Access LMS portal, borrowings &amp; inbox</small>
-            </span>
-          </a>
-          <a href="/admin-login" class="nav-dropdown-item" data-nav="/admin-login" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--teal">${STAFF_BADGE_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Staff Portal Login</strong>
-              <small>Circulation desk &amp; booking approvals</small>
-            </span>
-          </a>
-          <a href="/admin-login" class="nav-dropdown-item" data-nav="/admin-login" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--gold">${SHIELD_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Admin Login</strong>
-              <small>Catalog CRUD, analytics &amp; management</small>
-            </span>
-          </a>
+          ${LOGIN_ITEMS.map(
+            (item) => `<a href="${item.href}" class="nav-dropdown-item nav-dropdown-item--text" data-nav="${item.href}" role="menuitem">${escapeHtml(item.label)}</a>`
+          ).join("")}
         </div>
       </div>
 
       <div class="nav-dropdown-wrap nav-dropdown-wrap--right" data-nav-dropdown="signup">
-        <button type="button" class="nav-pill-btn nav-pill-btn--gold nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">
+        <button type="button" class="nav-rect-btn nav-rect-btn--gold nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">
           <span>Sign Up</span>
           <span class="nav-chevron" aria-hidden="true">▾</span>
         </button>
         <div class="nav-glass-menu nav-glass-menu--right" role="menu" aria-label="Sign Up Options">
-          <a href="/signup" class="nav-dropdown-item" data-nav="/signup" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--teal">${USER_PLUS_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Register as Student</strong>
-              <small>Create account with KIU Student ID</small>
-            </span>
-          </a>
-          <a href="/admin-signup" class="nav-dropdown-item" data-nav="/admin-signup" role="menuitem">
-            <span class="nav-dropdown-icon nav-dropdown-icon--gold">${STAFF_BADGE_ICON}</span>
-            <span class="nav-dropdown-copy">
-              <strong>Staff Registration</strong>
-              <small>Authorized library personnel signup</small>
-            </span>
-          </a>
+          ${SIGNUP_ITEMS.map(
+            (item) => `<a href="${item.href}" class="nav-dropdown-item nav-dropdown-item--text" data-nav="${item.href}" role="menuitem">${escapeHtml(item.label)}</a>`
+          ).join("")}
         </div>
       </div>
     `;
 
   const mobileAuthHtml = user
     ? `
-      <a href="${profileTarget}" class="btn btn-primary btn-pill btn-sm" data-nav="${profileTarget}">
+      <a href="${profileTarget}" class="mobile-auth-btn mobile-auth-btn--gold" data-nav="${profileTarget}">
         ${escapeHtml(profileTitle)}${unreadCount > 0 ? ` (${unreadCount})` : ""}
       </a>
-      <button type="button" class="btn btn-outline btn-pill btn-sm" id="nav-logout-btn-mobile">Logout</button>
+      <button type="button" class="mobile-auth-btn mobile-auth-btn--outline" id="nav-logout-btn-mobile">Logout</button>
     `
     : `
-      <a href="/login" class="btn btn-outline btn-pill btn-sm" data-nav="/login">Student Login</a>
-      <a href="/admin-login" class="btn btn-outline btn-pill btn-sm" data-nav="/admin-login">Admin / Staff Login</a>
-      <a href="/signup" class="btn btn-primary btn-pill btn-sm" data-nav="/signup">Register as Student</a>
-      <a href="/admin-signup" class="btn btn-outline btn-pill btn-sm" data-nav="/admin-signup">Staff Registration</a>
+      <a href="/login" class="mobile-auth-btn mobile-auth-btn--outline" data-nav="/login">Login</a>
+      <a href="/signup" class="mobile-auth-btn mobile-auth-btn--gold" data-nav="/signup">Sign Up</a>
     `;
+
+  const logoImgHtml = `<img src="/assets/kiu%20logo.png" alt="Karakoram International University Logo" class="kiu-brand-logo" width="38" height="38" loading="eager" decoding="sync" fetchpriority="high" />`;
+  const scrolledClass = window.scrollY > 4 ? "is-scrolled" : "";
 
   if (isMinimalStudentBar) {
     mount.innerHTML = `
-      <header class="kiu-glass-header kiu-glass-header--student-minimal ${window.scrollY > 12 ? "is-scrolled" : ""}" id="kiu-main-header">
+      <header class="kiu-glass-header kiu-glass-header--student-minimal ${scrolledClass}" id="kiu-main-header">
         <div class="container kiu-header-inner">
           <a href="/student-profile" class="kiu-brand-lockup" data-nav="/student-profile">
-            <span class="kiu-brand-logo-wrap">
-              <img src="/assets/kiu%20logo.png" alt="Karakoram International University Logo" class="kiu-brand-logo" />
-            </span>
+            <span class="kiu-brand-logo-wrap">${logoImgHtml}</span>
             <span class="kiu-brand-text">
               <span class="kiu-brand-title">KIU Smart Library</span>
             </span>
@@ -254,7 +186,7 @@ export function renderNavbar(currentPath, navigate) {
           <div class="kiu-right-actions">
             <button
               type="button"
-              class="kiu-theme-pill"
+              class="kiu-theme-btn"
               id="theme-toggle-btn"
               title="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
               aria-label="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
@@ -271,100 +203,137 @@ export function renderNavbar(currentPath, navigate) {
     `;
   } else {
     mount.innerHTML = `
-    <header class="kiu-glass-header ${window.scrollY > 12 ? "is-scrolled" : ""}" id="kiu-main-header">
+    <header class="kiu-glass-header ${scrolledClass}" id="kiu-main-header">
       <div class="container kiu-header-inner">
-        <!-- Left: Brand -->
         <a href="/" class="kiu-brand-lockup" data-nav="/">
-          <span class="kiu-brand-logo-wrap">
-            <img src="/assets/kiu%20logo.png" alt="Karakoram International University Logo" class="kiu-brand-logo" />
-          </span>
+          <span class="kiu-brand-logo-wrap">${logoImgHtml}</span>
           <span class="kiu-brand-text">
             <span class="kiu-brand-title">KIU Smart Library</span>
             <span class="kiu-brand-sub">CENTRAL LIBRARY · GILGIT</span>
           </span>
         </a>
 
-        <!-- Center: Primary Navigation + Dropdowns -->
         <nav class="kiu-center-nav" aria-label="Primary Navigation">
-          <a href="/" class="kiu-nav-link ${currentPath === "/" ? "active" : ""}" data-nav="/">Home</a>
+          <a href="/" class="kiu-nav-link ${currentPath === "/" ? "active" : ""}" ${currentPath === "/" ? 'aria-current="page"' : ""} data-nav="/">Home</a>
 
           <div class="nav-dropdown-wrap" data-nav-dropdown="collections">
-            <button type="button" class="kiu-nav-link nav-dropdown-trigger ${currentPath === "/books" ? "active" : ""}" aria-haspopup="true" aria-expanded="false">
+            <button type="button" class="kiu-nav-link nav-dropdown-trigger ${currentPath === "/books" ? "active" : ""}" ${currentPath === "/books" ? 'aria-current="page"' : ""} aria-haspopup="true" aria-expanded="false">
               <span>Collections</span>
               <span class="nav-chevron" aria-hidden="true">▾</span>
             </button>
-            <div class="nav-glass-menu nav-glass-menu--wide" role="menu" aria-label="Library Collections">
+            <div class="nav-glass-menu nav-glass-menu--center" role="menu" aria-label="Library Collections">
               ${COLLECTIONS_ITEMS.map(
-                (item) => `
-                <a href="${item.href}" class="nav-dropdown-item" data-nav="${item.href}" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--${item.tone}">${item.icon}</span>
-                  <span class="nav-dropdown-copy">
-                    <strong>${escapeHtml(item.label)}</strong>
-                    <small>${escapeHtml(item.sub)}</small>
-                  </span>
-                </a>
-              `
+                (item) => `<a href="${item.href}" class="nav-dropdown-item nav-dropdown-item--text" data-nav="${item.href}" role="menuitem">${escapeHtml(item.label)}</a>`
               ).join("")}
             </div>
           </div>
 
           <div class="nav-dropdown-wrap" data-nav-dropdown="about">
-            <button type="button" class="kiu-nav-link nav-dropdown-trigger ${currentPath === "/about" ? "active" : ""}" aria-haspopup="true" aria-expanded="false">
+            <button type="button" class="kiu-nav-link nav-dropdown-trigger ${currentPath === "/about" ? "active" : ""}" ${currentPath === "/about" ? 'aria-current="page"' : ""} aria-haspopup="true" aria-expanded="false">
               <span>About Library</span>
               <span class="nav-chevron" aria-hidden="true">▾</span>
             </button>
-            <div class="nav-glass-menu" role="menu" aria-label="About KIU Library">
+            <div class="nav-glass-menu nav-glass-menu--center" role="menu" aria-label="About KIU Library">
               ${ABOUT_ITEMS.map(
-                (item) => `
-                <a href="${item.href}" class="nav-dropdown-item" data-nav="${item.href}" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--${item.tone}">${item.icon}</span>
-                  <span class="nav-dropdown-copy">
-                    <strong>${escapeHtml(item.label)}</strong>
-                    <small>${escapeHtml(item.sub)}</small>
-                  </span>
-                </a>
-              `
+                (item) => `<a href="${item.href}" class="nav-dropdown-item nav-dropdown-item--text" data-nav="${item.href}" role="menuitem">${escapeHtml(item.label)}</a>`
               ).join("")}
             </div>
           </div>
 
-          <a href="https://www.kiu.edu.pk" target="_blank" rel="noopener noreferrer" class="kiu-nav-link kiu-nav-link--ext">
-            KIU Official ↗
-          </a>
+          <a href="https://www.kiu.edu.pk" target="_blank" rel="noopener" class="kiu-nav-link kiu-nav-link--ext">KIU Official ↗</a>
+
+          <div class="nav-dropdown-wrap" data-nav-dropdown="more">
+            <button type="button" class="kiu-nav-link nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">
+              <span>More</span>
+              <span class="nav-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div class="nav-glass-menu nav-glass-menu--center nav-glass-menu--more" role="menu" aria-label="More Options">
+              <div class="nav-theme-label">Theme</div>
+              <div class="nav-theme-list" role="radiogroup" aria-label="Theme Mode">
+                ${THEME_OPTIONS.map(
+                  (opt) => `
+                  <button
+                    type="button"
+                    class="nav-dropdown-item nav-theme-option ${themePref === opt.value ? "is-active" : ""}"
+                    data-theme-choice="${opt.value}"
+                    role="menuitemradio"
+                    aria-checked="${themePref === opt.value ? "true" : "false"}"
+                  >
+                    <span>${escapeHtml(opt.label)}</span>
+                    <span class="nav-theme-check" aria-hidden="true">${themePref === opt.value ? "✓" : ""}</span>
+                  </button>
+                `
+                ).join("")}
+              </div>
+            </div>
+          </div>
         </nav>
 
-        <!-- Right: Theme Toggle + Auth Dropdowns / Profile Chip -->
         <div class="kiu-right-actions">
-          <button
-            type="button"
-            class="kiu-theme-pill"
-            id="theme-toggle-btn"
-            title="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
-            aria-label="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
-          >
-            ${isDark ? SUN_ICON : MOON_ICON}
-          </button>
-
           <div class="kiu-desktop-auth">
             ${desktopAuthHtml}
           </div>
 
-          <button type="button" class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle Navigation Menu">
+          <button type="button" class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="mobile-drawer">
             ☰ Menu
           </button>
         </div>
       </div>
 
-      <!-- Mobile Drawer -->
-      <div class="mobile-drawer" id="mobile-drawer">
+      <div class="mobile-drawer" id="mobile-drawer" hidden>
         <div class="mobile-drawer-links">
-          <a href="/" class="nav-link ${currentPath === "/" ? "active" : ""}" data-nav="/">Home</a>
-          <a href="/books" class="nav-link ${currentPath === "/books" ? "active" : ""}" data-nav="/books">All Catalog</a>
-          <a href="/books?type=Book" class="nav-link" data-nav="/books?type=Book">Physical Books</a>
-          <a href="/books?type=E-Book" class="nav-link" data-nav="/books?type=E-Book">Digital E-Books (PDF)</a>
-          <a href="/about" class="nav-link ${currentPath === "/about" ? "active" : ""}" data-nav="/about">About Library</a>
-          <a href="/about#policies" class="nav-link" data-nav="/about#policies">Hours &amp; Fine Policy</a>
-          <a href="https://www.kiu.edu.pk" target="_blank" rel="noopener noreferrer" class="nav-link">KIU Official Website ↗</a>
+          <a href="/" class="mobile-nav-link ${currentPath === "/" ? "active" : ""}" ${currentPath === "/" ? 'aria-current="page"' : ""} data-nav="/">Home</a>
+
+          <div class="mobile-acc-group" data-mobile-acc="collections">
+            <button type="button" class="mobile-acc-trigger" aria-expanded="${mobileExpandedKey === "collections" ? "true" : "false"}">
+              <span>Collections</span>
+              <span class="mobile-acc-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div class="mobile-acc-panel" ${mobileExpandedKey === "collections" ? "" : "hidden"}>
+              ${COLLECTIONS_ITEMS.map(
+                (item) => `<a href="${item.href}" class="mobile-sub-link" data-nav="${item.href}">${escapeHtml(item.label)}</a>`
+              ).join("")}
+            </div>
+          </div>
+
+          <div class="mobile-acc-group" data-mobile-acc="about">
+            <button type="button" class="mobile-acc-trigger" aria-expanded="${mobileExpandedKey === "about" ? "true" : "false"}">
+              <span>About Library</span>
+              <span class="mobile-acc-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div class="mobile-acc-panel" ${mobileExpandedKey === "about" ? "" : "hidden"}>
+              ${ABOUT_ITEMS.map(
+                (item) => `<a href="${item.href}" class="mobile-sub-link" data-nav="${item.href}">${escapeHtml(item.label)}</a>`
+              ).join("")}
+            </div>
+          </div>
+
+          <a href="https://www.kiu.edu.pk" target="_blank" rel="noopener" class="mobile-nav-link">KIU Official ↗</a>
+
+          <div class="mobile-acc-group" data-mobile-acc="more">
+            <button type="button" class="mobile-acc-trigger" aria-expanded="${mobileExpandedKey === "more" ? "true" : "false"}">
+              <span>More</span>
+              <span class="mobile-acc-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div class="mobile-acc-panel" ${mobileExpandedKey === "more" ? "" : "hidden"}>
+              <div class="mobile-theme-label">Theme</div>
+              <div class="mobile-theme-options">
+                ${THEME_OPTIONS.map(
+                  (opt) => `
+                  <button
+                    type="button"
+                    class="mobile-theme-option ${themePref === opt.value ? "is-active" : ""}"
+                    data-theme-choice="${opt.value}"
+                    aria-pressed="${themePref === opt.value ? "true" : "false"}"
+                  >
+                    <span>${escapeHtml(opt.label)}</span>
+                    <span aria-hidden="true">${themePref === opt.value ? "✓" : ""}</span>
+                  </button>
+                `
+                ).join("")}
+              </div>
+            </div>
+          </div>
         </div>
         <div class="mobile-drawer-actions">
           ${mobileAuthHtml}
@@ -374,16 +343,25 @@ export function renderNavbar(currentPath, navigate) {
   `;
   }
 
+  if (canReuseLogo) {
+    const newLogoWrap = mount.querySelector(".kiu-brand-logo-wrap");
+    const newLogoImg = newLogoWrap?.querySelector(".kiu-brand-logo");
+    if (newLogoWrap && newLogoImg) {
+      newLogoWrap.replaceChild(existingLogoEl, newLogoImg);
+    }
+  }
+
   if (activeScrollListener) {
     window.removeEventListener("scroll", activeScrollListener);
   }
   const headerEl = mount.querySelector("#kiu-main-header");
   activeScrollListener = () => {
     if (!document.body.contains(mount)) return;
-    headerEl?.classList.toggle("is-scrolled", window.scrollY > 12);
+    headerEl?.classList.toggle("is-scrolled", window.scrollY > 4);
   };
   window.addEventListener("scroll", activeScrollListener, { passive: true });
 
+  clearHoverTimers();
   if (activeDropdownOutsideHandler) {
     document.removeEventListener("click", activeDropdownOutsideHandler);
     activeDropdownOutsideHandler = null;
@@ -392,28 +370,92 @@ export function renderNavbar(currentPath, navigate) {
     document.removeEventListener("keydown", activeDropdownEscapeHandler);
     activeDropdownEscapeHandler = null;
   }
+  if (activeDropdownFocusHandler) {
+    document.removeEventListener("focusin", activeDropdownFocusHandler);
+    activeDropdownFocusHandler = null;
+  }
 
   const dropdowns = Array.from(mount.querySelectorAll("[data-nav-dropdown]"));
   const closeAllDropdowns = () => {
+    clearHoverTimers();
     dropdowns.forEach((dd) => {
       dd.classList.remove("is-open");
       dd.querySelector(".nav-dropdown-trigger")?.setAttribute("aria-expanded", "false");
     });
   };
 
+  const openSingleDropdown = (targetDd) => {
+    dropdowns.forEach((dd) => {
+      const isTarget = dd === targetDd;
+      dd.classList.toggle("is-open", isTarget);
+      dd.querySelector(".nav-dropdown-trigger")?.setAttribute("aria-expanded", isTarget ? "true" : "false");
+    });
+  };
+
+  const canHover = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  let lastHoverOpenedDd = null;
+  let lastHoverOpenedAt = 0;
+
   dropdowns.forEach((dd) => {
     const trigger = dd.querySelector(".nav-dropdown-trigger");
     trigger?.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      clearHoverTimers();
+      if (dd === lastHoverOpenedDd && Date.now() - lastHoverOpenedAt < 1200 && dd.classList.contains("is-open")) {
+        lastHoverOpenedDd = null;
+        return;
+      }
+      lastHoverOpenedDd = null;
       const willOpen = !dd.classList.contains("is-open");
-      closeAllDropdowns();
       if (willOpen) {
-        dd.classList.add("is-open");
-        trigger.setAttribute("aria-expanded", "true");
+        openSingleDropdown(dd);
+      } else {
+        closeAllDropdowns();
       }
     });
+
+    if (canHover) {
+      dd.addEventListener("mouseenter", () => {
+        if (activeHoverCloseTimer) {
+          clearTimeout(activeHoverCloseTimer);
+          activeHoverCloseTimer = null;
+        }
+        if (activeHoverOpenTimer) {
+          clearTimeout(activeHoverOpenTimer);
+        }
+        activeHoverOpenTimer = setTimeout(() => {
+          activeHoverOpenTimer = null;
+          if (document.body.contains(dd)) {
+            lastHoverOpenedDd = dd;
+            lastHoverOpenedAt = Date.now();
+            openSingleDropdown(dd);
+          }
+        }, 150);
+      });
+
+      dd.addEventListener("mouseleave", () => {
+        if (activeHoverOpenTimer) {
+          clearTimeout(activeHoverOpenTimer);
+          activeHoverOpenTimer = null;
+        }
+        activeHoverCloseTimer = setTimeout(() => {
+          activeHoverCloseTimer = null;
+          if (document.body.contains(dd)) {
+            dd.classList.remove("is-open");
+            trigger?.setAttribute("aria-expanded", "false");
+          }
+        }, 160);
+      });
+    }
   });
+
+  if (reopenDropdownKey) {
+    const targetKey = reopenDropdownKey;
+    reopenDropdownKey = "";
+    const targetDd = dropdowns.find((dd) => dd.getAttribute("data-nav-dropdown") === targetKey);
+    if (targetDd) openSingleDropdown(targetDd);
+  }
 
   if (dropdowns.length) {
     activeDropdownOutsideHandler = (e) => {
@@ -428,18 +470,101 @@ export function renderNavbar(currentPath, navigate) {
     };
     activeDropdownEscapeHandler = (e) => {
       if (e.key === "Escape") {
+        const opened = dropdowns.find((dd) => dd.classList.contains("is-open"));
+        closeAllDropdowns();
+        if (opened) {
+          opened.querySelector(".nav-dropdown-trigger")?.focus();
+        }
+        const drawerEl = mount.querySelector("#mobile-drawer");
+        const toggleEl = mount.querySelector("#mobile-menu-toggle");
+        if (drawerEl && drawerEl.classList.contains("open")) {
+          drawerEl.classList.remove("open");
+          drawerEl.hidden = true;
+          toggleEl?.setAttribute("aria-expanded", "false");
+          toggleEl?.focus();
+        }
+      }
+    };
+    activeDropdownFocusHandler = (e) => {
+      if (!document.body.contains(mount)) {
+        document.removeEventListener("focusin", activeDropdownFocusHandler);
+        activeDropdownFocusHandler = null;
+        return;
+      }
+      if (!dropdowns.some((dd) => dd.contains(e.target))) {
         closeAllDropdowns();
       }
     };
     document.addEventListener("click", activeDropdownOutsideHandler);
     document.addEventListener("keydown", activeDropdownEscapeHandler);
+    document.addEventListener("focusin", activeDropdownFocusHandler);
   }
+
+  mount.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const choice = btn.getAttribute("data-theme-choice") || "system";
+      const inMobile = Boolean(btn.closest("#mobile-drawer"));
+      if (inMobile) {
+        keepMobileDrawerOpen = true;
+        mobileExpandedKey = "more";
+      } else {
+        reopenDropdownKey = "more";
+      }
+      store.setTheme(choice);
+      const label = choice === "system" ? "System theme active" : choice === "dark" ? "Dark Mode enabled" : "Light Mode enabled";
+      showToast(label);
+    });
+  });
+
+  const toggle = mount.querySelector("#mobile-menu-toggle");
+  const drawer = mount.querySelector("#mobile-drawer");
+  if (toggle && drawer) {
+    if (keepMobileDrawerOpen) {
+      keepMobileDrawerOpen = false;
+      drawer.classList.add("open");
+      drawer.hidden = false;
+      toggle.setAttribute("aria-expanded", "true");
+    }
+    toggle.addEventListener("click", () => {
+      const nextOpen = !drawer.classList.contains("open");
+      drawer.classList.toggle("open", nextOpen);
+      drawer.hidden = !nextOpen;
+      toggle.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+      if (!nextOpen) mobileExpandedKey = "";
+    });
+  }
+
+  const accGroups = Array.from(mount.querySelectorAll("[data-mobile-acc]"));
+  accGroups.forEach((group) => {
+    const btn = group.querySelector(".mobile-acc-trigger");
+    const panel = group.querySelector(".mobile-acc-panel");
+    btn?.addEventListener("click", () => {
+      const key = group.getAttribute("data-mobile-acc") || "";
+      const willExpand = btn.getAttribute("aria-expanded") !== "true";
+      mobileExpandedKey = willExpand ? key : "";
+      accGroups.forEach((g) => {
+        const gBtn = g.querySelector(".mobile-acc-trigger");
+        const gPanel = g.querySelector(".mobile-acc-panel");
+        const openThis = g === group && willExpand;
+        gBtn?.setAttribute("aria-expanded", openThis ? "true" : "false");
+        if (gPanel) gPanel.hidden = !openThis;
+      });
+      if (panel) panel.hidden = !willExpand;
+    });
+  });
 
   mount.querySelectorAll("[data-nav]").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.preventDefault();
       closeAllDropdowns();
-      mount.querySelector("#mobile-drawer")?.classList.remove("open");
+      mobileExpandedKey = "";
+      keepMobileDrawerOpen = false;
+      if (drawer) {
+        drawer.classList.remove("open");
+        drawer.hidden = true;
+      }
+      toggle?.setAttribute("aria-expanded", "false");
       navigate(el.getAttribute("data-nav"));
     });
   });
@@ -451,6 +576,8 @@ export function renderNavbar(currentPath, navigate) {
 
   const handleLogout = async () => {
     closeAllDropdowns();
+    mobileExpandedKey = "";
+    keepMobileDrawerOpen = false;
     await store.logout();
     showToast("You have been logged out.");
     navigate("/");
@@ -458,14 +585,6 @@ export function renderNavbar(currentPath, navigate) {
 
   mount.querySelector("#nav-logout-btn")?.addEventListener("click", handleLogout);
   mount.querySelector("#nav-logout-btn-mobile")?.addEventListener("click", handleLogout);
-
-  const toggle = mount.querySelector("#mobile-menu-toggle");
-  const drawer = mount.querySelector("#mobile-drawer");
-  if (toggle && drawer) {
-    toggle.addEventListener("click", () => {
-      drawer.classList.toggle("open");
-    });
-  }
 }
 
 export function escapeHtml(str) {

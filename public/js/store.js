@@ -41,8 +41,26 @@ export const RESOURCE_TYPES = [
 class LibraryStore {
   constructor() {
     this.token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
-    this.theme = localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+    const savedPref = localStorage.getItem(THEME_KEY);
+    this.themePreference = savedPref === "light" || savedPref === "dark" || savedPref === "system" ? savedPref : "system";
+    this.theme = this.resolveTheme(this.themePreference);
     document.documentElement.setAttribute("data-theme", this.theme);
+
+    if (typeof window !== "undefined" && window.matchMedia) {
+      const mql = window.matchMedia("(prefers-color-scheme: dark)");
+      const onSystemThemeChange = () => {
+        if (this.themePreference === "system") {
+          this.theme = mql.matches ? "dark" : "light";
+          document.documentElement.setAttribute("data-theme", this.theme);
+          this.notify();
+        }
+      };
+      if (mql.addEventListener) {
+        mql.addEventListener("change", onSystemThemeChange);
+      } else if (mql.addListener) {
+        mql.addListener(onSystemThemeChange);
+      }
+    }
 
     try {
       const rawUser = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY) || "null";
@@ -56,6 +74,25 @@ class LibraryStore {
     this.listeners = new Set();
   }
 
+  resolveTheme(pref = this.themePreference) {
+    if (pref === "light" || pref === "dark") return pref;
+    const prefersDark =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return prefersDark ? "dark" : "light";
+  }
+
+  setTheme(mode) {
+    const valid = mode === "light" || mode === "dark" || mode === "system" ? mode : "system";
+    this.themePreference = valid;
+    this.theme = this.resolveTheme(valid);
+    localStorage.setItem(THEME_KEY, valid);
+    document.documentElement.setAttribute("data-theme", this.theme);
+    this.notify();
+    return this.theme;
+  }
+
   subscribe(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -66,11 +103,8 @@ class LibraryStore {
   }
 
   toggleTheme() {
-    this.theme = this.theme === "dark" ? "light" : "dark";
-    localStorage.setItem(THEME_KEY, this.theme);
-    document.documentElement.setAttribute("data-theme", this.theme);
-    this.notify();
-    return this.theme;
+    const next = this.theme === "dark" ? "light" : "dark";
+    return this.setTheme(next);
   }
 
   setSession(token, user, { rememberMe = null } = {}) {
