@@ -1,0 +1,902 @@
+import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
+import { escapeHtml } from "../components/Navbar.js";
+import { openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
+import { renderBookRequestsQueueView, renderMessagesCenterView } from "./AdminPortalPages.js";
+import { renderBorrowingWorkbench } from "./BorrowingAdminPage.js";
+
+const KPI_SVGS = {
+  book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+  alert: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  mail: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`,
+  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`,
+  users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>`,
+  layers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+};
+
+const DUTY_META = {
+  "Circulation Desk": {
+    badge: "CIRCULATION DESK SECTION",
+    officerTitle: "Circulation Desk Officer",
+    summary: "Manage online book borrow approvals, campus shelf issue/returns, Rs. 50/day overdue alerts, and student pickup notices.",
+    primaryCtaLabel: "Review Online Borrow Approvals →",
+    primaryCtaHref: "/staff-portal?section=borrowings&tab=pending",
+    allowedSections: new Set(["overview", "borrowings", "messages", "notices"]),
+    responsibilities: [
+      { title: "Online Borrow Approvals", desc: "Approve or decline student reservation requests and dispatch Ready-for-Pickup notices.", href: "/staff-portal?section=borrowings&tab=pending" },
+      { title: "Issue & Return Desk", desc: "Check out physical volumes to students and process shelf returns cleanly.", href: "/staff-portal?section=borrowings&tab=current" },
+      { title: "Overdue Fine Alerts (Rs. 50/day)", desc: "Track overdue loans, compute accrued fines, and send direct Inbox alerts.", href: "/staff-portal?section=borrowings&tab=overdue" },
+      { title: "Pickup & Fine Notices", desc: "Send official circulation messages directly to verified student LMS inboxes.", href: "/staff-portal?section=messages" },
+    ],
+    restrictedNote: "Catalog CRUD, Student Verifications, and Admin Staff Settings are restricted to their respective sections and Super Admin.",
+  },
+  "Technical & Cataloging": {
+    badge: "TECHNICAL & CATALOGING SECTION",
+    officerTitle: "Technical & Cataloging Officer",
+    summary: "Maintain KIU physical & digital catalog entries, ISBN/classification metadata, and fulfill missing student book acquisition requests.",
+    primaryCtaLabel: "Open Catalog Manager →",
+    primaryCtaHref: "/staff-portal?section=catalog",
+    allowedSections: new Set(["overview", "catalog", "requests", "notices"]),
+    responsibilities: [
+      { title: "Catalog Manager (Add & Edit)", desc: "Add physical textbooks, faculty notes (DOCX), past papers, research briefs, and e-books (PDF).", href: "/staff-portal?section=catalog" },
+      { title: "Classification & ISBN Maintenance", desc: "Update academic categories, author metadata, ISBN codes, and shelf availability.", href: "/staff-portal?section=catalog" },
+      { title: "Missing Book Requests Queue", desc: "Process student acquisition submissions (Received → Under Processing → Done) with instant notifications.", href: "/staff-portal?section=requests" },
+    ],
+    restrictedNote: "Circulation Borrowing Approvals, Student Verifications, and User Account deletions remain restricted.",
+  },
+  "Reference & Student Support": {
+    badge: "REFERENCE & STUDENT SUPPORT SECTION",
+    officerTitle: "Reference & Student Support Officer",
+    summary: "Verify new KIU student registrations, resolve Reference & Contact Inquiries from /about, and assist scholars via OPAC support messaging.",
+    primaryCtaLabel: "Review Student Verifications →",
+    primaryCtaHref: "/staff-portal?section=verifications",
+    allowedSections: new Set(["overview", "verifications", "inquiries", "directory", "messages", "notices"]),
+    responsibilities: [
+      { title: "New Student Verification Queue", desc: "Review pending 2025-KIU-BSxxxx registrations, approve portal access, and dispatch Welcome Inbox notices.", href: "/staff-portal?section=verifications" },
+      { title: "Reference & Contact Inquiries", desc: "Respond to reference questions and /about campus desk inquiries submitted by students and guests.", href: "/staff-portal?section=inquiries" },
+      { title: "Student Directory & OPAC Support", desc: "Look up student profiles and send OPAC orientation or scholarly reference messages.", href: "/staff-portal?section=directory" },
+    ],
+    restrictedNote: "Circulation Borrowing Issue/Returns, Catalog deletions, and Super Admin controls remain restricted.",
+  },
+};
+
+function bindModalClose(modalMount) {
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    modalMount.innerHTML = "";
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKey);
+  modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+  modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+  modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target.id === "modal-backdrop") close();
+  });
+  return close;
+}
+
+export async function renderStaffPortalPage(mount, navigate) {
+  const user = store.user || {};
+  const duty = user.role === "admin" ? "Circulation Desk" : store.getStaffDuty();
+  const cfg = DUTY_META[duty] || DUTY_META["Circulation Desk"];
+
+  const params = new URLSearchParams(window.location.search);
+  const rawSection = (params.get("section") || "overview").trim().toLowerCase();
+  const tabParam = (params.get("tab") || "").trim().toLowerCase();
+
+  let activeKey = "overview";
+  if (rawSection === "borrowings") {
+    activeKey = tabParam === "pending" ? "borrowings_pending" : "borrowings_desk";
+  } else if (["catalog", "requests", "verifications", "inquiries", "directory", "messages", "notices"].includes(rawSection)) {
+    activeKey = rawSection;
+  }
+
+  let topbarTitle = "My Assigned Duty & Tasks";
+  let actionsHtml = `<a href="${cfg.primaryCtaHref}" class="btn btn-gold-gloss btn-sm" data-staff-nav="${cfg.primaryCtaHref}">${escapeHtml(cfg.primaryCtaLabel)}</a>`;
+  if (rawSection === "borrowings") {
+    topbarTitle = tabParam === "pending" ? "Online Borrow Approvals" : "Circulation & Overdue Desk";
+    actionsHtml = `
+      <button type="button" class="btn btn-gold-gloss btn-sm" id="br-issue-btn">+ Issue Book</button>
+      <button type="button" class="btn btn-outline btn-sm" id="br-return-btn">↩ Return Book</button>
+      <button type="button" class="btn br-overdue-btn btn-sm" id="br-view-overdue-btn">
+        <span>⚠ Overdue Alerts</span>
+        <span class="br-hero-count-pill" id="br-hero-overdue-pill">0</span>
+      </button>
+    `;
+  } else if (rawSection === "catalog") {
+    topbarTitle = "Technical & Cataloging — Catalog Manager";
+    actionsHtml = `<button type="button" class="btn btn-gold-gloss btn-sm" id="stf-cat-add-top">+ Add Book / Resource</button>`;
+  } else if (rawSection === "requests") {
+    topbarTitle = "Missing Book Requests Queue";
+    actionsHtml = `<button type="button" class="btn btn-outline btn-sm" id="adm-refresh-req-btn">Refresh Queue</button>`;
+  } else if (rawSection === "verifications") {
+    topbarTitle = "Student Verifications Queue";
+    actionsHtml = `<a href="/staff-portal?section=directory" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal?section=directory">Student Directory →</a>`;
+  } else if (rawSection === "inquiries") {
+    topbarTitle = "Reference & Contact Inquiries Inbox";
+    actionsHtml = `<button type="button" class="btn btn-outline btn-sm" id="stf-inq-refresh-btn">Refresh Inquiries</button>`;
+  } else if (rawSection === "directory") {
+    topbarTitle = "Student Directory & OPAC Support";
+    actionsHtml = `<a href="/staff-portal?section=verifications" class="btn btn-gold-gloss btn-sm" data-staff-nav="/staff-portal?section=verifications">Pending Verifications →</a>`;
+  } else if (rawSection === "messages") {
+    topbarTitle = duty === "Circulation Desk" ? "Pickup & Fine Notices" : "OPAC Support Messaging";
+    actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
+  } else if (rawSection === "notices") {
+    topbarTitle = "Library Notices & Announcements";
+    actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
+  }
+
+  const shell = renderAdminSidebarShell(
+    mount,
+    {
+      activeKey,
+      kicker: `KIU Library Staff · ${duty}`,
+      title: topbarTitle,
+      actionsHtml,
+    },
+    navigate
+  );
+
+  const bodyEl = shell.workspaceBodyEl;
+  if (!bodyEl) return;
+
+  mount.querySelectorAll("[data-staff-nav]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      navigate(el.getAttribute("data-staff-nav"));
+    });
+  });
+
+  if (user.role === "staff" && !cfg.allowedSections.has(rawSection)) {
+    bodyEl.innerHTML = `
+      <div class="portal-panel-box">
+        <div class="staff-restricted-box">
+          <span class="role-badge staff">Duty Boundary Enforced</span>
+          <h3>Section Not Assigned to ${escapeHtml(duty)}</h3>
+          <p>
+            Your account is assigned to <strong>${escapeHtml(duty)}</strong>. Access to <code>${escapeHtml(rawSection)}</code> is restricted to its designated library section or Super Admin.
+          </p>
+          <a href="/staff-portal" class="btn btn-primary btn-sm" data-staff-nav="/staff-portal">← Return to My Assigned Duty Overview</a>
+        </div>
+      </div>
+    `;
+    bodyEl.querySelectorAll("[data-staff-nav]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        navigate(el.getAttribute("data-staff-nav"));
+      });
+    });
+    return;
+  }
+
+  if (rawSection === "borrowings") {
+    await renderBorrowingWorkbench(mount, bodyEl, shell, tabParam);
+    return;
+  }
+  if (rawSection === "requests") {
+    await renderBookRequestsQueueView(mount, bodyEl, shell);
+    return;
+  }
+  if (rawSection === "verifications") {
+    await renderStudentVerificationsView(bodyEl, shell);
+    return;
+  }
+  if (rawSection === "messages") {
+    await renderMessagesCenterView(bodyEl, shell);
+    return;
+  }
+  if (rawSection === "catalog") {
+    await renderStaffCatalogManager(mount, bodyEl, shell);
+    return;
+  }
+  if (rawSection === "inquiries") {
+    await renderReferenceInquiriesView(mount, bodyEl, shell);
+    return;
+  }
+  if (rawSection === "directory") {
+    await renderReferenceDirectoryView(bodyEl, shell);
+    return;
+  }
+  if (rawSection === "notices") {
+    await renderStaffNoticesView(bodyEl);
+    return;
+  }
+
+  await renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate);
+}
+
+async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
+  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading ${escapeHtml(duty)} workspace...</p></div>`;
+
+  let analytics = null;
+  try {
+    analytics = await store.getManagementAnalytics();
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load Staff Portal metrics.")}</div></div>`;
+    return;
+  }
+  if (!document.body.contains(bodyEl)) return;
+
+  const s = analytics.summary || {};
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  let openTaskCount = 0;
+  let kpiCards = [];
+  if (duty === "Circulation Desk") {
+    openTaskCount = Number(s.pendingOnlineBookings || 0) + Number(s.overdueBorrowings || 0);
+    kpiCards = [
+      { tone: "gold", label: "Online Borrow Requests", value: s.pendingOnlineBookings || 0, sub: "Awaiting pickup confirmation", svg: KPI_SVGS.clock },
+      { tone: "navy", label: "Active Circulation Loans", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
+      { tone: s.overdueBorrowings > 0 ? "danger" : "teal", label: "Overdue Books & Fines", value: s.overdueBorrowings || 0, sub: `Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")} est. (Rs. 50/day)`, svg: KPI_SVGS.alert },
+      { tone: "teal", label: "Student Inbox Notices", value: s.sentMessages || 0, sub: "Direct pickup & fine alerts", svg: KPI_SVGS.mail },
+    ];
+  } else if (duty === "Technical & Cataloging") {
+    openTaskCount = Number(s.pendingBookRequests || 0);
+    kpiCards = [
+      { tone: "navy", label: "Total Catalog Inventory", value: Number(s.totalCatalog || 0).toLocaleString("en-US"), sub: "Physical & digital resources", svg: KPI_SVGS.layers },
+      { tone: "teal", label: "Physical Shelf Volumes", value: s.physicalBooks || 0, sub: `${s.availablePhysical || 0} currently on shelf`, svg: KPI_SVGS.book },
+      { tone: "navy", label: "Digital PDF & DOCX", value: s.digitalResources || 0, sub: "Instant online downloads", svg: KPI_SVGS.layers },
+      { tone: "gold", label: "Missing Book Requests", value: s.pendingBookRequests || 0, sub: "Student submissions queued", svg: KPI_SVGS.clock },
+    ];
+  } else {
+    openTaskCount = Number(s.pendingVerifications || 0) + Number(s.inquiriesCount || 0);
+    kpiCards = [
+      { tone: Number(s.pendingVerifications || 0) > 0 ? "gold" : "teal", label: "Pending Verifications", value: s.pendingVerifications || 0, sub: "New student accounts awaiting approval", svg: KPI_SVGS.shield },
+      { tone: "teal", label: "Verified KIU Students", value: s.activeStudents || 0, sub: `${s.totalStudents || 0} total registered scholars`, svg: KPI_SVGS.users },
+      { tone: "navy", label: "Contact Inquiries (/about)", value: s.inquiriesCount || 0, sub: "Campus & reference inquiries", svg: KPI_SVGS.mail },
+      { tone: "navy", label: "OPAC Support Notices", value: s.sentMessages || 0, sub: "Delivered to Student Inbox", svg: KPI_SVGS.mail },
+    ];
+  }
+
+  bodyEl.innerHTML = `
+    <div class="staff-overview-stack">
+      <section class="staff-duty-banner">
+        <div class="staff-duty-banner-copy">
+          <div class="staff-duty-badge-row">
+            <span class="staff-duty-pill">${escapeHtml(cfg.badge)}</span>
+            <span class="staff-shift-pill">Shift Date: ${escapeHtml(todayStr)}</span>
+          </div>
+          <h2>${escapeHtml(user.fullName || cfg.officerTitle)}</h2>
+          <p class="staff-duty-role-line">${escapeHtml(cfg.officerTitle)} · ${escapeHtml(cfg.summary)}</p>
+        </div>
+        <div class="staff-duty-banner-actions">
+          <div class="staff-queue-pill">
+            <span>Live Duty Queue</span>
+            <strong>${openTaskCount} item${openTaskCount === 1 ? "" : "s"}</strong>
+          </div>
+          <a href="${cfg.primaryCtaHref}" class="btn btn-gold-gloss btn-sm" data-stf-jump="${cfg.primaryCtaHref}">${escapeHtml(cfg.primaryCtaLabel)}</a>
+        </div>
+      </section>
+
+      <div class="portal-kpi-grid">
+        ${kpiCards
+          .map(
+            (card) => `
+            <div class="portal-kpi-card portal-kpi-card--${card.tone} portal-kpi--exec">
+              <div class="portal-kpi-watermark" aria-hidden="true">${card.svg}</div>
+              <div class="portal-kpi-label">${escapeHtml(card.label)}</div>
+              <div class="portal-kpi-value">${escapeHtml(String(card.value))}</div>
+              <div class="portal-kpi-sub">${escapeHtml(card.sub)}</div>
+            </div>
+          `
+          )
+          .join("")}
+      </div>
+
+      <div class="portal-panel-box">
+        <div class="portal-panel-head">
+          <div>
+            <h3>My Assigned Library Section &amp; Quick Modules</h3>
+            <p>Click any module below to jump straight into your active queue.</p>
+          </div>
+        </div>
+
+        <div class="staff-modules-grid">
+          ${cfg.responsibilities
+            .map(
+              (item) => `
+              <a href="${item.href}" class="staff-module-card" data-stf-jump="${item.href}">
+                <div class="staff-module-top">
+                  <strong>${escapeHtml(item.title)}</strong>
+                  <span>Open →</span>
+                </div>
+                <p>${escapeHtml(item.desc)}</p>
+              </a>
+            `
+            )
+            .join("")}
+        </div>
+
+        <div class="staff-boundary-note">
+          <strong>Role Boundary Policy:</strong> ${escapeHtml(cfg.restrictedNote)}
+        </div>
+      </div>
+    </div>
+  `;
+
+  bodyEl.querySelectorAll("[data-stf-jump]").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      navigate(el.getAttribute("data-stf-jump"));
+    });
+  });
+}
+
+async function renderStaffCatalogManager(mount, bodyEl, shell) {
+  const state = { q: "", category: "", type: "", status: "", page: 1 };
+
+  function openBookFormModal(existingBook = null) {
+    const modalMount = document.getElementById("modal-mount");
+    if (!modalMount) return;
+    const isEdit = Boolean(existingBook);
+
+    modalMount.innerHTML = `
+      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stf-book-modal-title">
+        <div class="modal-dialog br-modal-dialog" style="max-width:600px;">
+          <div class="br-modal-gold-strip" aria-hidden="true"></div>
+          <div class="br-modal-navy-head">
+            <div>
+              <span class="br-modal-kicker">Technical &amp; Cataloging Section</span>
+              <h2 id="stf-book-modal-title">${isEdit ? `Edit Catalog Resource (${escapeHtml(existingBook.id)})` : "Add New Catalog Resource"}</h2>
+            </div>
+            <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+          </div>
+          <form id="stf-book-form" style="padding:22px 24px;" novalidate>
+            <div id="stf-book-err" class="alert alert-error auth-compact-alert" hidden></div>
+            <div class="form-group">
+              <label class="form-label" for="sb-title">Title *</label>
+              <input id="sb-title" name="title" type="text" class="form-input" value="${escapeHtml(existingBook?.title || "")}" placeholder="Enter resource title" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="sb-author">Author(s) *</label>
+              <input id="sb-author" name="author" type="text" class="form-input" value="${escapeHtml(existingBook?.author || "")}" placeholder="e.g., Thomas H. Cormen" required />
+            </div>
+            <div class="auth-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="sb-cat">Academic Category *</label>
+                <select id="sb-cat" name="category" class="form-select">
+                  ${CATEGORIES.map(
+                    (c) => `<option value="${escapeHtml(c)}" ${existingBook?.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`
+                  ).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sb-type">Resource Type *</label>
+                <select id="sb-type" name="resourceType" class="form-select">
+                  ${RESOURCE_TYPES.map(
+                    (t) => `<option value="${escapeHtml(t)}" ${existingBook?.resourceType === t ? "selected" : ""}>${escapeHtml(t)}</option>`
+                  ).join("")}
+                </select>
+              </div>
+            </div>
+            <div class="auth-grid-2">
+              <div class="form-group">
+                <label class="form-label" for="sb-isbn">ISBN / Classification Code</label>
+                <input id="sb-isbn" name="isbn" type="text" class="form-input" value="${escapeHtml(existingBook?.isbn || "")}" placeholder="Auto-generated if left blank" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sb-status">Availability Status</label>
+                <select id="sb-status" name="status" class="form-select">
+                  <option value="Available" ${(existingBook?.status || "Available") === "Available" ? "selected" : ""}>Available</option>
+                  <option value="Borrowed" ${existingBook?.status === "Borrowed" ? "selected" : ""}>Borrowed</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+              <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="sb-save-btn">${isEdit ? "Save Classification" : "+ Add to Catalog"}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    const close = bindModalClose(modalMount);
+    const form = modalMount.querySelector("#stf-book-form");
+    const errEl = modalMount.querySelector("#stf-book-err");
+    const saveBtn = modalMount.querySelector("#sb-save-btn");
+
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      const payload = {
+        title: form.title.value.trim(),
+        author: form.author.value.trim(),
+        category: form.category.value,
+        resourceType: form.resourceType.value,
+        isbn: form.isbn.value.trim(),
+        status: form.status.value,
+      };
+      if (!payload.title || !payload.author) {
+        errEl.textContent = "Title and author are required.";
+        errEl.hidden = false;
+        return;
+      }
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+      try {
+        if (isEdit) {
+          await store.updateBookAdmin(existingBook.id, payload);
+          showToast(`Updated "${payload.title}" classification.`);
+        } else {
+          await store.createBookAdmin(payload);
+          showToast(`Cataloged "${payload.title}" cleanly.`);
+        }
+        close();
+        await Promise.all([loadCatalogRows(), shell.refreshCounts()]);
+      } catch (err) {
+        errEl.textContent = err.message || "Could not save resource.";
+        errEl.hidden = false;
+        saveBtn.disabled = false;
+        saveBtn.textContent = isEdit ? "Save Classification" : "+ Add to Catalog";
+      }
+    });
+  }
+
+  bodyEl.innerHTML = `
+    <div class="portal-panel-box">
+      <div class="portal-panel-head">
+        <div>
+          <h3>Technical &amp; Cataloging — Inventory Manager</h3>
+          <p>Add physical textbooks or digital resources (PDF/DOCX), update ISBN classifications, and maintain subject categories.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="stf-cat-add-btn">+ Add Book / Resource</button>
+      </div>
+
+      <div class="mgmt-cat-filters">
+        <input type="search" id="stf-cat-q" class="form-input" placeholder="Search title, author, ISBN, or BK-ID..." />
+        <select id="stf-cat-sel" class="form-select">
+          <option value="">All Categories</option>
+          ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")}
+        </select>
+        <select id="stf-type-sel" class="form-select">
+          <option value="">All Types</option>
+          ${RESOURCE_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("")}
+        </select>
+        <select id="stf-status-sel" class="form-select">
+          <option value="">All Statuses</option>
+          <option value="Available">Available</option>
+          <option value="Borrowed">Borrowed</option>
+        </select>
+        <button type="button" class="btn btn-outline btn-sm" id="stf-cat-reset">Reset</button>
+      </div>
+
+      <div id="stf-cat-count" class="br-count-text" style="margin:12px 0;">Loading catalog...</div>
+      <div class="lms-table-wrap br-table-shell">
+        <table class="lms-table">
+          <thead>
+            <tr>
+              <th>ID &amp; Title</th>
+              <th>Author</th>
+              <th>Category</th>
+              <th>Type</th>
+              <th>ISBN</th>
+              <th>Status</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="stf-cat-tbody"></tbody>
+        </table>
+      </div>
+      <nav id="stf-cat-pagination" class="catalog-pagination" aria-label="Catalog pagination"></nav>
+    </div>
+  `;
+
+  const tbody = bodyEl.querySelector("#stf-cat-tbody");
+  const countEl = bodyEl.querySelector("#stf-cat-count");
+  const pagEl = bodyEl.querySelector("#stf-cat-pagination");
+
+  async function loadCatalogRows() {
+    const res = await store.listBooksPaginated({
+      q: state.q,
+      category: state.category,
+      type: state.type,
+      status: state.status,
+      sort: "recent",
+      page: state.page,
+      limit: 10,
+    });
+    if (!document.body.contains(bodyEl)) return;
+    const books = res.books || [];
+    countEl.textContent = `Showing ${books.length} of ${Number(res.total || 0).toLocaleString("en-US")} catalog items (Page ${res.page} of ${res.totalPages})`;
+
+    if (!books.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:26px; color:var(--text-muted);">No matching catalog items found.</td></tr>`;
+    } else {
+      tbody.innerHTML = books
+        .map(
+          (b) => `
+          <tr>
+            <td>
+              <div class="lms-book-cell">
+                <strong>${escapeHtml(b.title)}</strong>
+                <code>${escapeHtml(b.id)}</code>
+              </div>
+            </td>
+            <td>${escapeHtml(b.author)}</td>
+            <td>${escapeHtml(b.category)}</td>
+            <td><span class="status-badge status-active">${escapeHtml(b.resourceType || "Book")}</span></td>
+            <td><code>${escapeHtml(b.isbn)}</code></td>
+            <td><span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span></td>
+            <td style="text-align:right; white-space:nowrap;">
+              <button type="button" class="btn btn-outline btn-sm" data-stf-edit="${escapeHtml(b.id)}">Edit</button>
+              <button type="button" class="btn admin-btn-danger btn-sm" data-stf-del="${escapeHtml(b.id)}">Delete</button>
+            </td>
+          </tr>
+        `
+        )
+        .join("");
+
+      tbody.querySelectorAll("[data-stf-edit]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = books.find((x) => x.id === btn.getAttribute("data-stf-edit"));
+          if (found) openBookFormModal(found);
+        });
+      });
+
+      tbody.querySelectorAll("[data-stf-del]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const found = books.find((x) => x.id === btn.getAttribute("data-stf-del"));
+          if (!found) return;
+          if (!window.confirm(`Delete "${found.title}" (${found.id}) from catalog?`)) return;
+          try {
+            await store.deleteBookAdmin(found.id);
+            showToast(`Removed "${found.title}" from catalog.`);
+            await Promise.all([loadCatalogRows(), shell.refreshCounts()]);
+          } catch (err) {
+            showToast(err.message || "Could not delete resource.");
+          }
+        });
+      });
+    }
+
+    pagEl.innerHTML =
+      res.totalPages <= 1
+        ? ""
+        : `
+          <button type="button" class="btn btn-outline btn-sm" ${res.page <= 1 ? "disabled" : ""} data-stf-page="${res.page - 1}">← Prev</button>
+          <span class="br-page-pill">Page ${res.page} / ${res.totalPages}</span>
+          <button type="button" class="btn btn-outline btn-sm" ${res.page >= res.totalPages ? "disabled" : ""} data-stf-page="${res.page + 1}">Next →</button>
+        `;
+    pagEl.querySelectorAll("[data-stf-page]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.page = Number(btn.getAttribute("data-stf-page") || 1);
+        loadCatalogRows();
+      });
+    });
+  }
+
+  let deb = null;
+  bodyEl.querySelector("#stf-cat-q")?.addEventListener("input", (e) => {
+    state.q = e.target.value;
+    state.page = 1;
+    clearTimeout(deb);
+    deb = setTimeout(loadCatalogRows, 180);
+  });
+  bodyEl.querySelector("#stf-cat-sel")?.addEventListener("change", (e) => {
+    state.category = e.target.value;
+    state.page = 1;
+    loadCatalogRows();
+  });
+  bodyEl.querySelector("#stf-type-sel")?.addEventListener("change", (e) => {
+    state.type = e.target.value;
+    state.page = 1;
+    loadCatalogRows();
+  });
+  bodyEl.querySelector("#stf-status-sel")?.addEventListener("change", (e) => {
+    state.status = e.target.value;
+    state.page = 1;
+    loadCatalogRows();
+  });
+  bodyEl.querySelector("#stf-cat-reset")?.addEventListener("click", () => {
+    state.q = "";
+    state.category = "";
+    state.type = "";
+    state.status = "";
+    state.page = 1;
+    bodyEl.querySelector("#stf-cat-q").value = "";
+    bodyEl.querySelector("#stf-cat-sel").value = "";
+    bodyEl.querySelector("#stf-type-sel").value = "";
+    bodyEl.querySelector("#stf-status-sel").value = "";
+    loadCatalogRows();
+  });
+
+  bodyEl.querySelector("#stf-cat-add-btn")?.addEventListener("click", () => openBookFormModal(null));
+  mount.querySelector("#stf-cat-add-top")?.addEventListener("click", () => openBookFormModal(null));
+
+  await loadCatalogRows();
+}
+
+async function renderReferenceInquiriesView(mount, bodyEl, shell) {
+  const filterState = { status: "", q: "" };
+
+  bodyEl.innerHTML = `
+    <div class="portal-panel-box">
+      <div class="portal-panel-head">
+        <div>
+          <h3>Reference &amp; Contact Inquiries Inbox</h3>
+          <p>Questions and campus desk requests submitted via <code>/about#contact</code>. Mark inquiries Reviewed or Resolved cleanly.</p>
+        </div>
+      </div>
+
+      <div class="br-navy-header-bar" style="border-radius:12px; margin-bottom:16px;">
+        <div class="br-filters-cluster" style="width:100%; justify-content:space-between;">
+          <input type="search" id="stf-inq-search" class="form-input br-bar-search" style="flex:1; min-width:220px;" placeholder="Search sender name, email, Student ID, or subject..." />
+          <select id="stf-inq-status" class="form-select br-bar-select">
+            <option value="">All Statuses</option>
+            <option value="Open">Open</option>
+            <option value="Reviewed">Reviewed</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="stf-inq-list-mount">
+        <p style="color:var(--text-muted); margin:0;">Loading contact inquiries...</p>
+      </div>
+    </div>
+  `;
+
+  const listMount = bodyEl.querySelector("#stf-inq-list-mount");
+
+  async function loadInquiries() {
+    if (!document.body.contains(bodyEl)) return;
+    try {
+      const data = await store.listContactInquiries(filterState);
+      const list = data.inquiries || [];
+      if (!document.body.contains(bodyEl)) return;
+
+      if (!list.length) {
+        listMount.innerHTML = `
+          <div class="lms-empty-state">
+            <h3>No reference inquiries matching filter</h3>
+            <p>Public &amp; student inquiries submitted via the Contact form on <code>/about#contact</code> appear here.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listMount.innerHTML = `
+        <div class="ver-cards-grid">
+          ${list
+            .map((inq) => {
+              const st = inq.status || "Open";
+              const badgeCls = st === "Resolved" ? "status-available" : st === "Reviewed" ? "status-active" : "status-pending-approval";
+              return `
+                <article class="ver-card ${st === "Open" ? "is-pending" : "is-verified"}">
+                  <div class="ver-card-head">
+                    <div>
+                      <div class="ver-card-name-row">
+                        <strong>${escapeHtml(inq.subject)}</strong>
+                        <span class="status-badge ${badgeCls}">${escapeHtml(st)}</span>
+                      </div>
+                      <div class="ver-card-id-line">
+                        <span>${escapeHtml(inq.name)}</span>
+                        <span class="ver-email-chip">${escapeHtml(inq.email)}</span>
+                        ${inq.student_id ? `<span class="stu-id-badge">${escapeHtml(inq.student_id)}</span>` : ""}
+                      </div>
+                    </div>
+                    <span class="ver-date-chip">${escapeHtml((inq.created_at || "").slice(0, 16).replace("T", " "))}</span>
+                  </div>
+
+                  <p style="margin:8px 0 12px; font-size:0.88rem; color:var(--text-main); line-height:1.55;">${escapeHtml(inq.message)}</p>
+
+                  ${
+                    inq.staff_note || inq.resolved_by
+                      ? `<div class="ver-audit-line">
+                          ${inq.resolved_by ? `<span>Handled by <strong>${escapeHtml(inq.resolved_by)}</strong></span>` : ""}
+                          ${inq.staff_note ? `<span>Note: ${escapeHtml(inq.staff_note)}</span>` : ""}
+                        </div>`
+                      : ""
+                  }
+
+                  <div class="req-admin-controls" style="margin-top:10px;">
+                    <select class="form-select form-select--sm" style="max-width:150px;" data-inq-sel="${escapeHtml(inq.id)}">
+                      ${["Open", "Reviewed", "Resolved"].map((opt) => `<option value="${opt}" ${st === opt ? "selected" : ""}>${opt}</option>`).join("")}
+                    </select>
+                    <input type="text" class="form-input form-input--sm" data-inq-note="${escapeHtml(inq.id)}" value="${escapeHtml(inq.staff_note || "")}" placeholder="Staff resolution note..." />
+                    <button type="button" class="btn btn-primary btn-sm" data-inq-save="${escapeHtml(inq.id)}">Save Status</button>
+                  </div>
+                </article>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+
+      listMount.querySelectorAll("[data-inq-save]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const inqId = btn.getAttribute("data-inq-save");
+          const statusVal = listMount.querySelector(`[data-inq-sel="${CSS.escape(inqId)}"]`)?.value || "Reviewed";
+          const noteVal = listMount.querySelector(`[data-inq-note="${CSS.escape(inqId)}"]`)?.value.trim() || "";
+          btn.disabled = true;
+          btn.textContent = "Saving...";
+          try {
+            await store.updateContactInquiryStatus(inqId, statusVal, noteVal);
+            showToast(`Inquiry ${inqId} updated to "${statusVal}".`);
+            await Promise.all([loadInquiries(), shell.refreshCounts()]);
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "Save Status";
+            showToast(err.message || "Could not update inquiry.");
+          }
+        });
+      });
+    } catch (err) {
+      listMount.innerHTML = `<div class="alert alert-error">${escapeHtml(err.message || "Could not load inquiries.")}</div>`;
+    }
+  }
+
+  let deb = null;
+  bodyEl.querySelector("#stf-inq-search")?.addEventListener("input", (e) => {
+    filterState.q = e.target.value;
+    clearTimeout(deb);
+    deb = setTimeout(loadInquiries, 180);
+  });
+  bodyEl.querySelector("#stf-inq-status")?.addEventListener("change", (e) => {
+    filterState.status = e.target.value;
+    loadInquiries();
+  });
+  mount.querySelector("#stf-inq-refresh-btn")?.addEventListener("click", loadInquiries);
+
+  await loadInquiries();
+}
+
+async function renderReferenceDirectoryView(bodyEl, shell) {
+  const filterState = { q: "", status: "", page: 1 };
+
+  bodyEl.innerHTML = `
+    <div class="portal-panel-box">
+      <div class="portal-panel-head">
+        <div>
+          <h3>Student Directory &amp; OPAC Support (Read-Only Lookup)</h3>
+          <p>Search verified students, check active borrowings, and send OPAC orientation or scholarly support messages directly to their LMS Inbox.</p>
+        </div>
+      </div>
+
+      <div class="br-navy-header-bar" style="border-radius:12px; margin-bottom:16px;">
+        <div class="br-filters-cluster" style="width:100%; justify-content:space-between;">
+          <input type="search" id="stf-dir-q" class="form-input br-bar-search" style="flex:1; min-width:220px;" placeholder="Search student name, 2025-KIU-BSxxxx, email, or program..." />
+          <select id="stf-dir-status" class="form-select br-bar-select">
+            <option value="">All Statuses</option>
+            <option value="Active">Active</option>
+            <option value="Pending">Pending Verification</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="lms-table-wrap br-table-shell">
+        <table class="lms-table">
+          <thead>
+            <tr>
+              <th>Student ID &amp; Name</th>
+              <th>Program &amp; Department</th>
+              <th>Verification</th>
+              <th>Active Loans</th>
+              <th style="text-align:right;">OPAC Support</th>
+            </tr>
+          </thead>
+          <tbody id="stf-dir-tbody">
+            <tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-muted);">Loading students...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const tbody = bodyEl.querySelector("#stf-dir-tbody");
+
+  async function loadDir() {
+    try {
+      const data = await store.listStudentsAdmin({ q: filterState.q, status: filterState.status, page: 1, limit: 30 });
+      const students = data.students || [];
+      if (!document.body.contains(bodyEl)) return;
+      if (!students.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:26px; color:var(--text-muted);">No matching students found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = students
+        .map((s) => {
+          const vs = s.verification_status || "Verified";
+          const vCls = vs === "Verified" ? "status-available" : vs === "Rejected" ? "status-overdue" : "status-pending-approval";
+          return `
+            <tr>
+              <td>
+                <div class="lms-book-cell">
+                  <strong>${escapeHtml(s.fullName)}</strong>
+                  <span><code class="stu-id-badge">${escapeHtml(s.studentId || "—")}</code> · ${escapeHtml(s.email)}</span>
+                </div>
+              </td>
+              <td>
+                <div class="lms-book-cell">
+                  <strong>${escapeHtml(s.program || "—")}</strong>
+                  <span>${escapeHtml(s.department || "—")} · ${escapeHtml(s.semester || "—")}</span>
+                </div>
+              </td>
+              <td><span class="status-badge ${vCls}">${escapeHtml(vs)}</span></td>
+              <td><strong>${Number(s.booksBorrowed || 0)}</strong> active</td>
+              <td style="text-align:right;">
+                <button type="button" class="btn btn-outline btn-sm" data-opac-msg="${escapeHtml(s.id)}">Send OPAC Message</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      tbody.querySelectorAll("[data-opac-msg]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = students.find((x) => x.id === btn.getAttribute("data-opac-msg"));
+          if (!found) return;
+          openSendMessageModal({
+            studentId: found.studentId || "",
+            studentUserId: found.id,
+            studentName: found.fullName,
+            defaultCategory: "General",
+            defaultSubject: "KIU OPAC & Reference Support Update",
+            defaultBody: `Assalam-o-Alaikum ${found.fullName}, Reference & Student Support staff are available at the Circulation Front Desk or via your LMS portal to help you locate open-shelf materials and OPAC citations.`,
+            title: "Send OPAC Support Message",
+            onSent: () => shell.refreshCounts(),
+          });
+        });
+      });
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--badge-overdue-text);">${escapeHtml(err.message || "Could not load directory.")}</td></tr>`;
+    }
+  }
+
+  let deb = null;
+  bodyEl.querySelector("#stf-dir-q")?.addEventListener("input", (e) => {
+    filterState.q = e.target.value;
+    clearTimeout(deb);
+    deb = setTimeout(loadDir, 180);
+  });
+  bodyEl.querySelector("#stf-dir-status")?.addEventListener("change", (e) => {
+    filterState.status = e.target.value;
+    loadDir();
+  });
+
+  await loadDir();
+}
+
+async function renderStaffNoticesView(bodyEl) {
+  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading KIU Library Announcements...</p></div>`;
+  try {
+    const items = await store.listNotifications(25);
+    if (!document.body.contains(bodyEl)) return;
+    bodyEl.innerHTML = `
+      <div class="portal-panel-box">
+        <div class="portal-panel-head">
+          <div>
+            <h3>Official KIU Library Notices</h3>
+            <p>Current announcements published by KIU Library Administration across campus portals.</p>
+          </div>
+        </div>
+        <div class="ver-cards-grid">
+          ${items
+            .map(
+              (n) => `
+              <article class="ver-card is-verified">
+                <div class="ver-card-head">
+                  <div class="ver-card-name-row">
+                    <strong>${escapeHtml(n.title)}</strong>
+                    <span class="status-badge status-active">${escapeHtml(n.tag || "Notice")}</span>
+                  </div>
+                  <span class="ver-date-chip">${escapeHtml(n.createdAt || "")}</span>
+                </div>
+                <p style="margin:8px 0 0; font-size:0.88rem; color:var(--text-muted); line-height:1.55;">${escapeHtml(n.message)}</p>
+              </article>
+            `
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load notices.")}</div></div>`;
+  }
+}

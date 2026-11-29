@@ -98,6 +98,14 @@ export function renderNavbar(currentPath, navigate) {
                     <small>Notices &amp; pickup confirmations</small>
                   </span>
                 </a>`
+              : isStaff
+              ? `<a href="/staff-portal" class="nav-dropdown-item" data-nav="/staff-portal" role="menuitem">
+                  <span class="nav-dropdown-icon nav-dropdown-icon--teal">${STAFF_BADGE_ICON}</span>
+                  <span class="nav-dropdown-copy">
+                    <strong>${escapeHtml(user.staff_duty || "Staff Section")}</strong>
+                    <small>Assigned duty tasks &amp; library tools</small>
+                  </span>
+                </a>`
               : `<a href="/management" class="nav-dropdown-item" data-nav="/management" role="menuitem">
                   <span class="nav-dropdown-icon nav-dropdown-icon--teal">${GRID_ICON}</span>
                   <span class="nav-dropdown-copy">
@@ -105,8 +113,15 @@ export function renderNavbar(currentPath, navigate) {
                     <small>Analytics, catalog CRUD &amp; CSV reports</small>
                   </span>
                 </a>
+                <a href="/management?view=verifications" class="nav-dropdown-item" data-nav="/management?view=verifications" role="menuitem">
+                  <span class="nav-dropdown-icon nav-dropdown-icon--gold">${USER_PLUS_ICON}</span>
+                  <span class="nav-dropdown-copy">
+                    <strong>Student Verifications</strong>
+                    <small>Approve new registrations &amp; assign portal</small>
+                  </span>
+                </a>
                 <a href="/borrowing" class="nav-dropdown-item" data-nav="/borrowing" role="menuitem">
-                  <span class="nav-dropdown-icon nav-dropdown-icon--gold">${BOOK_ICON}</span>
+                  <span class="nav-dropdown-icon nav-dropdown-icon--navy">${BOOK_ICON}</span>
                   <span class="nav-dropdown-copy">
                     <strong>Borrowing &amp; Requests</strong>
                     <small>Approve bookings &amp; issue returns</small>

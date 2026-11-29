@@ -5,6 +5,7 @@ import {
   SMART_MESSAGE_TEMPLATES,
   renderAdminSidebarShell,
 } from "../components/AdminSidebar.js";
+import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
 import { renderManagementDashboardView } from "./ManagementDashboard.js";
 
 function renderRequestBadge(status) {
@@ -23,14 +24,23 @@ function renderRequestBadge(status) {
 export async function renderAdminManagementPage(mount, navigate) {
   const params = new URLSearchParams(window.location.search);
   const rawView = (params.get("view") || "").trim().toLowerCase();
-  const view = rawView === "requests" || rawView === "messages" ? rawView : "overview";
+  const view = ["requests", "messages", "verifications", "staff"].includes(rawView) ? rawView : "overview";
 
   const metaByView = {
     overview: {
       activeKey: "overview",
       kicker: "KIU Library Administration",
       title: "Management Overview",
-      actionsHtml: `<a href="/borrowing?tab=pending" class="btn btn-primary btn-sm" data-view-nav="/borrowing?tab=pending">Review Online Borrowings →</a>`,
+      actionsHtml: `
+        <a href="/management?view=verifications" class="btn btn-gold-gloss btn-sm" data-view-nav="/management?view=verifications">Student Verifications →</a>
+        <a href="/borrowing?tab=pending" class="btn btn-primary btn-sm" data-view-nav="/borrowing?tab=pending">Review Online Borrowings →</a>
+      `,
+    },
+    verifications: {
+      activeKey: "verifications",
+      kicker: "KIU Registration Governance",
+      title: "Student Verifications Queue",
+      actionsHtml: `<a href="/students" class="btn btn-outline btn-sm" data-view-nav="/students">All Student Directory →</a>`,
     },
     requests: {
       activeKey: "requests",
@@ -43,6 +53,12 @@ export async function renderAdminManagementPage(mount, navigate) {
       kicker: "Student Communication Center",
       title: "Messages & Alerts Center",
       actionsHtml: `<a href="/students" class="btn btn-outline btn-sm" data-view-nav="/students">Student Directory →</a>`,
+    },
+    staff: {
+      activeKey: "staff",
+      kicker: "Super Admin Governance",
+      title: "Library Staff & Duty Manager",
+      actionsHtml: `<a href="/admin-signup" class="btn btn-outline btn-sm" data-view-nav="/admin-signup">+ Register Staff Account</a>`,
     },
   };
 
@@ -59,14 +75,18 @@ export async function renderAdminManagementPage(mount, navigate) {
 
   if (view === "overview") {
     await renderManagementDashboardView(mount, bodyEl, shell, navigate);
+  } else if (view === "verifications") {
+    await renderStudentVerificationsView(bodyEl, shell);
   } else if (view === "requests") {
     await renderBookRequestsQueueView(mount, bodyEl, shell);
+  } else if (view === "staff") {
+    await renderStaffDutyManagerView(bodyEl, shell);
   } else {
     await renderMessagesCenterView(bodyEl, shell);
   }
 }
 
-async function renderBookRequestsQueueView(mount, bodyEl, shell) {
+export async function renderBookRequestsQueueView(mount, bodyEl, shell) {
   const filterState = { status: "", q: "" };
 
   bodyEl.innerHTML = `
@@ -214,7 +234,7 @@ async function renderBookRequestsQueueView(mount, bodyEl, shell) {
   await loadQueue();
 }
 
-async function renderMessagesCenterView(bodyEl, shell) {
+export async function renderMessagesCenterView(bodyEl, shell) {
   bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading Students &amp; Sent Messages Log...</p></div>`;
 
   let students = [];
@@ -406,4 +426,114 @@ async function renderMessagesCenterView(bodyEl, shell) {
   }
 
   renderView();
+}
+
+
+async function renderStaffDutyManagerView(bodyEl, shell) {
+  const STAFF_DUTIES = [
+    "Circulation Desk",
+    "Technical & Cataloging",
+    "Reference & Student Support",
+  ];
+
+  bodyEl.innerHTML = `<div class="portal-panel-box"><p style="color:var(--text-muted); margin:0;">Loading KIU Library Personnel &amp; Duty Assignments...</p></div>`;
+
+  async function loadAndRender() {
+    if (!document.body.contains(bodyEl)) return;
+    try {
+      const data = await store.listStaffAccounts();
+      const staffList = data.staff || [];
+      if (!document.body.contains(bodyEl)) return;
+
+      bodyEl.innerHTML = `
+        <div class="portal-panel-box">
+          <div class="portal-panel-head">
+            <div>
+              <h3>KIU Library Staff &amp; Duty Assignments</h3>
+              <p>Super Admin control: view all Administrator and Library Staff accounts and reassign functional library sections cleanly.</p>
+            </div>
+          </div>
+
+          <div class="lms-table-wrap br-table-shell">
+            <table class="lms-table staff-duty-table">
+              <thead>
+                <tr>
+                  <th>Personnel &amp; Email</th>
+                  <th>Role &amp; Status</th>
+                  <th>Current Library Duty Section</th>
+                  <th>Reassign Duty &amp; Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${staffList
+                  .map((person) => {
+                    const isSelfAdmin = person.role === "admin";
+                    const curDuty = person.staff_duty || (isSelfAdmin ? "Super Admin" : "Circulation Desk");
+                    return `
+                      <tr data-staff-row="${escapeHtml(person.id)}">
+                        <td>
+                          <div class="lms-book-cell">
+                            <strong>${escapeHtml(person.fullName)}</strong>
+                            <span>${escapeHtml(person.email)} · <code>${escapeHtml(person.username || person.id)}</code></span>
+                          </div>
+                        </td>
+                        <td>
+                          <div style="display:flex; flex-direction:column; align-items:flex-start; gap:5px;">
+                            <span class="role-badge ${escapeHtml(person.role)}">${escapeHtml(person.role.toUpperCase())}</span>
+                            <span class="status-badge ${person.status === "Active" ? "status-available" : "status-inactive"}">${escapeHtml(person.status)}</span>
+                          </div>
+                        </td>
+                        <td><span class="staff-duty-chip">${escapeHtml(curDuty)}</span></td>
+                        <td>
+                          ${
+                            isSelfAdmin
+                              ? `<span style="font-size:0.82rem; color:var(--text-muted); font-weight:600;">Super Admin (Full System Access)</span>`
+                              : `<div class="req-admin-controls" style="flex-wrap:wrap; gap:6px;">
+                                  <select class="form-select form-select--sm" style="min-width:170px;" data-staff-duty-sel="${escapeHtml(person.id)}">
+                                    ${STAFF_DUTIES.map(
+                                      (d) => `<option value="${escapeHtml(d)}" ${curDuty === d ? "selected" : ""}>${escapeHtml(d)}</option>`
+                                    ).join("")}
+                                  </select>
+                                  <select class="form-select form-select--sm" style="max-width:105px;" data-staff-status-sel="${escapeHtml(person.id)}">
+                                    <option value="Active" ${person.status === "Active" ? "selected" : ""}>Active</option>
+                                    <option value="Inactive" ${person.status === "Inactive" ? "selected" : ""}>Inactive</option>
+                                  </select>
+                                  <button type="button" class="btn btn-primary btn-sm" data-staff-save="${escapeHtml(person.id)}">Update Duty</button>
+                                </div>`
+                          }
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      bodyEl.querySelectorAll("[data-staff-save]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const uid = btn.getAttribute("data-staff-save");
+          const dutyVal = bodyEl.querySelector(`[data-staff-duty-sel="${CSS.escape(uid)}"]`)?.value || "Circulation Desk";
+          const statusVal = bodyEl.querySelector(`[data-staff-status-sel="${CSS.escape(uid)}"]`)?.value || "Active";
+          btn.disabled = true;
+          btn.textContent = "Saving...";
+          try {
+            const res = await store.updateStaffDuty(uid, { staffDuty: dutyVal, status: statusVal });
+            showToast(`Updated ${res.user?.fullName || "staff"}'s assigned duty to "${dutyVal}".`);
+            await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "Update Duty";
+            showToast(err.message || "Could not update staff duty.");
+          }
+        });
+      });
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Failed to load staff roster.")}</div></div>`;
+    }
+  }
+
+  await loadAndRender();
 }

@@ -7,6 +7,7 @@ import { renderStudentProfilePage } from "./pages/StudentProfilePage.js";
 import { renderStudentsAdminPage } from "./pages/StudentsAdminPage.js";
 import { renderBorrowingAdminPage } from "./pages/BorrowingAdminPage.js";
 import { renderAdminManagementPage } from "./pages/AdminPortalPages.js";
+import { renderStaffPortalPage } from "./pages/StaffPortalPage.js";
 import { renderAboutPage } from "./pages/AboutPage.js";
 import {
   renderAdminLoginPage,
@@ -72,14 +73,37 @@ async function renderCurrentRoute() {
     return renderCurrentRoute();
   }
 
+  if (store.isStaff() && (path === "/management" || path === "/students" || path === "/borrowing")) {
+    const dutyRedirect =
+      path === "/borrowing" && store.hasDuty("Circulation Desk")
+        ? "/staff-portal?section=borrowings"
+        : path === "/students" && store.hasDuty("Reference & Student Support")
+        ? "/staff-portal?section=directory"
+        : "/staff-portal";
+    window.history.replaceState({}, "", dutyRedirect);
+    return renderCurrentRoute();
+  }
+
   if (path === "/student-profile") {
     if (!store.user) {
       store.setRedirectMessage("Please sign in to access your KIU Student Library Portal.");
       window.history.replaceState({}, "", "/login?next=%2Fstudent-profile");
       return renderCurrentRoute();
     }
-    if (store.isAdminOrStaff()) {
+    if (store.isAdmin()) {
       window.history.replaceState({}, "", "/management");
+      return renderCurrentRoute();
+    }
+    if (store.isStaff()) {
+      window.history.replaceState({}, "", "/staff-portal");
+      return renderCurrentRoute();
+    }
+    if (!store.isVerifiedStudent()) {
+      store.setRedirectMessage(
+        "Your registration is currently Pending Verification by KIU Library Administration. Access opens once approved."
+      );
+      await store.logout();
+      window.history.replaceState({}, "", "/login");
       return renderCurrentRoute();
     }
   }
@@ -108,8 +132,10 @@ async function renderCurrentRoute() {
     await renderStudentProfilePage(pageMount, navigate);
   } else if (path === "/students") {
     await renderStudentsAdminPage(pageMount, navigate);
-  } else if (path === "/borrowing" || path === "/staff-portal") {
+  } else if (path === "/borrowing") {
     await renderBorrowingAdminPage(pageMount, navigate);
+  } else if (path === "/staff-portal") {
+    await renderStaffPortalPage(pageMount, navigate);
   } else if (path === "/management") {
     await renderAdminManagementPage(pageMount, navigate);
   } else if (path === "/about") {

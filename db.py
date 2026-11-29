@@ -28,6 +28,40 @@ DB_PATH = (
 SESSION_SECRET = os.environ.get("KIU_SESSION_SECRET", "kiu-smart-library-stateless-token-secret-2026").encode("utf-8")
 STAFF_AUTH_CODE = "KIU-STAFF-2026"
 STUDENT_ID_RE = re.compile(r"^\d{4}-KIU-[A-Z]{2}\d{4}$")
+VALID_STAFF_DUTIES = (
+    "Circulation Desk",
+    "Technical & Cataloging",
+    "Reference & Student Support",
+)
+STAFF_SEED_DEFS = [
+    (
+        "USR-2001",
+        "Nadia Karim",
+        "circulation.staff@kiu.edu.pk",
+        "circulation.staff",
+        "Circulation Desk",
+        "Circulation Desk Section",
+        "2026-08-20",
+    ),
+    (
+        "USR-2002",
+        "Kamran Hussain",
+        "catalog.staff@kiu.edu.pk",
+        "catalog.staff",
+        "Technical & Cataloging",
+        "Technical & Cataloging Section",
+        "2026-08-22",
+    ),
+    (
+        "USR-2003",
+        "Sanaullah Baig",
+        "reference.staff@kiu.edu.pk",
+        "reference.staff",
+        "Reference & Student Support",
+        "Reference & Student Support Section",
+        "2026-08-24",
+    ),
+]
 _DB_INIT_LOCK = threading.Lock()
 _DB_INITIALIZED = False
 
@@ -1084,10 +1118,57 @@ def sanitize_user(row: sqlite3.Row | dict[str, Any] | None) -> dict[str, Any] | 
     if row is None:
         return None
     data = dict(row)
+    otp_pending = bool(str(data.get("otpCode") or "").strip())
     data.pop("password", None)
     data.pop("otpCode", None)
     data.pop("otpExpiresAt", None)
+    if not data.get("verification_status"):
+        data["verification_status"] = (
+            "Pending Verification" if (data.get("role") == "student" and data.get("status") == "Pending") else "Verified"
+        )
+    if data.get("role") == "admin" and not data.get("staff_duty"):
+        data["staff_duty"] = "Super Admin"
+    elif data.get("role") == "staff" and not data.get("staff_duty"):
+        data["staff_duty"] = "Circulation Desk"
+    data["otpCompleted"] = not otp_pending
     return data
+
+
+def _seed_staff_accounts(conn: Any) -> None:
+    """Safely seed the 3 specialized KIU Library Staff accounts only if missing."""
+    conn.execute(
+        "UPDATE users SET staff_duty = 'Super Admin' WHERE role = 'admin' AND (staff_duty IS NULL OR staff_duty = '')"
+    )
+    conn.execute(
+        "UPDATE users SET staff_duty = 'Circulation Desk' WHERE role = 'staff' AND (staff_duty IS NULL OR staff_duty = '')"
+    )
+    staff_hash = _hash_password("Staff@123")
+    for uid, name, email, username, duty, section_label, created in STAFF_SEED_DEFS:
+        if conn.execute("SELECT 1 FROM users WHERE lower(email) = ?", (email.lower(),)).fetchone():
+            conn.execute(
+                """
+                UPDATE users
+                SET staff_duty = COALESCE(NULLIF(staff_duty, ''), ?),
+                    verification_status = COALESCE(NULLIF(verification_status, ''), 'Verified')
+                WHERE lower(email) = ?
+                """,
+                (duty, email.lower()),
+            )
+            continue
+        target_id = uid
+        if conn.execute("SELECT 1 FROM users WHERE id = ?", (target_id,)).fetchone():
+            target_id = _next_id(conn, "users", "USR-", 2004)
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, fullName, email, studentId, username, password, role,
+                program, department, semester, status, otpCode, otpExpiresAt,
+                verification_status, verified_by, verified_at, rejection_reason, staff_duty, createdAt
+            )
+            VALUES (?, ?, ?, NULL, ?, ?, 'staff', ?, 'Central Library', 'Staff', 'Active', '', '', 'Verified', 'System Seed', ?, '', ?, ?)
+            """,
+            (target_id, name, email.lower(), username, staff_hash, section_label, created, duty, created),
+        )
 
 
 def _next_id(conn: sqlite3.Connection, table: str, prefix: str, start: int = 1001) -> str:
@@ -1119,6 +1200,11 @@ def _init_postgres_db(conn: Any) -> None:
             status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Pending')),
             otpCode TEXT DEFAULT '',
             otpExpiresAt TEXT DEFAULT '',
+            verification_status TEXT NOT NULL DEFAULT 'Verified',
+            verified_by TEXT DEFAULT '',
+            verified_at TEXT DEFAULT '',
+            rejection_reason TEXT DEFAULT '',
+            staff_duty TEXT DEFAULT '',
             createdAt TEXT NOT NULL
         )
         """,
@@ -1214,9 +1300,22 @@ def _init_postgres_db(conn: Any) -> None:
             student_id TEXT DEFAULT '',
             subject TEXT NOT NULL,
             message TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Open',
+            staff_note TEXT DEFAULT '',
+            resolved_by TEXT DEFAULT '',
+            resolved_at TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
         """,
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_status TEXT NOT NULL DEFAULT 'Verified'",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_by TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_at TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS rejection_reason TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS staff_duty TEXT DEFAULT ''",
+        "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Open'",
+        "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS staff_note TEXT DEFAULT ''",
+        "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS resolved_by TEXT DEFAULT ''",
+        "ALTER TABLE contact_inquiries ADD COLUMN IF NOT EXISTS resolved_at TEXT DEFAULT ''",
         "CREATE INDEX IF NOT EXISTS idx_books_cat_type ON books(category, resourceType)",
         "CREATE INDEX IF NOT EXISTS idx_books_status ON books(status)",
         "CREATE INDEX IF NOT EXISTS idx_books_added ON books(addedAt DESC, id DESC)",
@@ -1230,8 +1329,8 @@ def _init_postgres_db(conn: Any) -> None:
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         conn.execute(
             """
-            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, verification_status, staff_duty, createdAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Verified', 'Super Admin', ?)
             """,
             ("USR-2000", "Dr. Tariq Mehmood", "admin@kiu.edu.pk", None, "admin.kiu", _hash_password("Admin@123"), "admin", "Library Administration", "Central Library", "Staff", "Active", "2026-08-15"),
         )
@@ -1249,11 +1348,14 @@ def _init_postgres_db(conn: Any) -> None:
         ]
         conn.executemany(
             """
-            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
-            VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, ?)
+            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, verification_status, createdAt)
+            VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, 'Verified', ?)
             """,
             [(uid, name, email, sid, pw_hash, prog, dept, sem, st, created) for uid, name, email, sid, prog, dept, sem, st, created in seeded_students],
         )
+
+    conn.execute("UPDATE users SET verification_status = 'Verified' WHERE verification_status IS NULL OR verification_status = ''")
+    _seed_staff_accounts(conn)
 
     if conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] < 1108:
         existing_book_ids = {r["id"] for r in conn.execute("SELECT id FROM books").fetchall()}
@@ -1322,6 +1424,11 @@ def init_db() -> None:
                 status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Pending')),
                 otpCode TEXT DEFAULT '',
                 otpExpiresAt TEXT DEFAULT '',
+                verification_status TEXT NOT NULL DEFAULT 'Verified',
+                verified_by TEXT DEFAULT '',
+                verified_at TEXT DEFAULT '',
+                rejection_reason TEXT DEFAULT '',
+                staff_duty TEXT DEFAULT '',
                 createdAt TEXT NOT NULL
             );
 
@@ -1424,6 +1531,10 @@ def init_db() -> None:
                 student_id TEXT DEFAULT '',
                 subject TEXT NOT NULL,
                 message TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Open',
+                staff_note TEXT DEFAULT '',
+                resolved_by TEXT DEFAULT '',
+                resolved_at TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
             """
@@ -1543,6 +1654,40 @@ def init_db() -> None:
             if "otpExpiresAt" not in user_cols:
                 conn.execute("ALTER TABLE users ADD COLUMN otpExpiresAt TEXT DEFAULT ''")
 
+        # Safe additive migrations for student verification & duty-based staff columns (SQLite)
+        user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "verification_status" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'Verified'")
+        if "verified_by" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN verified_by TEXT DEFAULT ''")
+        if "verified_at" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN verified_at TEXT DEFAULT ''")
+        if "rejection_reason" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN rejection_reason TEXT DEFAULT ''")
+        if "staff_duty" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN staff_duty TEXT DEFAULT ''")
+
+        inq_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contact_inquiries)").fetchall()}
+        if "status" not in inq_cols:
+            conn.execute("ALTER TABLE contact_inquiries ADD COLUMN status TEXT NOT NULL DEFAULT 'Open'")
+        if "staff_note" not in inq_cols:
+            conn.execute("ALTER TABLE contact_inquiries ADD COLUMN staff_note TEXT DEFAULT ''")
+        if "resolved_by" not in inq_cols:
+            conn.execute("ALTER TABLE contact_inquiries ADD COLUMN resolved_by TEXT DEFAULT ''")
+        if "resolved_at" not in inq_cols:
+            conn.execute("ALTER TABLE contact_inquiries ADD COLUMN resolved_at TEXT DEFAULT ''")
+
+        conn.execute(
+            """
+            UPDATE users
+            SET verification_status = CASE
+                WHEN role = 'student' AND status = 'Pending' THEN 'Pending Verification'
+                ELSE 'Verified'
+            END
+            WHERE verification_status IS NULL OR verification_status = ''
+            """
+        )
+
         session_cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
         if "rememberMe" not in session_cols:
             conn.execute("ALTER TABLE sessions ADD COLUMN rememberMe INTEGER NOT NULL DEFAULT 0")
@@ -1581,15 +1726,17 @@ def init_db() -> None:
             ("USR-1008", "Ibadullah Khan", "ibadullah.khan@kiu.edu.pk", "2025-KIU-BS0009", "BE Civil Engineering", "Engineering", "Semester 6", "Inactive", "2026-09-09"),
         ]
 
-        has_admin = conn.execute("SELECT 1 FROM users WHERE role IN ('admin', 'staff') LIMIT 1").fetchone()
+        has_admin = conn.execute("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").fetchone()
         if not has_admin:
             conn.execute(
                 """
-                INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, verification_status, staff_duty, createdAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Verified', 'Super Admin', ?)
                 """,
                 ("USR-2000", "Dr. Tariq Mehmood", "admin@kiu.edu.pk", None, "admin.kiu", _hash_password("Admin@123"), "admin", "Library Administration", "Central Library", "Staff", "Active", "2026-08-15"),
             )
+
+        _seed_staff_accounts(conn)
 
         roster_synced = (
             conn.execute("SELECT 1 FROM users WHERE email = 'sakina.manzoor@kiu.edu.pk' AND studentId = '2025-KIU-BS0001'").fetchone()
@@ -1616,8 +1763,8 @@ def init_db() -> None:
             pw_hash = _hash_password("Student@123")
             conn.executemany(
                 """
-                INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
-                VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, ?)
+                INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, verification_status, createdAt)
+                VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, 'Verified', ?)
                 """,
                 [
                     (uid, name, email, sid, pw_hash, prog, dept, sem, st, created)
@@ -1942,12 +2089,21 @@ def authenticate_user(
         ).fetchone()
         if not row or not verify_password(password, row["password"]):
             return None, None
-        if row["status"] == "Pending":
-            return sanitize_user(row), "PENDING"
+        sanitized = sanitize_user(row)
+        if row["role"] == "student":
+            ver_status = str(row["verification_status"] or "Verified").strip()
+            if ver_status == "Pending Verification":
+                if str(row["otpCode"] or "").strip():
+                    return sanitized, "EMAIL_OTP_PENDING"
+                return sanitized, "PENDING_ADMIN_VERIFICATION"
+            if ver_status == "Rejected":
+                return sanitized, "VERIFICATION_REJECTED"
+            if row["status"] == "Pending":
+                return sanitized, "PENDING_ADMIN_VERIFICATION"
         if row["status"] != "Active":
-            return sanitize_user(row), "INACTIVE"
+            return sanitized, "INACTIVE"
         token = _create_session(conn, row["id"], remember_me=remember_me)
-        return sanitize_user(row), token
+        return sanitized, token
 
 
 def register_student(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
@@ -1974,16 +2130,17 @@ def register_student(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
         if conn.execute("SELECT 1 FROM users WHERE lower(COALESCE(studentId, '')) = ?", (student_id.lower(),)).fetchone():
             raise ValueError("This student ID is already associated with an account.")
 
-        new_id = _next_id(conn, "users", "USR-", 1007)
+        new_id = _next_id(conn, "users", "USR-", 1009)
         otp_code = f"{secrets.randbelow(1_000_000):06d}"
         otp_expires = _utc_iso(datetime.now(timezone.utc) + timedelta(minutes=15))
         conn.execute(
             """
             INSERT INTO users (
                 id, fullName, email, studentId, username, password, role,
-                program, department, semester, status, otpCode, otpExpiresAt, createdAt
+                program, department, semester, status, otpCode, otpExpiresAt,
+                verification_status, verified_by, verified_at, rejection_reason, staff_duty, createdAt
             )
-            VALUES (?, ?, ?, ?, ?, ?, 'student', ?, ?, ?, 'Pending', ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, 'student', ?, ?, ?, 'Pending', ?, ?, 'Pending Verification', '', '', '', '', ?)
             """,
             (
                 new_id,
@@ -2008,7 +2165,7 @@ def verify_student_otp(
     email_or_sid: str,
     code: str,
     remember_me: bool = False,
-) -> tuple[dict[str, Any], str]:
+) -> tuple[dict[str, Any], str | None]:
     ident = email_or_sid.strip().lower()
     clean_code = code.strip()
     if not ident or len(clean_code) != 6 or not clean_code.isdigit():
@@ -2024,11 +2181,14 @@ def verify_student_otp(
         ).fetchone()
         if not row:
             raise ValueError("Student account not found.")
-        if row["status"] == "Active":
+        ver_status = str(row["verification_status"] or "Verified").strip()
+        if row["status"] == "Active" and ver_status == "Verified":
             token = _create_session(conn, row["id"], remember_me=remember_me)
             return sanitize_user(row), token  # type: ignore[return-value]
 
         stored_code = str(row["otpCode"] or "")
+        if not stored_code and ver_status == "Pending Verification":
+            return sanitize_user(row), None  # type: ignore[return-value]
         expires_at = str(row["otpExpiresAt"] or "")
         if not stored_code or not hmac.compare_digest(clean_code, stored_code):
             raise ValueError("Invalid verification code. Please check the 6-digit code and try again.")
@@ -2036,12 +2196,15 @@ def verify_student_otp(
             raise ValueError("Verification code expired. Please request a new code.")
 
         conn.execute(
-            "UPDATE users SET status = 'Active', otpCode = '', otpExpiresAt = '' WHERE id = ?",
+            """
+            UPDATE users
+            SET otpCode = '', otpExpiresAt = '', status = 'Pending', verification_status = 'Pending Verification'
+            WHERE id = ?
+            """,
             (row["id"],),
         )
         updated = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
-        token = _create_session(conn, row["id"], remember_me=remember_me)
-        return sanitize_user(updated), token  # type: ignore[return-value]
+        return sanitize_user(updated), None  # type: ignore[return-value]
 
 
 def resend_student_otp(email_or_sid: str) -> str:
@@ -2056,8 +2219,11 @@ def resend_student_otp(email_or_sid: str) -> str:
         ).fetchone()
         if not row:
             raise ValueError("Student account not found.")
-        if row["status"] == "Active":
-            raise ValueError("This account is already verified.")
+        ver_status = str(row["verification_status"] or "Verified").strip()
+        if row["status"] == "Active" and ver_status == "Verified":
+            raise ValueError("This account is already verified and active.")
+        if not str(row["otpCode"] or "").strip() and ver_status == "Pending Verification":
+            raise ValueError("Email already confirmed. Your registration is currently awaiting verification by KIU Library Administration.")
         otp_code = f"{secrets.randbelow(1_000_000):06d}"
         otp_expires = _utc_iso(datetime.now(timezone.utc) + timedelta(minutes=15))
         conn.execute(
@@ -2072,6 +2238,7 @@ def register_staff(payload: dict[str, Any]) -> dict[str, Any]:
     username = str(payload.get("username", "")).strip()
     email = str(payload.get("email", "")).strip().lower()
     role_raw = str(payload.get("role", "")).strip().lower()
+    duty_raw = str(payload.get("staffDuty") or payload.get("staff_duty") or "").strip()
     staff_code = str(payload.get("staffCode", "")).strip()
     password = str(payload.get("password", ""))
 
@@ -2083,6 +2250,17 @@ def register_staff(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Please enter a valid @kiu.edu.pk institutional email address.")
     if not role:
         raise ValueError("Please select a valid role (Administrator or Library Staff).")
+    if role == "admin":
+        staff_duty = "Super Admin"
+        section_program = "Library Administration"
+    else:
+        if duty_raw not in VALID_STAFF_DUTIES:
+            raise ValueError(
+                "Please select a valid Library Section / Duty: Circulation Desk, Technical & Cataloging, or Reference & Student Support."
+            )
+        staff_duty = duty_raw
+        section_program = f"{staff_duty} Section"
+
     if staff_code.upper() != STAFF_AUTH_CODE:
         raise ValueError("Invalid Staff Authorization Code. Please verify with KIU Library Administration.")
     pw_err = _validate_password_strength(password)
@@ -2095,16 +2273,17 @@ def register_staff(payload: dict[str, Any]) -> dict[str, Any]:
         if conn.execute("SELECT 1 FROM users WHERE lower(COALESCE(username, '')) = ?", (username.lower(),)).fetchone():
             raise ValueError("This username is already taken.")
 
-        new_id = _next_id(conn, "users", "USR-", 2001)
+        new_id = _next_id(conn, "users", "USR-", 2004)
         conn.execute(
             """
             INSERT INTO users (
                 id, fullName, email, studentId, username, password, role,
-                program, department, semester, status, otpCode, otpExpiresAt, createdAt
+                program, department, semester, status, otpCode, otpExpiresAt,
+                verification_status, verified_by, verified_at, rejection_reason, staff_duty, createdAt
             )
-            VALUES (?, ?, ?, NULL, ?, ?, ?, 'Library Administration', 'Central Library', 'Staff', 'Active', '', '', ?)
+            VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 'Central Library', 'Staff', 'Active', '', '', 'Verified', 'Staff Authorization Code', ?, '', ?, ?)
             """,
-            (new_id, full_name, email, username, _hash_password(password), role, _utc_today()),
+            (new_id, full_name, email, username, _hash_password(password), role, section_program, _utc_today(), staff_duty, _utc_today()),
         )
         row = conn.execute("SELECT * FROM users WHERE id = ?", (new_id,)).fetchone()
         return sanitize_user(row)  # type: ignore[return-value]
@@ -2157,14 +2336,17 @@ def get_user_by_token(token: str) -> dict[str, Any] | None:
                 if expires_at and expires_at < _utc_iso():
                     conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
                     return None
-            user_row = conn.execute("SELECT * FROM users WHERE id = ? AND status = 'Active'", (uid,)).fetchone()
+            user_row = conn.execute(
+                "SELECT * FROM users WHERE id = ? AND status = 'Active' AND COALESCE(verification_status, 'Verified') = 'Verified'",
+                (uid,),
+            ).fetchone()
             return sanitize_user(user_row)
 
         row = conn.execute(
             """
             SELECT u.*, s.expiresAt AS sessionExpiresAt FROM sessions s
             JOIN users u ON s.userId = u.id
-            WHERE s.token = ?
+            WHERE s.token = ? AND u.status = 'Active' AND COALESCE(u.verification_status, 'Verified') = 'Verified'
             """,
             (token,),
         ).fetchone()
@@ -2233,13 +2415,15 @@ def create_user(payload: dict[str, Any]) -> dict[str, Any]:
         username = email.split("@")[0]
 
     with get_connection() as conn:
-        new_id = _next_id(conn, "users", "USR-", 1007 if role == "student" else 2001)
+        new_id = _next_id(conn, "users", "USR-", 1009 if role == "student" else 2004)
         created_at = payload.get("createdAt") or _utc_today()
         status = payload.get("status") or "Active"
+        ver_status = payload.get("verification_status") or ("Pending Verification" if status == "Pending" else "Verified")
+        staff_duty = payload.get("staff_duty") or ("Super Admin" if role == "admin" else ("Circulation Desk" if role == "staff" else ""))
         conn.execute(
             """
-            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, createdAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO users (id, fullName, email, studentId, username, password, role, program, department, semester, status, verification_status, staff_duty, createdAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 new_id,
@@ -2253,6 +2437,8 @@ def create_user(payload: dict[str, Any]) -> dict[str, Any]:
                 str(payload.get("department", "")).strip(),
                 str(payload.get("semester", "")).strip(),
                 status,
+                ver_status,
+                staff_duty,
                 created_at,
             ),
         )
@@ -2260,7 +2446,7 @@ def create_user(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def update_user(user_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
-    allowed = ("fullName", "email", "studentId", "username", "role", "program", "department", "semester", "status")
+    allowed = ("fullName", "email", "studentId", "username", "role", "program", "department", "semester", "status", "staff_duty", "verification_status")
     with get_connection() as conn:
         existing = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if not existing:
@@ -3002,15 +3188,15 @@ def create_student_admin(payload: dict[str, Any]) -> dict[str, Any]:
         if conn.execute("SELECT 1 FROM users WHERE LOWER(studentId) = LOWER(?)", (student_id,)).fetchone():
             raise ValueError("A student with this Student ID already exists")
 
-        new_id = _next_id(conn, "users", "USR-", 1007)
+        new_id = _next_id(conn, "users", "USR-", 1009)
         created_at = _utc_today()
         conn.execute(
             """
             INSERT INTO users (
                 id, fullName, email, studentId, username, password,
-                role, program, department, semester, status, createdAt
+                role, program, department, semester, status, verification_status, verified_by, verified_at, createdAt
             )
-            VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, NULL, ?, 'student', ?, ?, ?, ?, 'Verified', 'Library Administration', ?, ?)
             """,
             (
                 new_id,
@@ -3022,6 +3208,7 @@ def create_student_admin(payload: dict[str, Any]) -> dict[str, Any]:
                 department,
                 semester,
                 status,
+                created_at,
                 created_at,
             ),
         )
@@ -3796,6 +3983,13 @@ def get_admin_summary_counts() -> dict[str, int]:
         total_students = conn.execute(
             "SELECT COUNT(*) FROM users WHERE role = 'student'"
         ).fetchone()[0]
+        pending_verifications = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'student' AND COALESCE(verification_status, 'Verified') = 'Pending Verification'"
+        ).fetchone()[0]
+        open_inquiries = conn.execute(
+            "SELECT COUNT(*) FROM contact_inquiries WHERE COALESCE(status, 'Open') = 'Open'"
+        ).fetchone()[0]
+        total_catalog = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
         sent_messages = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
     return {
         "pendingBorrowings": pending_borrowings,
@@ -3803,6 +3997,9 @@ def get_admin_summary_counts() -> dict[str, int]:
         "overdueBorrowings": overdue_borrowings,
         "pendingBookRequests": pending_book_requests,
         "totalStudents": total_students,
+        "pendingVerifications": pending_verifications,
+        "openInquiries": open_inquiries,
+        "totalCatalog": total_catalog,
         "sentMessages": sent_messages,
     }
 
@@ -3856,7 +4053,7 @@ def get_management_analytics() -> dict[str, Any]:
             "SELECT COUNT(*) FROM users WHERE role = 'student' AND status = 'Active'"
         ).fetchone()[0]
         pending_verifications = conn.execute(
-            "SELECT COUNT(*) FROM users WHERE role = 'student' AND status = 'Pending'"
+            "SELECT COUNT(*) FROM users WHERE role = 'student' AND COALESCE(verification_status, 'Verified') = 'Pending Verification'"
         ).fetchone()[0]
 
         active_borrow_rows = conn.execute(
@@ -4094,3 +4291,256 @@ def export_report_csv(report_type: str) -> tuple[str, str]:
             raise ValueError("Invalid report type. Expected inventory, borrowings, overdue_fines, or students.")
 
     return filename, buf.getvalue()
+
+
+# --- Student Account Verifications, Duty-Based Staff & Inquiries ---
+
+
+def list_student_verifications(status_filter: str | None = None, query: str | None = None) -> dict[str, Any]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM users
+            WHERE role = 'student'
+            ORDER BY
+                CASE COALESCE(verification_status, 'Verified')
+                    WHEN 'Pending Verification' THEN 0
+                    WHEN 'Rejected' THEN 1
+                    ELSE 2
+                END,
+                createdAt DESC,
+                id DESC
+            """
+        ).fetchall()
+
+    all_students = [u for u in (sanitize_user(r) for r in rows) if u is not None]
+    counts = {
+        "pending": sum(1 for u in all_students if u.get("verification_status") == "Pending Verification"),
+        "verified": sum(1 for u in all_students if u.get("verification_status") == "Verified"),
+        "rejected": sum(1 for u in all_students if u.get("verification_status") == "Rejected"),
+        "total": len(all_students),
+    }
+
+    st_filter = (status_filter or "").strip().lower()
+    q_clean = (query or "").strip().lower()
+    filtered = []
+    for u in all_students:
+        vs = str(u.get("verification_status") or "Verified").strip().lower()
+        if st_filter and st_filter != "all":
+            if st_filter in ("pending", "pending verification") and vs != "pending verification":
+                continue
+            if st_filter == "verified" and vs != "verified":
+                continue
+            if st_filter == "rejected" and vs != "rejected":
+                continue
+        if q_clean:
+            haystack = " ".join(
+                [
+                    str(u.get("fullName") or ""),
+                    str(u.get("studentId") or ""),
+                    str(u.get("email") or ""),
+                    str(u.get("program") or ""),
+                    str(u.get("department") or ""),
+                ]
+            ).lower()
+            if q_clean not in haystack:
+                continue
+        filtered.append(u)
+
+    return {"verifications": filtered, "counts": counts}
+
+
+def approve_student_verification(user_id: str, actor: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    uid = str(user_id or "").strip()
+    actor_name = str((actor or {}).get("fullName") or "KIU Library Administration").strip()
+    actor_duty = str((actor or {}).get("staff_duty") or (actor or {}).get("role") or "Administration").strip()
+    verified_by_label = f"{actor_name} ({actor_duty})"
+    now_iso = _utc_iso()
+
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'student'", (uid,)).fetchone()
+        if not row:
+            return None
+
+        conn.execute(
+            """
+            UPDATE users
+            SET verification_status = 'Verified',
+                status = 'Active',
+                otpCode = '',
+                otpExpiresAt = '',
+                verified_by = ?,
+                verified_at = ?,
+                rejection_reason = ''
+            WHERE id = ?
+            """,
+            (verified_by_label, now_iso, uid),
+        )
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+
+        sid_code = str(row["studentId"] or "").strip()
+        welcome_subject = f"Welcome to KIU Smart Library — Portal Assigned ({sid_code or row['fullName']})"
+        welcome_body = (
+            f"Assalam-o-Alaikum {row['fullName']}, your KIU Smart Library student registration ({sid_code}) "
+            f"has been verified by {verified_by_label}. Full Student Portal access—including the Books Catalog, "
+            f"Online Book Borrowing, Bookmarks, and Book Requests—has now been assigned to your account."
+        )
+        welcome_msg = _insert_student_message(
+            conn,
+            uid,
+            sid_code,
+            actor_name,
+            actor_duty if actor_duty != "Super Admin" else "Admin",
+            "General",
+            welcome_subject,
+            welcome_body,
+            0.0,
+        )
+        return {"user": sanitize_user(updated), "welcomeMessage": welcome_msg}
+
+
+def reject_student_verification(
+    user_id: str,
+    actor: dict[str, Any] | None = None,
+    reason: str = "",
+) -> dict[str, Any] | None:
+    uid = str(user_id or "").strip()
+    actor_name = str((actor or {}).get("fullName") or "KIU Library Administration").strip()
+    actor_duty = str((actor or {}).get("staff_duty") or (actor or {}).get("role") or "Administration").strip()
+    verified_by_label = f"{actor_name} ({actor_duty})"
+    clean_reason = str(reason or "").strip() or "Registration details could not be verified by KIU Library Administration."
+    now_iso = _utc_iso()
+
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'student'", (uid,)).fetchone()
+        if not row:
+            return None
+
+        conn.execute(
+            """
+            UPDATE users
+            SET verification_status = 'Rejected',
+                status = 'Inactive',
+                verified_by = ?,
+                verified_at = ?,
+                rejection_reason = ?
+            WHERE id = ?
+            """,
+            (verified_by_label, now_iso, clean_reason, uid),
+        )
+        conn.execute("DELETE FROM sessions WHERE userId = ?", (uid,))
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return sanitize_user(updated)
+
+
+def list_staff_accounts() -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM users
+            WHERE role IN ('admin', 'staff')
+            ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, id ASC
+            """
+        ).fetchall()
+    return [u for u in (sanitize_user(r) for r in rows) if u is not None]
+
+
+def update_staff_duty(
+    user_id: str,
+    staff_duty: str,
+    status_val: str | None = None,
+) -> dict[str, Any] | None:
+    uid = str(user_id or "").strip()
+    duty = str(staff_duty or "").strip()
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ? AND role IN ('admin', 'staff')", (uid,)).fetchone()
+        if not row:
+            return None
+        if row["role"] == "admin":
+            if duty not in ("Super Admin", *VALID_STAFF_DUTIES):
+                raise ValueError("Invalid duty selection.")
+            program_label = "Library Administration" if duty == "Super Admin" else f"{duty} Section"
+        else:
+            if duty not in VALID_STAFF_DUTIES:
+                raise ValueError("Duty must be Circulation Desk, Technical & Cataloging, or Reference & Student Support.")
+            program_label = f"{duty} Section"
+
+        next_status = str(status_val or row["status"] or "Active").strip()
+        if next_status not in ("Active", "Inactive"):
+            raise ValueError("Status must be Active or Inactive.")
+
+        conn.execute(
+            "UPDATE users SET staff_duty = ?, program = ?, status = ? WHERE id = ?",
+            (duty, program_label, next_status, uid),
+        )
+        if next_status == "Inactive":
+            conn.execute("DELETE FROM sessions WHERE userId = ?", (uid,))
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return sanitize_user(updated)
+
+
+def list_contact_inquiries(status_filter: str | None = None, query: str | None = None) -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM contact_inquiries
+            ORDER BY
+                CASE COALESCE(status, 'Open') WHEN 'Open' THEN 0 WHEN 'Reviewed' THEN 1 ELSE 2 END,
+                created_at DESC,
+                id DESC
+            """
+        ).fetchall()
+
+    st_clean = (status_filter or "").strip().lower()
+    q_clean = (query or "").strip().lower()
+    results = []
+    for r in rows:
+        item = dict(r)
+        if not item.get("status"):
+            item["status"] = "Open"
+        if st_clean and st_clean != "all" and str(item["status"]).lower() != st_clean:
+            continue
+        if q_clean:
+            hay = " ".join(
+                [
+                    str(item.get("name") or ""),
+                    str(item.get("email") or ""),
+                    str(item.get("student_id") or ""),
+                    str(item.get("subject") or ""),
+                    str(item.get("message") or ""),
+                ]
+            ).lower()
+            if q_clean not in hay:
+                continue
+        results.append(item)
+    return results
+
+
+def update_contact_inquiry_status(
+    inq_id: str,
+    status_val: str,
+    staff_user: dict[str, Any] | None = None,
+    staff_note: str = "",
+) -> dict[str, Any] | None:
+    clean_status = str(status_val or "").strip()
+    if clean_status not in ("Open", "Reviewed", "Resolved"):
+        raise ValueError("Inquiry status must be Open, Reviewed, or Resolved.")
+    actor_name = str((staff_user or {}).get("fullName") or "Reference Staff").strip()
+    now_iso = _utc_iso()
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM contact_inquiries WHERE id = ?", (inq_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute(
+            """
+            UPDATE contact_inquiries
+            SET status = ?,
+                staff_note = COALESCE(NULLIF(?, ''), staff_note),
+                resolved_by = ?,
+                resolved_at = ?
+            WHERE id = ?
+            """,
+            (clean_status, str(staff_note or "").strip(), actor_name, now_iso, inq_id),
+        )
+        updated = conn.execute("SELECT * FROM contact_inquiries WHERE id = ?", (inq_id,)).fetchone()
+        return dict(updated)

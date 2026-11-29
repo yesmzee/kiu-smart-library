@@ -9,6 +9,11 @@ const ADMIN_ICONS = {
   requests: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>`,
   messages: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`,
   overview: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  verifications: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`,
+  inquiries: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  catalog: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  staff: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 18c1.5-2 3.2-3 5-3s3.5 1 5 3"/></svg>`,
+  notices: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
   collapse: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>`,
   menu: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
 };
@@ -81,17 +86,49 @@ export function renderAdminSidebarShell(
   navigate
 ) {
   const user = store.user || {};
-  const roleLabel = String(user.role || "staff").toUpperCase();
+  const isAdmin = user.role === "admin";
+  const duty = store.getStaffDuty();
+  const roleLabel = isAdmin ? "SUPER ADMIN" : "LIBRARY STAFF";
+  const dutyLabel = isAdmin ? "Full System Administration" : duty || "Library Section";
   const initials = getInitials(user.fullName);
   let isCollapsed = localStorage.getItem(ADMIN_SIDEBAR_COLLAPSE_KEY) === "1";
 
-  const navItems = [
-    { key: "borrowing", label: "Borrowing & Online Bookings", path: "/borrowing", icon: ADMIN_ICONS.borrowing },
-    { key: "students", label: "Student Management", path: "/students", icon: ADMIN_ICONS.students },
-    { key: "requests", label: "Book Requests Queue", path: "/management?view=requests", icon: ADMIN_ICONS.requests },
-    { key: "messages", label: "Messages & Alerts Center", path: "/management?view=messages", icon: ADMIN_ICONS.messages },
-    { key: "overview", label: "Management Overview", path: "/management", icon: ADMIN_ICONS.overview },
-  ];
+  let navItems = [];
+  if (isAdmin) {
+    navItems = [
+      { key: "overview", label: "Management Overview", path: "/management", icon: ADMIN_ICONS.overview },
+      { key: "verifications", label: "Student Verifications", path: "/management?view=verifications", icon: ADMIN_ICONS.verifications },
+      { key: "borrowing", label: "Borrowing & Online Bookings", path: "/borrowing", icon: ADMIN_ICONS.borrowing },
+      { key: "students", label: "Student Management", path: "/students", icon: ADMIN_ICONS.students },
+      { key: "requests", label: "Book Requests Queue", path: "/management?view=requests", icon: ADMIN_ICONS.requests },
+      { key: "messages", label: "Messages & Alerts Center", path: "/management?view=messages", icon: ADMIN_ICONS.messages },
+      { key: "staff", label: "Staff Duty Manager", path: "/management?view=staff", icon: ADMIN_ICONS.staff },
+    ];
+  } else {
+    navItems = [
+      { key: "overview", label: "My Assigned Duty & Tasks", path: "/staff-portal", icon: ADMIN_ICONS.overview },
+    ];
+    if (duty === "Circulation Desk") {
+      navItems.push(
+        { key: "borrowings_pending", label: "Online Borrow Approvals", path: "/staff-portal?section=borrowings&tab=pending", icon: ADMIN_ICONS.borrowing },
+        { key: "borrowings_desk", label: "Issue, Return & Overdue Desk", path: "/staff-portal?section=borrowings&tab=current", icon: ADMIN_ICONS.borrowing },
+        { key: "messages", label: "Pickup & Fine Notices", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
+      );
+    } else if (duty === "Technical & Cataloging") {
+      navItems.push(
+        { key: "catalog", label: "Catalog Manager (CRUD)", path: "/staff-portal?section=catalog", icon: ADMIN_ICONS.catalog },
+        { key: "requests", label: "Missing Book Requests", path: "/staff-portal?section=requests", icon: ADMIN_ICONS.requests }
+      );
+    } else if (duty === "Reference & Student Support") {
+      navItems.push(
+        { key: "verifications", label: "Student Verifications", path: "/staff-portal?section=verifications", icon: ADMIN_ICONS.verifications },
+        { key: "inquiries", label: "Reference & Contact Inquiries", path: "/staff-portal?section=inquiries", icon: ADMIN_ICONS.inquiries },
+        { key: "directory", label: "Student Directory & OPAC", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students },
+        { key: "messages", label: "OPAC Support Messaging", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
+      );
+    }
+    navItems.push({ key: "notices", label: "Library Notices", path: "/staff-portal?section=notices", icon: ADMIN_ICONS.notices });
+  }
 
   mount.innerHTML = `
     <section class="portal-shell-page portal-shell-page--admin ${isCollapsed ? "is-sidebar-collapsed" : ""}" id="admin-portal-shell">
@@ -108,7 +145,7 @@ export function renderAdminSidebarShell(
               </div>
               <div class="portal-program-line">
                 <span class="portal-active-dot" aria-hidden="true"></span>
-                <span>KIU Circulation Staff</span>
+                <span>${escapeHtml(dutyLabel)}</span>
               </div>
             </div>
           </div>
@@ -204,9 +241,15 @@ export function renderAdminSidebarShell(
       if (!document.body.contains(mount)) return counts;
 
       const badgeValues = {
+        verifications: Number(counts.pendingVerifications || 0),
         borrowing: Number(counts.pendingBorrowings || 0) + Number(counts.overdueBorrowings || 0),
+        borrowings_pending: Number(counts.pendingBorrowings || 0),
+        borrowings_desk: Number(counts.overdueBorrowings || 0),
         students: Number(counts.totalStudents || 0),
+        directory: Number(counts.totalStudents || 0),
         requests: Number(counts.pendingBookRequests || 0),
+        inquiries: Number(counts.openInquiries || 0),
+        catalog: Number(counts.totalCatalog || 0),
         messages: Number(counts.sentMessages || 0),
       };
 
@@ -215,10 +258,15 @@ export function renderAdminSidebarShell(
         if (!badge) return;
         badge.textContent = String(val);
         badge.hidden = val <= 0;
-        if (key === "borrowing" && Number(counts.pendingBorrowings || 0) > 0) {
+        badge.classList.remove("is-unread", "is-gold-pulse");
+        if (key === "verifications" && val > 0) {
+          badge.classList.add("is-gold-pulse");
+        } else if (
+          ((key === "borrowing" || key === "borrowings_pending") && Number(counts.pendingBorrowings || 0) > 0) ||
+          (key === "inquiries" && val > 0) ||
+          (key === "requests" && val > 0)
+        ) {
           badge.classList.add("is-unread");
-        } else {
-          badge.classList.remove("is-unread");
         }
       });
       return counts;

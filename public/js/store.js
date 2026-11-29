@@ -122,6 +122,36 @@ class LibraryStore {
     return Boolean(this.user && (this.user.role === "admin" || this.user.role === "staff"));
   }
 
+  isAdmin() {
+    return Boolean(this.user && this.user.role === "admin");
+  }
+
+  isStaff() {
+    return Boolean(this.user && this.user.role === "staff");
+  }
+
+  getStaffDuty() {
+    if (!this.user) return "";
+    if (this.user.role === "admin") return "Super Admin";
+    return String(this.user.staff_duty || "Circulation Desk");
+  }
+
+  hasDuty(duty) {
+    if (!this.user) return false;
+    if (this.user.role === "admin") return true;
+    if (this.user.role !== "staff") return false;
+    return this.getStaffDuty() === duty;
+  }
+
+  isVerifiedStudent() {
+    return Boolean(
+      this.user &&
+        this.user.role === "student" &&
+        this.user.status === "Active" &&
+        (this.user.verification_status || "Verified") === "Verified"
+    );
+  }
+
   async request(path, options = {}) {
     const headers = {
       "Content-Type": "application/json",
@@ -186,9 +216,16 @@ class LibraryStore {
       method: "POST",
       body: JSON.stringify({ email, studentId, code, rememberMe }),
     });
+    if (data.pendingVerification || !data.token) {
+      return {
+        pendingVerification: true,
+        user: data.user,
+        message: data.message,
+      };
+    }
     this.setSession(data.token, data.user, { rememberMe });
     await Promise.all([this.syncBookmarks(), this.syncStudentSignals()]);
-    return data.user;
+    return { pendingVerification: false, user: data.user };
   }
 
   async resendStudentOtp({ email, studentId = "" }) {
@@ -655,6 +692,54 @@ class LibraryStore {
 
   async getAdminSummaryCounts() {
     return this.request("/api/admin/summary-counts");
+  }
+
+  async listStudentVerifications({ status = "", q = "" } = {}) {
+    const params = new URLSearchParams();
+    if (status && status.trim()) params.set("status", status.trim());
+    if (q && q.trim()) params.set("q", q.trim());
+    const qs = params.toString();
+    return this.request(`/api/admin/verifications${qs ? `?${qs}` : ""}`);
+  }
+
+  async approveStudentVerification(userId) {
+    return this.request(`/api/admin/verifications/${encodeURIComponent(userId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async rejectStudentVerification(userId, reason = "") {
+    return this.request(`/api/admin/verifications/${encodeURIComponent(userId)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  async listContactInquiries({ status = "", q = "" } = {}) {
+    const params = new URLSearchParams();
+    if (status && status.trim()) params.set("status", status.trim());
+    if (q && q.trim()) params.set("q", q.trim());
+    const qs = params.toString();
+    return this.request(`/api/admin/inquiries${qs ? `?${qs}` : ""}`);
+  }
+
+  async updateContactInquiryStatus(inqId, status, note = "") {
+    return this.request(`/api/admin/inquiries/${encodeURIComponent(inqId)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status, note }),
+    });
+  }
+
+  async listStaffAccounts() {
+    return this.request("/api/admin/staff");
+  }
+
+  async updateStaffDuty(userId, { staffDuty, status = "" }) {
+    return this.request(`/api/admin/staff/${encodeURIComponent(userId)}/duty`, {
+      method: "PUT",
+      body: JSON.stringify({ staffDuty, status: status || undefined }),
+    });
   }
 }
 

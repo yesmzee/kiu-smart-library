@@ -69,7 +69,8 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
 
-  if (!store.user) {
+  if (!store.user || (store.user.role === "student" && !store.isVerifiedStudent())) {
+    const isPendingStudent = Boolean(store.user && store.user.role === "student");
     const requestedUrl = `${window.location.pathname}${window.location.search}`;
     const nextQuery = `?next=${encodeURIComponent(requestedUrl || "/books")}`;
     mount.innerHTML = `
@@ -97,13 +98,17 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
             <div class="books-gate-icon" aria-hidden="true">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             </div>
-            <span class="section-kicker">KIU Campus Portal Access</span>
-            <h2>KIU Student Access Required</h2>
+            <span class="section-kicker">${isPendingStudent ? "Account Verification Required" : "KIU Campus Portal Access"}</span>
+            <h2>${isPendingStudent ? "Account Pending Library Verification" : "KIU Student Access Required"}</h2>
             <p class="books-gate-text">
-              Please sign in with your KIU student account or create an account to browse the full catalog, check shelf availability, and bookmark books.
+              ${
+                isPendingStudent
+                  ? `Your registration (${escapeHtml(store.user.studentId || store.user.email)}) is currently awaiting verification by KIU Library Administration. Full catalog access unlocks immediately upon approval.`
+                  : "Please sign in with your KIU student account or create an account to browse the full catalog, check shelf availability, and bookmark books."
+              }
             </p>
             <div class="books-gate-actions">
-              <a href="/login${nextQuery}" class="btn btn-auth-primary" id="books-gate-login">Student Login →</a>
+              <a href="/login${nextQuery}" class="btn btn-auth-primary" id="books-gate-login">${isPendingStudent ? "Back to Student Login →" : "Student Login →"}</a>
               <a href="/signup${nextQuery}" class="btn btn-outline" id="books-gate-signup">Create Student Account</a>
             </div>
             <p class="books-gate-staff-line">

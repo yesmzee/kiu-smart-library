@@ -968,7 +968,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
                     <small>Awaiting shelf pickup confirmation</small>
                   </button>
 
-                  <button type="button" class="mgmt-queue-tile is-teal" data-mgmt-jump="/students">
+                  <button type="button" class="mgmt-queue-tile is-teal" data-mgmt-jump="/management?view=verifications">
                     <span class="mgmt-q-tile-top">
                       <span class="mgmt-q-label">Pending Student Verifications</span>
                       <span class="mgmt-q-arrow">→</span>

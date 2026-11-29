@@ -186,6 +186,32 @@ def _require_staff() -> tuple[dict[str, Any] | None, Response | None]:
     return user, None
 
 
+def _require_admin() -> tuple[dict[str, Any] | None, Response | None]:
+    user = _current_user()
+    if not user:
+        return None, _json_response({"error": "Authentication required"}, 401)
+    if user["role"] != "admin":
+        return None, _json_response({"error": "Super Admin authorization required for this control."}, 403)
+    return user, None
+
+
+def _require_duty(*allowed_duties: str) -> tuple[dict[str, Any] | None, Response | None]:
+    user = _current_user()
+    if not user:
+        return None, _json_response({"error": "Authentication required"}, 401)
+    if user["role"] == "admin":
+        return user, None
+    if user["role"] != "staff":
+        return None, _json_response({"error": "Admin or library staff access required"}, 403)
+    duty = str(user.get("staff_duty") or "").strip()
+    if duty in allowed_duties:
+        return user, None
+    return None, _json_response(
+        {"error": f"Access restricted to {' or '.join(allowed_duties)} staff (your assigned duty: {duty or 'Unassigned'})."},
+        403,
+    )
+
+
 # --- Public & Auth Routes ---
 
 
@@ -233,7 +259,20 @@ def api_student_verify() -> Response:
     remember_me = bool(body.get("rememberMe", False))
     try:
         user, token = db.verify_student_otp(email_or_sid, code, remember_me=remember_me)
-        return _json_response({"token": token, "user": user})
+        if not token:
+            return _json_response(
+                {
+                    "ok": True,
+                    "token": None,
+                    "pendingVerification": True,
+                    "user": user,
+                    "message": (
+                        f"Your KIU Smart Library registration ({user.get('studentId') or user.get('email')}) has been submitted "
+                        "and is currently awaiting verification by KIU Library Administration."
+                    ),
+                }
+            )
+        return _json_response({"token": token, "pendingVerification": False, "user": user})
     except ValueError as exc:
         return _json_response({"error": str(exc)}, 400)
 
@@ -279,18 +318,49 @@ def api_student_login() -> Response:
             },
             403,
         )
-    if token == "PENDING":
+    if token == "EMAIL_OTP_PENDING":
         return _json_response(
             {
-                "error": "Your email is not verified yet. Please complete your 6-digit verification code.",
-                "code": "PENDING_VERIFICATION",
+                "error": "Your email is not verified yet. Please complete your 6-digit email verification code.",
+                "code": "EMAIL_OTP_PENDING",
+                "verificationStatus": "Pending Verification",
                 "email": user["email"],
+                "studentId": user.get("studentId"),
+            },
+            403,
+        )
+    if token in ("PENDING", "PENDING_ADMIN_VERIFICATION"):
+        return _json_response(
+            {
+                "error": (
+                    f"Your KIU Smart Library registration ({user.get('studentId') or user.get('email')}) is currently Pending Verification "
+                    "by KIU Library Administration. Full Student Portal access will be assigned once verified."
+                ),
+                "code": "PENDING_ADMIN_VERIFICATION",
+                "verificationStatus": "Pending Verification",
+                "studentId": user.get("studentId"),
+                "fullName": user.get("fullName"),
+                "email": user.get("email"),
+            },
+            403,
+        )
+    if token == "VERIFICATION_REJECTED":
+        reason = str(user.get("rejection_reason") or "").strip()
+        return _json_response(
+            {
+                "error": f"Your registration ({user.get('studentId') or user.get('email')}) was Rejected by KIU Library Administration."
+                + (f" Reason: {reason}" if reason else ""),
+                "code": "VERIFICATION_REJECTED",
+                "verificationStatus": "Rejected",
+                "rejectionReason": reason,
+                "studentId": user.get("studentId"),
+                "fullName": user.get("fullName"),
             },
             403,
         )
     if token == "INACTIVE":
         return _json_response(
-            {"error": "Your student account is currently Inactive. Please contact KIU Central Library."},
+            {"error": "Your student account is currently Inactive. Please contact KIU Central Library.", "code": "INACTIVE"},
             403,
         )
     return _json_response({"token": token, "user": user})
@@ -473,7 +543,7 @@ def api_get_book(book_id: str) -> Response:
 @app.post("/api/books")
 @app.post("/api/admin/books")
 def api_create_book() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Technical & Cataloging")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -488,7 +558,7 @@ def api_create_book() -> Response:
 @app.put("/api/books/<book_id>")
 @app.put("/api/admin/books/<book_id>")
 def api_update_book(book_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Technical & Cataloging")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -506,7 +576,7 @@ def api_update_book(book_id: str) -> Response:
 @app.delete("/api/books/<book_id>")
 @app.delete("/api/admin/books/<book_id>")
 def api_delete_book(book_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Technical & Cataloging")
     if auth_err:
         return auth_err
     try:
@@ -561,7 +631,7 @@ def api_list_notifications() -> Response:
 @app.post("/api/notifications")
 @app.post("/api/admin/notifications")
 def api_create_notification() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -576,7 +646,7 @@ def api_create_notification() -> Response:
 @app.put("/api/notifications/<notif_id>")
 @app.put("/api/admin/notifications/<notif_id>")
 def api_update_notification(notif_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -594,7 +664,7 @@ def api_update_notification(notif_id: str) -> Response:
 @app.delete("/api/notifications/<notif_id>")
 @app.delete("/api/admin/notifications/<notif_id>")
 def api_delete_notification(notif_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     if not db.delete_notification(notif_id):
@@ -690,7 +760,7 @@ def api_my_book_requests() -> Response:
 
 @app.get("/api/admin/book-requests")
 def api_admin_book_requests() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Technical & Cataloging")
     if auth_err:
         return auth_err
     status = request.args.get("status")
@@ -700,7 +770,7 @@ def api_admin_book_requests() -> Response:
 
 @app.post("/api/book-requests/<req_id>/status")
 def api_update_book_request_status(req_id: str) -> Response:
-    staff_user, auth_err = _require_staff()
+    staff_user, auth_err = _require_duty("Technical & Cataloging")
     if auth_err:
         return auth_err
     assert staff_user is not None
@@ -727,7 +797,7 @@ def api_update_book_request_status(req_id: str) -> Response:
 
 @app.get("/api/users")
 def api_list_users() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     return _json_response(
@@ -743,7 +813,7 @@ def api_list_users() -> Response:
 
 @app.post("/api/users")
 def api_create_user() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -760,7 +830,7 @@ def api_get_user(user_id: str) -> Response:
     user = _current_user()
     if not user:
         return _json_response({"error": "Authentication required"}, 401)
-    if user["role"] not in ("admin", "staff") and user["id"] != user_id:
+    if user["role"] != "admin" and user["id"] != user_id:
         return _json_response({"error": "Forbidden"}, 403)
     found = db.get_user(user_id)
     if not found:
@@ -770,7 +840,7 @@ def api_get_user(user_id: str) -> Response:
 
 @app.put("/api/users/<user_id>")
 def api_update_user(user_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -787,7 +857,7 @@ def api_update_user(user_id: str) -> Response:
 
 @app.delete("/api/users/<user_id>")
 def api_delete_user(user_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     if not db.delete_user(user_id):
@@ -797,7 +867,7 @@ def api_delete_user(user_id: str) -> Response:
 
 @app.get("/api/admin/students")
 def api_admin_list_students() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Reference & Student Support", "Circulation Desk")
     if auth_err:
         return auth_err
     page_raw = request.args.get("page") or "1"
@@ -819,7 +889,7 @@ def api_admin_list_students() -> Response:
 
 @app.post("/api/admin/students")
 def api_admin_create_student() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Reference & Student Support")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -833,7 +903,7 @@ def api_admin_create_student() -> Response:
 
 @app.get("/api/admin/students/<student_id>")
 def api_admin_student_detail(student_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Reference & Student Support", "Circulation Desk")
     if auth_err:
         return auth_err
     detail = db.get_student_profile_data(student_id)
@@ -863,7 +933,7 @@ def api_admin_summary_counts() -> Response:
 
 @app.get("/api/admin/reports/export")
 def api_admin_reports_export() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_admin()
     if auth_err:
         return auth_err
     report_type = (request.args.get("type") or "inventory").strip()
@@ -887,7 +957,7 @@ def api_admin_reports_export() -> Response:
 
 @app.get("/api/admin/borrowings")
 def api_admin_borrowings() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     page_raw = request.args.get("page") or "1"
@@ -929,7 +999,7 @@ def api_list_borrowings() -> Response:
 
 @app.post("/api/borrowings")
 def api_create_borrowing() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -943,7 +1013,7 @@ def api_create_borrowing() -> Response:
 
 @app.put("/api/borrowings/<borrowing_id>")
 def api_update_borrowing(borrowing_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -960,7 +1030,7 @@ def api_update_borrowing(borrowing_id: str) -> Response:
 
 @app.delete("/api/borrowings/<borrowing_id>")
 def api_delete_borrowing(borrowing_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     if not db.delete_borrowing(borrowing_id):
@@ -984,7 +1054,7 @@ def api_request_online_borrowing() -> Response:
 
 @app.post("/api/borrowings/issue")
 def api_issue_borrowing() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -998,7 +1068,7 @@ def api_issue_borrowing() -> Response:
 
 @app.post("/api/borrowings/return")
 def api_return_borrowing() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -1014,7 +1084,7 @@ def api_return_borrowing() -> Response:
 
 @app.post("/api/borrowings/<borrowing_id>/approve")
 def api_approve_borrowing(borrowing_id: str) -> Response:
-    staff_user, auth_err = _require_staff()
+    staff_user, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     assert staff_user is not None
@@ -1029,7 +1099,7 @@ def api_approve_borrowing(borrowing_id: str) -> Response:
 
 @app.post("/api/borrowings/<borrowing_id>/reject")
 def api_reject_borrowing(borrowing_id: str) -> Response:
-    staff_user, auth_err = _require_staff()
+    staff_user, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     assert staff_user is not None
@@ -1044,7 +1114,7 @@ def api_reject_borrowing(borrowing_id: str) -> Response:
 
 @app.post("/api/borrowings/<borrowing_id>/extend")
 def api_extend_borrowing(borrowing_id: str) -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     body, err = _json_body()
@@ -1066,7 +1136,7 @@ def api_extend_borrowing(borrowing_id: str) -> Response:
 
 @app.post("/api/borrowings/<borrowing_id>/remind")
 def api_remind_borrowing(borrowing_id: str) -> Response:
-    staff_user, auth_err = _require_staff()
+    staff_user, auth_err = _require_duty("Circulation Desk")
     if auth_err:
         return auth_err
     assert staff_user is not None
@@ -1091,7 +1161,7 @@ def api_remind_borrowing(borrowing_id: str) -> Response:
 
 @app.post("/api/messages/send")
 def api_send_message() -> Response:
-    staff_user, auth_err = _require_staff()
+    staff_user, auth_err = _require_duty("Circulation Desk", "Reference & Student Support")
     if auth_err:
         return auth_err
     assert staff_user is not None
@@ -1106,7 +1176,7 @@ def api_send_message() -> Response:
 
 @app.get("/api/messages/sent")
 def api_sent_messages() -> Response:
-    _, auth_err = _require_staff()
+    _, auth_err = _require_duty("Circulation Desk", "Reference & Student Support")
     if auth_err:
         return auth_err
     limit_raw = request.args.get("limit") or "60"
@@ -1131,6 +1201,106 @@ def api_mark_message_read(msg_id: str) -> Response:
     if not updated:
         return _json_response({"error": "Message not found"}, 404)
     return _json_response(updated)
+
+
+# --- Student Verification Queue, Reference Inquiries & Staff Duty Management ---
+
+
+@app.get("/api/admin/verifications")
+def api_list_verifications() -> Response:
+    _, auth_err = _require_duty("Reference & Student Support")
+    if auth_err:
+        return auth_err
+    status = request.args.get("status")
+    q = request.args.get("q")
+    return _json_response(db.list_student_verifications(status, q))
+
+
+@app.post("/api/admin/verifications/<user_id>/approve")
+def api_approve_verification(user_id: str) -> Response:
+    staff_user, auth_err = _require_duty("Reference & Student Support")
+    if auth_err:
+        return auth_err
+    result = db.approve_student_verification(user_id, staff_user)
+    if not result:
+        return _json_response({"error": "Student registration not found"}, 404)
+    return _json_response(result)
+
+
+@app.post("/api/admin/verifications/<user_id>/reject")
+def api_reject_verification(user_id: str) -> Response:
+    staff_user, auth_err = _require_duty("Reference & Student Support")
+    if auth_err:
+        return auth_err
+    body, err = _json_body()
+    if err:
+        return err
+    reason = str((body or {}).get("reason") or (body or {}).get("note") or "")
+    updated = db.reject_student_verification(user_id, staff_user, reason=reason)
+    if not updated:
+        return _json_response({"error": "Student registration not found"}, 404)
+    return _json_response({"user": updated})
+
+
+@app.get("/api/admin/inquiries")
+def api_list_inquiries() -> Response:
+    _, auth_err = _require_duty("Reference & Student Support")
+    if auth_err:
+        return auth_err
+    status = request.args.get("status")
+    q = request.args.get("q")
+    return _json_response({"inquiries": db.list_contact_inquiries(status, q)})
+
+
+@app.post("/api/admin/inquiries/<inq_id>/status")
+def api_update_inquiry_status(inq_id: str) -> Response:
+    staff_user, auth_err = _require_duty("Reference & Student Support")
+    if auth_err:
+        return auth_err
+    body, err = _json_body()
+    if err:
+        return err
+    try:
+        updated = db.update_contact_inquiry_status(
+            inq_id,
+            str((body or {}).get("status") or ""),
+            staff_user,
+            str((body or {}).get("note") or ""),
+        )
+        if not updated:
+            return _json_response({"error": "Inquiry not found"}, 404)
+        return _json_response({"inquiry": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.get("/api/admin/staff")
+def api_list_staff_accounts() -> Response:
+    _, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    return _json_response({"staff": db.list_staff_accounts()})
+
+
+@app.put("/api/admin/staff/<user_id>/duty")
+def api_update_staff_duty(user_id: str) -> Response:
+    _, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    body, err = _json_body()
+    if err:
+        return err
+    try:
+        updated = db.update_staff_duty(
+            user_id,
+            str((body or {}).get("staffDuty") or (body or {}).get("staff_duty") or ""),
+            (body or {}).get("status"),
+        )
+        if not updated:
+            return _json_response({"error": "Staff account not found"}, 404)
+        return _json_response({"user": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
 
 
 @app.route("/api/<path:_unknown>", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])

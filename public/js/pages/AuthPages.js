@@ -376,6 +376,7 @@ export function renderStudentLoginPage(mount, navigate) {
       </div>
 
       ${redirectMsg ? `<div class="alert alert-warning auth-compact-alert">${escapeHtml(redirectMsg)}</div>` : ""}
+      <div id="sl-status-panel" class="auth-status-panel" hidden></div>
       <div id="login-error" class="alert alert-error auth-compact-alert" hidden></div>
 
       <form id="student-login-form" novalidate>
@@ -441,12 +442,22 @@ export function renderStudentLoginPage(mount, navigate) {
   const passInput = mount.querySelector("#sl-pass");
   const rememberInput = mount.querySelector("#sl-remember");
   const errBox = mount.querySelector("#login-error");
+  const statusPanel = mount.querySelector("#sl-status-panel");
   const submitBtn = mount.querySelector("#sl-submit-btn");
+
+  const hideAllNotices = () => {
+    hideBox(errBox);
+    if (statusPanel) {
+      statusPanel.hidden = true;
+      statusPanel.className = "auth-status-panel";
+      statusPanel.innerHTML = "";
+    }
+  };
 
   mount.querySelector("#fill-student-demo")?.addEventListener("click", () => {
     if (identInput) identInput.value = "zeeshan.ali@kiu.edu.pk";
     if (passInput) passInput.value = "Student@123";
-    hideBox(errBox);
+    hideAllNotices();
     identInput?.focus();
   });
 
@@ -462,7 +473,7 @@ export function renderStudentLoginPage(mount, navigate) {
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    hideBox(errBox);
+    hideAllNotices();
 
     const identifier = (identInput?.value || "").trim();
     const password = passInput?.value || "";
@@ -480,7 +491,39 @@ export function renderStudentLoginPage(mount, navigate) {
       showToast(`Welcome back, ${user.fullName}!`);
       navigate(nextUrl || "/student-profile");
     } catch (err) {
-      if (err.code === "ADMIN_ACCOUNT") {
+      if (err.code === "PENDING_ADMIN_VERIFICATION" || err.code === "EMAIL_OTP_PENDING") {
+        const sid = err.data?.studentId || identifier;
+        if (statusPanel) {
+          statusPanel.className = "auth-status-panel is-pending";
+          statusPanel.innerHTML = `
+            <div class="auth-status-badge">STATUS: PENDING VERIFICATION</div>
+            <strong>${err.code === "EMAIL_OTP_PENDING" ? "Email OTP &amp; Library Verification Pending" : "Awaiting KIU Library Administration Verification"}</strong>
+            <p>
+              ${
+                err.code === "EMAIL_OTP_PENDING"
+                  ? escapeHtml(err.message)
+                  : `Your registration (<code>${escapeHtml(sid)}</code>) is currently <strong>Pending Verification</strong> by KIU Library Administration. Full Student Portal &amp; Catalog access will unlock once verified.`
+              }
+            </p>
+          `;
+          statusPanel.hidden = false;
+        }
+      } else if (err.code === "VERIFICATION_REJECTED") {
+        const sid = err.data?.studentId || identifier;
+        const reason = err.data?.rejectionReason || "";
+        if (statusPanel) {
+          statusPanel.className = "auth-status-panel is-rejected";
+          statusPanel.innerHTML = `
+            <div class="auth-status-badge is-rejected">STATUS: REJECTED</div>
+            <strong>Student Registration Rejected (${escapeHtml(sid)})</strong>
+            <p>
+              ${escapeHtml(reason || "Your student registration was declined by KIU Library Administration.")}
+              Please contact the KIU Central Library Reference &amp; Student Support Desk for assistance.
+            </p>
+          `;
+          statusPanel.hidden = false;
+        }
+      } else if (err.code === "ADMIN_ACCOUNT") {
         showAuthError(
           errBox,
           `${escapeHtml(err.message)} <a href="/admin-login" class="auth-err-link" data-auth-nav="/admin-login">Sign in at Admin Portal →</a>`,
@@ -627,6 +670,23 @@ export function renderStudentSignupPage(mount, navigate) {
             <button type="button" class="auth-inline-action" id="otp-resend-btn">Resend Verification Code</button>
           </div>
         </form>
+      </div>
+
+      <!-- Step 3: Account Pending Library Verification -->
+      <div id="student-pending-verification-panel" class="pending-verify-panel" hidden>
+        <div class="pending-verify-badge">STATUS · PENDING LIBRARY VERIFICATION</div>
+        <div class="pending-verify-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <h2>Account Pending Library Verification</h2>
+        <p id="pv-message-text">
+          Your KIU Smart Library registration (<code id="pv-student-id">2025-KIU-BS0000</code>) has been submitted and is currently awaiting verification by KIU Library Administration. You will be assigned full Student Portal access once verified.
+        </p>
+        <div class="pending-verify-meta" id="pv-meta-box"></div>
+        <div class="pending-verify-actions">
+          <a href="/login" class="btn btn-auth-primary" data-auth-nav="/login">← Back to Student Login</a>
+          <a href="/" class="btn btn-outline" data-auth-nav="/">Explore KIU Library Home</a>
+        </div>
       </div>
 
       <div class="auth-footer-links">
@@ -860,6 +920,7 @@ export function renderStudentSignupPage(mount, navigate) {
   });
 
   const verifyBtn = mount.querySelector("#otp-verify-btn");
+  const pendingPanel = mount.querySelector("#student-pending-verification-panel");
   otpForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     hideBox(errBox);
@@ -874,13 +935,40 @@ export function renderStudentSignupPage(mount, navigate) {
     verifyBtn.disabled = true;
     verifyBtn.innerHTML = `<span>Verifying...</span>`;
     try {
-      const user = await store.verifyStudentOtp({
+      const verifyRes = await store.verifyStudentOtp({
         email: pendingStudent.email,
         studentId: pendingStudent.studentId,
         code,
         rememberMe: true,
       });
-      showToast(`Email verified! Welcome to KIU Smart Library, ${user.fullName}.`);
+      if (verifyRes.pendingVerification) {
+        const regUser = verifyRes.user || {};
+        const sid = regUser.studentId || pendingStudent.studentId;
+        otpPanel.hidden = true;
+        hideBox(okBox);
+        hideBox(errBox);
+        headingEl.textContent = "Registration Submitted";
+        subheadingEl.textContent = "Email confirmed — awaiting KIU Library Administration review.";
+        const sidEl = mount.querySelector("#pv-student-id");
+        if (sidEl) sidEl.textContent = sid;
+        const msgEl = mount.querySelector("#pv-message-text");
+        if (msgEl) {
+          msgEl.innerHTML = `Your KIU Smart Library registration (<code>${escapeHtml(sid)}</code>) has been submitted and is currently awaiting verification by KIU Library Administration. You will be assigned full Student Portal access once verified.`;
+        }
+        const metaEl = mount.querySelector("#pv-meta-box");
+        if (metaEl) {
+          metaEl.innerHTML = `
+            <div><span>Student Name</span><strong>${escapeHtml(regUser.fullName || "")}</strong></div>
+            <div><span>University Email</span><strong>${escapeHtml(regUser.email || pendingStudent.email)}</strong></div>
+            <div><span>Program</span><strong>${escapeHtml(regUser.program || "KIU Undergraduate")}</strong></div>
+            <div><span>Portal Status</span><strong class="pv-status-tag">Pending Verification</strong></div>
+          `;
+        }
+        if (pendingPanel) pendingPanel.hidden = false;
+        showToast("Email verified! Account submitted for KIU Library verification.");
+        return;
+      }
+      showToast(`Email verified! Welcome to KIU Smart Library, ${verifyRes.user?.fullName || "Student"}.`);
       navigate(nextUrl || "/student-profile");
     } catch (err) {
       showAuthError(errBox, err.message || "Invalid verification code.");
@@ -956,12 +1044,17 @@ export function renderAdminLoginPage(mount, navigate) {
         </p>
       </div>
 
-      <div class="auth-demo-pill">
-        <div class="auth-demo-info">
-          <span class="auth-demo-label">Demo:</span>
-          <code>admin@kiu.edu.pk</code> / <code>Admin@123</code>
+      <div class="auth-demo-stack">
+        <div class="auth-demo-head">
+          <span class="auth-demo-label">Quick Demo Access (Click to Auto-Fill):</span>
+          <code>Admin@123 / Staff@123</code>
         </div>
-        <button type="button" class="btn btn-outline btn-sm auth-demo-fill-btn" id="fill-admin-demo">Fill Demo</button>
+        <div class="auth-demo-pills-row">
+          <button type="button" class="auth-duty-fill-btn is-admin" data-demo-fill="admin@kiu.edu.pk|Admin@123">Super Admin</button>
+          <button type="button" class="auth-duty-fill-btn is-teal" data-demo-fill="circulation.staff@kiu.edu.pk|Staff@123">Circulation Desk</button>
+          <button type="button" class="auth-duty-fill-btn is-navy" data-demo-fill="catalog.staff@kiu.edu.pk|Staff@123">Technical &amp; Cataloging</button>
+          <button type="button" class="auth-duty-fill-btn is-gold" data-demo-fill="reference.staff@kiu.edu.pk|Staff@123">Reference &amp; Support</button>
+        </div>
       </div>
     </div>
   `);
@@ -976,11 +1069,14 @@ export function renderAdminLoginPage(mount, navigate) {
   const errBox = mount.querySelector("#admin-login-error");
   const submitBtn = mount.querySelector("#al-submit-btn");
 
-  mount.querySelector("#fill-admin-demo")?.addEventListener("click", () => {
-    if (identInput) identInput.value = "admin@kiu.edu.pk";
-    if (passInput) passInput.value = "Admin@123";
-    hideBox(errBox);
-    identInput?.focus();
+  mount.querySelectorAll("[data-demo-fill]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const [demoId, demoPw] = (btn.getAttribute("data-demo-fill") || "").split("|");
+      if (identInput) identInput.value = demoId || "";
+      if (passInput) passInput.value = demoPw || "";
+      hideBox(errBox);
+      identInput?.focus();
+    });
   });
 
   mount.querySelector("#admin-forgot-btn")?.addEventListener("click", () => {
@@ -1010,9 +1106,16 @@ export function renderAdminLoginPage(mount, navigate) {
     submitBtn.innerHTML = `<span>Signing In...</span>`;
     try {
       const user = await store.adminLogin({ identifier, password, rememberMe });
-      const target = store.consumeRedirectTarget("/management");
+      const fallbackTarget = user.role === "admin" ? "/management" : "/staff-portal";
+      const storedTarget = store.consumeRedirectTarget("");
+      const target =
+        user.role === "admin"
+          ? storedTarget || "/management"
+          : storedTarget && storedTarget.startsWith("/staff-portal")
+          ? storedTarget
+          : "/staff-portal";
       showToast(`Welcome back, ${user.fullName}!`);
-      navigate(target);
+      navigate(target || fallbackTarget);
     } catch (err) {
       showAuthError(errBox, err.message || "Invalid username or password. Please try again.");
       submitBtn.disabled = false;
@@ -1061,10 +1164,20 @@ export function renderAdminSignupPage(mount, navigate) {
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="as-role">Role</label>
-            <select id="as-role" name="role" class="form-select" required>
-              <option value="Administrator">Administrator</option>
-              <option value="Library Staff">Library Staff</option>
+            <label class="form-label" for="as-role">Account Role</label>
+            <div class="auth-role-toggle" id="as-role-toggle" role="group" aria-label="Account Role">
+              <button type="button" class="auth-role-pill is-active" data-role-opt="Library Staff">Library Staff</button>
+              <button type="button" class="auth-role-pill" data-role-opt="Administrator">Administrator</button>
+            </div>
+            <input type="hidden" id="as-role" name="role" value="Library Staff" />
+          </div>
+
+          <div class="form-group" id="as-duty-group">
+            <label class="form-label" for="as-duty">Assigned Library Section / Duty</label>
+            <select id="as-duty" name="staffDuty" class="form-select" required>
+              <option value="Circulation Desk">Circulation Desk (Borrow Approvals, Issue/Return &amp; Overdue)</option>
+              <option value="Technical &amp; Cataloging">Technical &amp; Cataloging (Catalog CRUD &amp; Book Requests)</option>
+              <option value="Reference &amp; Student Support">Reference &amp; Student Support (Student Verifications &amp; Inquiries)</option>
             </select>
           </div>
 
@@ -1075,32 +1188,27 @@ export function renderAdminSignupPage(mount, navigate) {
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="as-confirm">Confirm Password</label>
-            ${renderPasswordInput({ id: "as-confirm", name: "confirmPassword", placeholder: "Confirm password", autocomplete: "new-password" })}
-            <div class="field-hint-error" id="as-confirm-err" hidden>Passwords do not match.</div>
-          </div>
-        </div>
-
-        <div class="form-group" style="margin-top:4px;">
-          <label class="form-label" for="as-pass">Password</label>
-          <div class="auth-grid-2" style="align-items:start;">
-            <div>
-              ${renderPasswordInput({ id: "as-pass", name: "password", placeholder: "Create a strong password", autocomplete: "new-password" })}
-              <div class="strength-meter" id="as-strength-meter">
-                <div class="strength-bars">
-                  <span class="strength-seg" data-seg="1"></span>
-                  <span class="strength-seg" data-seg="2"></span>
-                  <span class="strength-seg" data-seg="3"></span>
-                </div>
-                <span class="strength-label" id="as-strength-label">Enter a password</span>
+            <label class="form-label" for="as-pass">Password</label>
+            ${renderPasswordInput({ id: "as-pass", name: "password", placeholder: "Create a strong password", autocomplete: "new-password" })}
+            <div class="strength-meter" id="as-strength-meter">
+              <div class="strength-bars">
+                <span class="strength-seg" data-seg="1"></span>
+                <span class="strength-seg" data-seg="2"></span>
+                <span class="strength-seg" data-seg="3"></span>
               </div>
+              <span class="strength-label" id="as-strength-label">Enter a password</span>
             </div>
-
-            <ul class="pw-checklist" id="as-pw-checklist" style="margin-top:0;">
+            <ul class="pw-checklist" id="as-pw-checklist">
               <li data-req="len"><span class="pw-req-icon">○</span> Minimum 8 characters</li>
               <li data-req="upper"><span class="pw-req-icon">○</span> Contains uppercase letter</li>
               <li data-req="num"><span class="pw-req-icon">○</span> Contains a number</li>
             </ul>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="as-confirm">Confirm Password</label>
+            ${renderPasswordInput({ id: "as-confirm", name: "confirmPassword", placeholder: "Confirm password", autocomplete: "new-password" })}
+            <div class="field-hint-error" id="as-confirm-err" hidden>Passwords do not match.</div>
           </div>
         </div>
 
@@ -1123,6 +1231,23 @@ export function renderAdminSignupPage(mount, navigate) {
   bindAuthNavLinks(mount, navigate);
 
   const form = mount.querySelector("#admin-signup-form");
+  const roleHidden = mount.querySelector("#as-role");
+  const dutyGroup = mount.querySelector("#as-duty-group");
+  const dutySelect = mount.querySelector("#as-duty");
+  mount.querySelectorAll("[data-role-opt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const selectedRole = btn.getAttribute("data-role-opt") || "Library Staff";
+      if (roleHidden) roleHidden.value = selectedRole;
+      mount.querySelectorAll("[data-role-opt]").forEach((b) => b.classList.toggle("is-active", b === btn));
+      if (dutyGroup) {
+        dutyGroup.hidden = selectedRole === "Administrator";
+      }
+      if (dutySelect) {
+        dutySelect.required = selectedRole !== "Administrator";
+      }
+    });
+  });
+
   const emailInput = mount.querySelector("#as-email");
   const emailErr = mount.querySelector("#as-email-err");
   const passInput = mount.querySelector("#as-pass");
@@ -1207,13 +1332,14 @@ export function renderAdminSignupPage(mount, navigate) {
     const fullName = String(fd.get("fullName") || "").trim();
     const username = String(fd.get("username") || "").trim();
     const email = String(fd.get("email") || "").trim();
-    const role = String(fd.get("role") || "Administrator").trim();
+    const role = String(fd.get("role") || "Library Staff").trim();
+    const staffDuty = role === "Administrator" ? "Super Admin" : String(fd.get("staffDuty") || "").trim();
     const staffCode = String(fd.get("staffCode") || "").trim();
     const password = String(fd.get("password") || "");
     const confirmPassword = String(fd.get("confirmPassword") || "");
 
-    if (!fullName || !username || !email || !staffCode) {
-      showAuthError(errBox, "Please complete all required staff registration fields.");
+    if (!fullName || !username || !email || !staffCode || (role !== "Administrator" && !staffDuty)) {
+      showAuthError(errBox, "Please complete all required staff registration fields and select an assigned section.");
       return;
     }
     if (!isValidUniversityEmail(email)) {
@@ -1241,6 +1367,7 @@ export function renderAdminSignupPage(mount, navigate) {
         username,
         email,
         role,
+        staffDuty,
         staffCode,
         password,
       });

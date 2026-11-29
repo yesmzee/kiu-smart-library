@@ -65,18 +65,6 @@ function bindModalClose(mount) {
 }
 
 export async function renderBorrowingAdminPage(mount, navigate) {
-  const PAGE_SIZE = 10;
-  const urlTab = (new URLSearchParams(window.location.search).get("tab") || "").trim().toLowerCase();
-  const initialTab = ["pending", "current", "overdue", "history"].includes(urlTab) ? urlTab : "current";
-  const state = {
-    tab: initialTab,
-    q: "",
-    status: "",
-    date: "",
-    studentId: "",
-    page: 1,
-  };
-
   const shell = renderAdminSidebarShell(
     mount,
     {
@@ -95,7 +83,22 @@ export async function renderBorrowingAdminPage(mount, navigate) {
     navigate
   );
 
-  const workspaceBodyEl = shell.workspaceBodyEl;
+  await renderBorrowingWorkbench(mount, shell.workspaceBodyEl, shell);
+}
+
+export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, forcedTab = "") {
+  const PAGE_SIZE = 10;
+  const urlTab = (forcedTab || new URLSearchParams(window.location.search).get("tab") || "").trim().toLowerCase();
+  const initialTab = ["pending", "current", "overdue", "history"].includes(urlTab) ? urlTab : "current";
+  const state = {
+    tab: initialTab,
+    q: "",
+    status: "",
+    date: "",
+    studentId: "",
+    page: 1,
+  };
+
   if (!workspaceBodyEl) return;
 
   workspaceBodyEl.innerHTML = `
