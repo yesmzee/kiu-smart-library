@@ -10,13 +10,12 @@ import {
   openStudentGateModal,
 } from "../components/BookModal.js";
 import { getDownloadFormat, getResourceCoverImage, isPhysicalBook } from "../utils/covers.js";
-
-const ARCHIVE_OFFSETS = {
-  totalBooks: 5392,
-  registeredStudents: 1192,
-  activeBorrowings: 672,
-  overdueBooks: 299,
-};
+import {
+  DEMO_BASELINE,
+  DAILY_OVERDUE_FINE_PKR,
+  formatDisplayDate,
+  normalizeBorrowingRecord,
+} from "../../demo-data.js";
 
 const HERO_SLIDES = [
   {
@@ -60,104 +59,179 @@ const STAT_CARD_CONFIG = [
   {
     key: "totalBooks",
     label: "Total Books & Resources",
-    tag: "Collection",
-    isLive: false,
-    suffix: "+",
-    bar: "#C59B27",
-    bg: "linear-gradient(145deg, #003C71 0%, #002344 100%)",
-    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
-    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 32h32a10 10 0 0 1 10 10v54a8 8 0 0 0-8-8H18V32z"/><path d="M102 32H70a10 10 0 0 0-10 10v54a8 8 0 0 1 8-8h34V32z"/><path d="M28 48h18M28 60h18M74 48h18M74 60h18"/><path d="M24 20h72" opacity="0.55"/></svg>`,
+    categoryLabel: "Catalog",
+    tone: "navy-1",
+    trendPath: "M4 21 L22 17 L40 14 L58 9 L74 6 L84 3",
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 32h32a10 10 0 0 1 10 10v54a8 8 0 0 0-8-8H18V32z"/><path d="M102 32H70a10 10 0 0 0-10 10v54a8 8 0 0 1 8-8h34V32z"/><path d="M28 48h18M28 60h18M74 48h18M74 60h18"/><path d="M24 20h72" opacity="0.65"/></svg>`,
   },
   {
     key: "registeredStudents",
     label: "Registered Students",
-    tag: "Members",
-    isLive: true,
-    suffix: "",
-    bar: "#22D3EE",
-    bg: "linear-gradient(145deg, #0E7490 0%, #084C61 100%)",
-    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
-    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 40l44-18 44 18-44 18-44-18z"/><path d="M32 47v16c0 8 12.5 14 28 14s28-6 28-14V47"/><path d="M100 42v24"/><circle cx="60" cy="68" r="14" opacity="0.45"/><path d="M32 104c4-14 16-20 28-20s24 6 28 20"/></svg>`,
+    categoryLabel: "Members",
+    tone: "navy-2",
+    trendPath: "M4 22 L20 19 L38 15 L56 12 L72 7 L84 4",
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 40l44-18 44 18-44 18-44-18z"/><path d="M32 47v16c0 8 12.5 14 28 14s28-6 28-14V47"/><path d="M100 42v24"/><circle cx="60" cy="68" r="14" opacity="0.55"/><path d="M32 104c4-14 16-20 28-20s24 6 28 20"/></svg>`,
   },
   {
     key: "activeBorrowings",
     label: "Active Borrowings",
-    tag: "Circulation",
-    isLive: true,
-    suffix: "",
-    bar: "#C59B27",
-    bg: "linear-gradient(145deg, #1B2A4A 0%, #0F1A30 100%)",
-    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
-    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M92 44A36 36 0 0 0 30 38"/><polyline points="26 24 28 40 44 38"/><path d="M28 76a36 36 0 0 0 62 6"/><polyline points="94 96 92 80 76 82"/><rect x="44" y="42" width="32" height="36" rx="4"/><line x1="52" y1="54" x2="68" y2="54"/><line x1="52" y1="64" x2="64" y2="64"/></svg>`,
+    categoryLabel: "Circulation",
+    tone: "navy-3",
+    trendPath: "M4 20 L20 14 L38 16 L54 9 L70 11 L84 5",
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M92 44A36 36 0 0 0 30 38"/><polyline points="26 24 28 40 44 38"/><path d="M28 76a36 36 0 0 0 62 6"/><polyline points="94 96 92 80 76 82"/><rect x="44" y="42" width="32" height="36" rx="4"/><line x1="52" y1="54" x2="68" y2="54"/><line x1="52" y1="64" x2="64" y2="64"/></svg>`,
   },
   {
     key: "overdueBooks",
     label: "Overdue Books",
-    tag: "Alerts",
-    isLive: true,
-    suffix: "",
-    bar: "#F87171",
-    bg: "linear-gradient(145deg, #7F1D1D 0%, #4C1010 100%)",
-    icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
-    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="62" r="38"/><polyline points="60 38 60 62 76 72"/><path d="M44 18h32"/><path d="M24 30l8-8M96 30l-8-8"/><circle cx="60" cy="62" r="28" stroke-dasharray="4 6" opacity="0.45"/></svg>`,
+    categoryLabel: "Compliance",
+    tone: "navy-4",
+    trendPath: "M4 12 L22 15 L40 11 L58 17 L74 14 L84 18",
+    watermark: `<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="62" r="38"/><polyline points="60 38 60 62 76 72"/><path d="M44 18h32"/><path d="M24 30l8-8M96 30l-8-8"/><circle cx="60" cy="62" r="28" stroke-dasharray="4 6" opacity="0.55"/></svg>`,
   },
 ];
+
+function buildGlanceDemoModel(liveStats = null) {
+  const s = liveStats || {};
+  const booksMap = new Map(DEMO_BASELINE.books.map((b) => [b.id, b]));
+  const totalCatalog = Number(s.totalBooks ?? DEMO_BASELINE.catalogSummary.totalCatalog);
+  const typeCounts = s.typeCounts || {
+    Book: DEMO_BASELINE.catalogSummary.physicalBooks,
+    "E-Book": 156,
+    Notes: 156,
+    Papers: 156,
+    Research: 156,
+  };
+  const categoryCounts =
+    s.categoryCounts ||
+    Object.fromEntries(DEMO_BASELINE.catalogSummary.categoryBreakdown.map((c) => [c.category, c.total]));
+
+  const demoStudents = DEMO_BASELINE.students || [];
+  const totalStudents = Number(s.registeredStudents ?? demoStudents.length + 1);
+  const activeStudentsCount = demoStudents.filter((u) => u.status === "Active").length;
+  const pendingVerifications = Math.max(0, totalStudents - demoStudents.length);
+  const deptCounter = new Map();
+  demoStudents.forEach((st) => {
+    const dept = st.department || "Other";
+    deptCounter.set(dept, (deptCounter.get(dept) || 0) + 1);
+  });
+  if (pendingVerifications > 0) {
+    deptCounter.set("Computer Science & AI", (deptCounter.get("Computer Science & AI") || 0) + pendingVerifications);
+  }
+  const topDepartments = Array.from(deptCounter.entries())
+    .map(([department, count]) => ({ department, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 4);
+
+  const normalizedBorrowings = (DEMO_BASELINE.borrowings || []).map(normalizeBorrowingRecord);
+  const activeCount = Number(
+    s.activeBorrowings ??
+      normalizedBorrowings.filter((b) => b.status !== "Returned" && b.status !== "Rejected" && b.status !== "Pending Approval").length
+  );
+  const borrowFreq = new Map();
+  normalizedBorrowings.forEach((b) => {
+    borrowFreq.set(b.bookId, (borrowFreq.get(b.bookId) || 0) + 1);
+  });
+  const topBorrowedBooks = [
+    { bookId: "BK-1001", count: (borrowFreq.get("BK-1001") || 1) + 17 },
+    { bookId: "BK-1002", count: (borrowFreq.get("BK-1002") || 1) + 14 },
+    { bookId: "BK-1030", count: (borrowFreq.get("BK-1030") || 1) + 11 },
+  ].map((entry) => {
+    const book = booksMap.get(entry.bookId) || {};
+    return {
+      id: entry.bookId,
+      title: book.title || entry.bookId,
+      author: book.author || "KIU Central Library",
+      category: book.category || "Computer Science",
+      borrowCount: entry.count,
+    };
+  });
+
+  const overdueCount = Number(s.overdueBooks ?? 0);
+  const overdueDemoItems = normalizedBorrowings
+    .filter((b) => b.overdueDays > 0 && b.status !== "Returned")
+    .map((b) => {
+      const book = booksMap.get(b.bookId) || {};
+      return {
+        id: b.id,
+        bookTitle: book.title || b.bookId,
+        author: book.author || "KIU Central Library",
+        dueDate: b.dueDate,
+        overdueDays: b.overdueDays,
+        fine: b.calculatedFine,
+      };
+    });
+
+  return {
+    counts: {
+      totalBooks: totalCatalog,
+      registeredStudents: totalStudents,
+      activeBorrowings: activeCount,
+      overdueBooks: overdueCount,
+    },
+    formats: [
+      { label: "Physical Books", count: Number(typeCounts.Book || 0) },
+      { label: "E-Books (PDF)", count: Number(typeCounts["E-Book"] || 0) },
+      { label: "Lecture Notes", count: Number(typeCounts.Notes || 0) },
+      { label: "Past Papers", count: Number(typeCounts.Papers || 0) },
+      { label: "Research & Journals", count: Number(typeCounts.Research || 0) },
+    ],
+    categories: Object.entries(categoryCounts).map(([name, count]) => ({ name, count: Number(count || 0) })),
+    studentsSummary: {
+      total: totalStudents,
+      active: activeStudentsCount,
+      inactive: Math.max(0, demoStudents.length - activeStudentsCount),
+      pending: pendingVerifications,
+      topDepartments,
+    },
+    topBorrowedBooks,
+    overdueInfo: {
+      count: overdueCount,
+      fineRate: DAILY_OVERDUE_FINE_PKR,
+      items: overdueDemoItems,
+    },
+  };
+}
 
 const RESOURCE_CARDS = [
   {
     type: "Book",
     title: "Books",
-    badge: "PRINT · LIBRARY",
-    pillTone: "gold",
-    desc: "Explore core textbooks and academic references across all KIU departments.",
+    desc: "Campus shelf textbooks",
     href: "/books?type=Book",
     image:
       "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
   },
   {
     type: "Notes",
     title: "Notes",
-    badge: "DOCX · DIGITAL",
-    pillTone: "default",
-    desc: "Access verified lecture notes and course handouts curated by faculty.",
+    desc: "Verified course notes",
     href: "/books?type=Notes",
     image:
       "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
   },
   {
     type: "Papers",
     title: "Papers",
-    badge: "DOCX · ARCHIVE",
-    pillTone: "default",
-    desc: "Browse past examination papers, thesis archives, and academic publications.",
+    desc: "Past exam papers",
     href: "/books?type=Papers",
     image:
       "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
   },
   {
     type: "Research",
     title: "Research",
-    badge: "DOCX · JOURNALS",
-    pillTone: "default",
-    desc: "Discover peer-reviewed journals, case studies, and research databases.",
+    desc: "Journals & theses",
     href: "/books?type=Research",
     image:
       "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=80",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>`,
   },
   {
     type: "E-Book",
     title: "E-Books",
-    badge: "PDF · INSTANT",
-    pillTone: "teal",
-    desc: "Read downloadable digital books and study guides anytime, anywhere.",
+    desc: "Instant PDF books",
     href: "/books?type=E-Book",
     image:
       "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
   },
 ];
 
@@ -346,178 +420,404 @@ function formatDate(iso) {
   return dt.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
-function setupStatsCounter(sectionEl) {
+function openGlanceDetailModal(cardKey, model, triggerEl) {
+  const mount = document.getElementById("modal-mount");
+  if (!mount || !model) return;
+
+  const titles = {
+    totalBooks: { title: "Total Books & Resources", kicker: "Catalog Format & Category Breakdown" },
+    registeredStudents: { title: "Registered Students", kicker: "KIU Student Accounts & Departments" },
+    activeBorrowings: { title: "Active Borrowings", kicker: "Most Circulated Demo Titles" },
+    overdueBooks: { title: "Overdue Books & Fines", kicker: "14-Day Loan Compliance · Rs. 50 / Day" },
+  };
+  const head = titles[cardKey] || titles.totalBooks;
+
+  let bodyHtml = "";
+  if (cardKey === "totalBooks") {
+    bodyHtml = `
+      <div class="glance-modal-stat-banner">
+        <span>Total Catalog Items</span>
+        <strong>${model.counts.totalBooks.toLocaleString("en-US")}</strong>
+      </div>
+      <div class="glance-modal-split">
+        <div class="glance-modal-box">
+          <h4>By Format</h4>
+          <div class="glance-detail-rows">
+            ${model.formats
+              .map(
+                (f) => `
+              <div class="glance-detail-row">
+                <span>${escapeHtml(f.label)}</span>
+                <strong>${f.count.toLocaleString("en-US")}</strong>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+        <div class="glance-modal-box">
+          <h4>By Academic Category</h4>
+          <div class="glance-detail-rows">
+            ${model.categories
+              .map(
+                (c) => `
+              <div class="glance-detail-row">
+                <span>${escapeHtml(c.name)}</span>
+                <strong>${c.count.toLocaleString("en-US")}</strong>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (cardKey === "registeredStudents") {
+    const stu = model.studentsSummary;
+    bodyHtml = `
+      <div class="glance-modal-stat-banner">
+        <span>Total Registered Students</span>
+        <strong>${stu.total.toLocaleString("en-US")}</strong>
+      </div>
+      <div class="glance-modal-split">
+        <div class="glance-modal-box">
+          <h4>Account Status</h4>
+          <div class="glance-detail-rows">
+            <div class="glance-detail-row">
+              <span>Active Accounts</span>
+              <strong>${stu.active.toLocaleString("en-US")}</strong>
+            </div>
+            <div class="glance-detail-row">
+              <span>Inactive Verified</span>
+              <strong>${stu.inactive.toLocaleString("en-US")}</strong>
+            </div>
+            <div class="glance-detail-row">
+              <span>Pending Verification</span>
+              <strong>${stu.pending.toLocaleString("en-US")}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="glance-modal-box">
+          <h4>Top KIU Departments</h4>
+          <div class="glance-detail-rows">
+            ${stu.topDepartments
+              .map(
+                (d) => `
+              <div class="glance-detail-row">
+                <span>${escapeHtml(d.department)}</span>
+                <strong>${d.count} student${d.count === 1 ? "" : "s"}</strong>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (cardKey === "activeBorrowings") {
+    bodyHtml = `
+      <div class="glance-modal-stat-banner">
+        <span>Currently Checked Out</span>
+        <strong>${model.counts.activeBorrowings.toLocaleString("en-US")}</strong>
+      </div>
+      <div class="glance-modal-box">
+        <h4>Top 3 Most Borrowed Demo Books</h4>
+        <div class="glance-detail-list">
+          ${model.topBorrowedBooks
+            .map(
+              (b, idx) => `
+            <div class="glance-detail-item">
+              <div class="glance-rank-num">${idx + 1}</div>
+              <div class="glance-detail-item-copy">
+                <strong>${escapeHtml(b.title)}</strong>
+                <span>${escapeHtml(b.author)} · ${escapeHtml(b.category)}</span>
+              </div>
+              <div class="glance-detail-metric">${b.borrowCount} borrows</div>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  } else {
+    const ov = model.overdueInfo;
+    bodyHtml = `
+      <div class="glance-modal-stat-banner">
+        <span>Current Overdue Loans</span>
+        <strong>${ov.count.toLocaleString("en-US")}</strong>
+      </div>
+      <p class="glance-policy-line">
+        KIU Central Library assesses a standard overdue fine of <strong>Rs. ${ov.fineRate}/day</strong> after the 14-day borrowing window.
+      </p>
+      <div class="glance-modal-box">
+        <h4>${ov.count > 0 ? "Overdue Books & Accrued Fines" : "Demo Fine Calculation Schedule (Rs. 50 / day)"}</h4>
+        <div class="glance-detail-list">
+          ${ov.items
+            .map(
+              (item) => `
+            <div class="glance-detail-item">
+              <div class="glance-detail-item-copy">
+                <strong>${escapeHtml(item.bookTitle)}</strong>
+                <span>${escapeHtml(item.author)} · Due ${escapeHtml(formatDisplayDate(item.dueDate))}</span>
+              </div>
+              <div class="glance-detail-metric is-fine">${item.overdueDays}d overdue · Rs. ${item.fine.toLocaleString("en-US")}</div>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  mount.innerHTML = `
+    <div class="modal-backdrop glance-modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="glance-modal-title">
+      <div class="modal-dialog glance-modal-dialog">
+        <div class="modal-header" style="margin-bottom: 14px;">
+          <div>
+            <span class="section-kicker" style="margin-bottom: 4px;">${escapeHtml(head.kicker)}</span>
+            <h2 id="glance-modal-title" style="font-size: 1.32rem;">${escapeHtml(head.title)}</h2>
+          </div>
+          <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close detail panel">×</button>
+        </div>
+        <div class="glance-modal-body">${bodyHtml}</div>
+        <div class="glance-modal-footer">
+          <span class="glance-demo-badge">Demo data</span>
+          <button type="button" class="btn btn-primary btn-sm" id="modal-dismiss-btn">Close</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    mount.innerHTML = "";
+    if (triggerEl && document.body.contains(triggerEl)) {
+      triggerEl.focus();
+    }
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKey);
+  mount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+  mount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+  mount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target.id === "modal-backdrop") close();
+  });
+  mount.querySelector("#modal-close-btn")?.focus();
+}
+
+function setupStatsCounter(sectionEl, getModel) {
   if (!sectionEl) return null;
 
+  const cards = Array.from(sectionEl.querySelectorAll(".stat-photo-card"));
+  const slots = Array.from(sectionEl.querySelectorAll(".stat-card-slot"));
   const counters = Array.from(sectionEl.querySelectorAll("[data-stat-key]"));
-  const currentValues = new Map(counters.map((el) => [el, 0]));
-  const liveDeltas = {
-    totalBooks: 0,
-    registeredStudents: 0,
-    activeBorrowings: 0,
-    overdueBooks: 0,
-  };
-  let rafId = null;
-  let liveStarted = false;
-  const liveTimers = [];
+  const watermarks = Array.from(sectionEl.querySelectorAll(".stat-vector-watermark"));
+  const canHoverTilt =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-  const getScrollProgress = () => {
-    const rect = sectionEl.getBoundingClientRect();
-    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-    const startTop = vh * 0.96;
-    const endTop = Math.min(vh * 0.34, vh - rect.height * 0.78);
-    if (rect.top >= startTop) return 0;
-    if (rect.top <= endTop || startTop <= endTop) return 1;
-    return Math.max(0, Math.min(1, (startTop - rect.top) / (startTop - endTop)));
-  };
+  let countUpTimers = [];
+  let countUpRafs = new Set();
+  let parallaxRaf = null;
+  let observer = null;
+  let inViewState = false;
 
-  const perCardTimers = new Map();
+  const isReducedMotion = () =>
+    Boolean(
+      typeof window !== "undefined" &&
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
 
-  const triggerActiveCardAnim = (cardEl, valueEl) => {
-    if (!cardEl || !valueEl) return;
-    const prevTimer = perCardTimers.get(cardEl);
-    if (prevTimer) clearTimeout(prevTimer);
-
-    cardEl.classList.remove("is-live-updating");
-    valueEl.classList.remove("stat-value-flip");
-    void valueEl.offsetWidth;
-    cardEl.classList.add("is-live-updating");
-    valueEl.classList.add("stat-value-flip");
-
-    const cleanup = setTimeout(() => {
-      cardEl.classList.remove("is-live-updating");
-      valueEl.classList.remove("stat-value-flip");
-    }, 560);
-    perCardTimers.set(cardEl, cleanup);
-    liveTimers.push(cleanup);
+  const clearAnimations = () => {
+    countUpTimers.forEach((t) => clearTimeout(t));
+    countUpTimers = [];
+    countUpRafs.forEach((id) => cancelAnimationFrame(id));
+    countUpRafs.clear();
   };
 
-  const formatStatText = (el, val, isSettled) => {
-    const suffix = el.getAttribute("data-suffix") || "";
-    const rounded = Math.round(val);
-    const formatted = rounded.toLocaleString("en-US");
-    return suffix && isSettled ? `${formatted}${suffix}` : formatted;
+  const renderFinalNumbers = () => {
+    clearAnimations();
+    counters.forEach((el) => {
+      const target = Number(el.getAttribute("data-target") || 0);
+      el.textContent = target.toLocaleString("en-US");
+    });
   };
 
-  const randomBetween = (minMs, maxMs) =>
-    Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
-
-  const pickDeltaInBounds = (currentVal, choices, minVal, maxVal) => {
-    const valid = choices.filter((d) => currentVal + d >= minVal && currentVal + d <= maxVal);
-    const pool = valid.length ? valid : [currentVal <= minVal ? 1 : -1];
-    return pool[Math.floor(Math.random() * pool.length)];
+  const resetToHidden = () => {
+    clearAnimations();
+    sectionEl.classList.remove("is-in-view");
+    inViewState = false;
+    counters.forEach((el) => {
+      el.textContent = "0";
+    });
+    watermarks.forEach((w) => {
+      w.style.transform = "";
+    });
   };
 
-  const LIVE_PROFILES = [
-    { key: "registeredStudents", choices: [-1, 1, 1], min: 1195, max: 1225 },
-    { key: "activeBorrowings", choices: [-2, -1, 1, 2], min: 655, max: 705 },
-    { key: "overdueBooks", choices: [-2, -1, 1, 2], min: 285, max: 315 },
-  ];
+  const startCountUp = (el, targetVal, delayMs) => {
+    const startTimer = setTimeout(() => {
+      if (!document.body.contains(el) || !inViewState) return;
+      if (targetVal <= 0 || isReducedMotion()) {
+        el.textContent = targetVal.toLocaleString("en-US");
+        return;
+      }
+      const duration = 660;
+      const startTime = performance.now();
+      const step = (now) => {
+        if (!document.body.contains(el) || !inViewState) return;
+        const t = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const current = Math.round(targetVal * eased);
+        el.textContent = current.toLocaleString("en-US");
+        if (t < 1) {
+          const nextRaf = requestAnimationFrame(step);
+          countUpRafs.add(nextRaf);
+        } else {
+          el.textContent = targetVal.toLocaleString("en-US");
+        }
+      };
+      const raf = requestAnimationFrame(step);
+      countUpRafs.add(raf);
+    }, delayMs);
+    countUpTimers.push(startTimer);
+  };
 
-  const startIndependentLoop = (profile) => {
-    const scheduleTick = () => {
-      const delay = randomBetween(1800, 5200);
-      const timer = setTimeout(() => {
-        if (!document.body.contains(sectionEl)) return;
-        if (!document.hidden) {
-          const progress = getScrollProgress();
-          if (progress >= 0.99 && sectionEl.dataset.ready === "1") {
-            const el = sectionEl.querySelector(`[data-stat-key="${profile.key}"]`);
-            const cardEl = el?.closest(".stat-photo-card");
-            const base = Number(el?.getAttribute("data-target")) || 0;
-            const currentVal = base + (liveDeltas[profile.key] || 0);
-            const delta = pickDeltaInBounds(currentVal, profile.choices, profile.min, profile.max);
+  const enterSection = () => {
+    if (isReducedMotion()) {
+      sectionEl.classList.add("is-in-view");
+      inViewState = true;
+      renderFinalNumbers();
+      return;
+    }
+    if (inViewState) return;
+    inViewState = true;
+    sectionEl.classList.remove("is-in-view");
+    void sectionEl.offsetWidth;
+    sectionEl.classList.add("is-in-view");
 
-            if (delta !== 0 && el) {
-              liveDeltas[profile.key] = (liveDeltas[profile.key] || 0) + delta;
-              const finalVal = base + liveDeltas[profile.key];
-              currentValues.set(el, finalVal);
-              el.textContent = formatStatText(el, finalVal, true);
-              triggerActiveCardAnim(cardEl, el);
-            }
+    if (sectionEl.dataset.ready !== "1") return;
+    clearAnimations();
+    slots.forEach((slot, idx) => {
+      const valEl = slot.querySelector("[data-stat-key]");
+      if (!valEl) return;
+      const target = Number(valEl.getAttribute("data-target") || 0);
+      startCountUp(valEl, target, 140 + idx * 150);
+    });
+  };
+
+  if (typeof IntersectionObserver !== "undefined") {
+    observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        if (entry.isIntersecting) {
+          enterSection();
+        } else {
+          if (isReducedMotion()) {
+            sectionEl.classList.add("is-in-view");
+            renderFinalNumbers();
+          } else {
+            resetToHidden();
           }
         }
-        scheduleTick();
-      }, delay);
-      liveTimers.push(timer);
-    };
-    scheduleTick();
+      },
+      { threshold: [0, 0.14] }
+    );
+    observer.observe(sectionEl);
+  } else {
+    enterSection();
+  }
+
+  const updateParallax = () => {
+    parallaxRaf = null;
+    if (!document.body.contains(sectionEl) || isReducedMotion()) return;
+    const rect = sectionEl.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    if (rect.bottom < 0 || rect.top > vh) return;
+    const centerNorm = Math.max(-1, Math.min(1, ((rect.top + rect.height / 2) - vh / 2) / vh));
+    const offsetY = (centerNorm * 16).toFixed(2);
+    watermarks.forEach((w) => {
+      w.style.transform = `translate3d(0, ${offsetY}px, 0)`;
+    });
   };
 
-  const startLiveTracking = () => {
-    if (liveStarted) return;
-    liveStarted = true;
-    for (const profile of LIVE_PROFILES) {
-      startIndependentLoop(profile);
+  const onScroll = () => {
+    if (isReducedMotion()) return;
+    if (parallaxRaf === null) {
+      parallaxRaf = requestAnimationFrame(updateParallax);
     }
   };
+  window.addEventListener("scroll", onScroll, { passive: true });
 
-  const renderFrame = () => {
-    rafId = null;
-    if (!document.body.contains(sectionEl)) return;
+  if (canHoverTilt) {
+    cards.forEach((card) => {
+      card.addEventListener("mousemove", (e) => {
+        if (isReducedMotion()) return;
+        const rect = card.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        const rotateY = ((px - 0.5) * 9).toFixed(2);
+        const rotateX = ((0.5 - py) * 9).toFixed(2);
+        card.style.setProperty("--tilt-rx", `${rotateX}deg`);
+        card.style.setProperty("--tilt-ry", `${rotateY}deg`);
+        card.style.setProperty("--glow-x", `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty("--glow-y", `${(py * 100).toFixed(1)}%`);
+        card.classList.add("is-tilting");
+      });
 
-    const ready = sectionEl.dataset.ready === "1";
-    const progress = ready ? getScrollProgress() : 0;
-    let needsMore = false;
-    let allSettledAtFull = ready && progress >= 0.99;
+      card.addEventListener("mouseleave", () => {
+        card.classList.remove("is-tilting");
+        card.style.removeProperty("--tilt-rx");
+        card.style.removeProperty("--tilt-ry");
+      });
+    });
+  }
 
-    for (const el of counters) {
-      const key = el.getAttribute("data-stat-key");
-      const baseTarget = Number(el.getAttribute("data-target")) || 0;
-      const effectiveTarget = baseTarget + (liveDeltas[key] || 0);
-      const desired = effectiveTarget * progress;
-      const prev = currentValues.get(el) ?? 0;
-      const diff = desired - prev;
-
-      if (Math.abs(diff) <= 0.45) {
-        currentValues.set(el, desired);
-        el.textContent = formatStatText(el, desired, ready && progress >= 0.99);
-      } else {
-        const next = prev + diff * 0.12;
-        currentValues.set(el, next);
-        el.textContent = formatStatText(el, next, false);
-        needsMore = true;
-        allSettledAtFull = false;
+  cards.forEach((card) => {
+    card.addEventListener("click", () => {
+      const key = card.getAttribute("data-glance-card");
+      const model = typeof getModel === "function" ? getModel() : null;
+      if (key && model) {
+        openGlanceDetailModal(key, model, card);
       }
-    }
+    });
+  });
 
-    if (allSettledAtFull && !liveStarted) {
-      startLiveTracking();
+  sectionEl.__syncStatsCounter = () => {
+    if (isReducedMotion()) {
+      sectionEl.classList.add("is-in-view");
+      inViewState = true;
+      renderFinalNumbers();
+      return;
     }
-
-    if (needsMore) {
-      rafId = requestAnimationFrame(renderFrame);
+    const rect = sectionEl.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    const visible = rect.bottom > 0 && rect.top < vh;
+    if (visible) {
+      inViewState = false;
+      enterSection();
     }
   };
-
-  const wake = () => {
-    if (!document.body.contains(sectionEl)) return;
-    if (rafId === null) {
-      rafId = requestAnimationFrame(renderFrame);
-    }
-  };
-
-  sectionEl.__syncStatsCounter = wake;
-
-  const onScrollOrResize = () => wake();
-  const onVisibilityChange = () => {
-    if (!document.hidden) wake();
-  };
-  window.addEventListener("scroll", onScrollOrResize, { passive: true });
-  window.addEventListener("resize", onScrollOrResize, { passive: true });
-  document.addEventListener("visibilitychange", onVisibilityChange);
 
   return () => {
-    window.removeEventListener("scroll", onScrollOrResize);
-    window.removeEventListener("resize", onScrollOrResize);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+    window.removeEventListener("scroll", onScroll);
+    if (parallaxRaf !== null) {
+      cancelAnimationFrame(parallaxRaf);
+      parallaxRaf = null;
     }
-    for (const t of liveTimers) clearTimeout(t);
-    liveTimers.length = 0;
-    perCardTimers.clear();
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    clearAnimations();
   };
 }
 
@@ -574,58 +874,44 @@ export async function renderHomePage(mount, navigate) {
       `<button type="button" class="hero-quick-chip" data-quick-search="${escapeHtml(term)}">${escapeHtml(term)}</button>`
   ).join("");
 
-  const exploreResourcesHtml = RESOURCE_CARDS.map((card) => {
-    const pillClass =
-      card.pillTone === "gold"
-        ? "resource-ed-pill resource-ed-pill--gold"
-        : card.pillTone === "teal"
-        ? "resource-ed-pill resource-ed-pill--teal"
-        : "resource-ed-pill";
-    return `
-      <a href="${card.href}" class="resource-editorial-card" data-home-nav="${card.href}" aria-label="Explore ${escapeHtml(card.title)} collection">
+  const exploreResourcesHtml = RESOURCE_CARDS.map(
+    (card) => `
+      <a href="${card.href}" class="resource-editorial-card" data-home-nav="${card.href}" aria-label="${escapeHtml(card.title)} — ${escapeHtml(card.desc)}">
         <img src="${card.image}" alt="${escapeHtml(card.title)}" class="resource-ed-img" onerror="this.style.display='none'" />
         <div class="resource-ed-overlay" aria-hidden="true"></div>
-
-        <div class="resource-ed-top">
-          <span class="${pillClass}">${escapeHtml(card.badge)}</span>
-          <span class="resource-ed-icon-box" aria-hidden="true">${card.icon}</span>
-        </div>
-
         <div class="resource-ed-bottom">
-          <div>
+          <div class="resource-ed-title-row">
             <h3 class="resource-ed-title">${escapeHtml(card.title)}</h3>
-            <div class="resource-ed-underline" aria-hidden="true"></div>
+            <span class="resource-ed-hover-arrow" aria-hidden="true">→</span>
           </div>
           <p class="resource-ed-desc">${escapeHtml(card.desc)}</p>
-          <div class="resource-ed-footer">
-            <span>Explore Collection</span>
-            <span class="resource-ed-arrow-circle" aria-hidden="true">→</span>
-          </div>
         </div>
       </a>
-    `;
-  }).join("");
+    `
+  ).join("");
 
   const statsCardsHtml = STAT_CARD_CONFIG.map(
-    (item) => `
-      <div class="stat-photo-card" style="--stat-bar:${item.bar}; --stat-bg:${item.bg};">
-        <div class="stat-photo-overlay" aria-hidden="true"></div>
-        <div class="stat-vector-watermark" aria-hidden="true">${item.watermark}</div>
-        <div class="stat-photo-top">
-          <div class="stat-glass-icon">${item.icon}</div>
-          <div class="stat-top-badges">
-            ${
-              item.isLive
-                ? `<span class="stat-live-badge" title="Live tracking active"><span class="stat-live-dot"></span>LIVE</span>`
-                : ""
-            }
-            <span class="stat-photo-tag">${escapeHtml(item.tag)}</span>
+    (item, idx) => `
+      <div class="stat-card-slot" style="--card-delay:${idx * 150}ms;">
+        <button type="button" class="stat-photo-card stat-photo-card--${item.tone}" data-glance-card="${item.key}" aria-label="Inspect ${escapeHtml(item.label)} details">
+          <div class="stat-card-glow" aria-hidden="true"></div>
+          <div class="stat-photo-overlay" aria-hidden="true"></div>
+          <div class="stat-vector-watermark" aria-hidden="true">${item.watermark}</div>
+          <div class="stat-photo-top">
+            <span class="stat-photo-tag">${escapeHtml(item.categoryLabel)}</span>
+            <svg class="stat-sparkline" viewBox="0 0 88 26" width="88" height="26" aria-hidden="true">
+              <path class="stat-sparkline-track" d="${item.trendPath}" />
+              <path class="stat-sparkline-line" d="${item.trendPath}" />
+            </svg>
           </div>
-        </div>
-        <div class="stat-photo-bottom">
-          <div class="stat-photo-value" data-stat-key="${item.key}" data-suffix="${escapeHtml(item.suffix || "")}" data-target="0">0</div>
-          <div class="stat-photo-label">${escapeHtml(item.label)}</div>
-        </div>
+          <div class="stat-photo-bottom">
+            <div class="stat-photo-value" data-stat-key="${item.key}" data-target="0">0</div>
+            <div class="stat-photo-label-row">
+              <span class="stat-photo-label">${escapeHtml(item.label)}</span>
+              <span class="stat-photo-hint" aria-hidden="true">Details →</span>
+            </div>
+          </div>
+        </button>
       </div>
     `
   ).join("");
@@ -736,21 +1022,20 @@ export async function renderHomePage(mount, navigate) {
       </div>
     </section>
 
-    <!-- 2. Explore Our Resources (Editorial Showcase Cards) -->
-    <section class="resources-editorial-band">
+    <section class="resources-editorial-band" id="explore-resources-section">
       <div class="container">
         <div class="resources-editorial-header">
           <div>
             <div class="resources-eyebrow-row">
               <span class="resources-eyebrow-line" aria-hidden="true"></span>
-              <span class="section-kicker" style="margin:0;">DIGITAL &amp; PRINT COLLECTIONS</span>
+              <span class="resources-kicker-navy">DIGITAL &amp; PRINT COLLECTIONS</span>
             </div>
             <h2 class="section-title" style="margin-bottom:6px;">Explore Our Resources</h2>
             <p class="section-desc" style="margin:0;">Jump straight into textbooks, faculty lecture notes, past papers, research, and e-books.</p>
           </div>
-          <a href="/books" class="resources-catalog-pill" data-home-nav="/books">
+          <a href="/books" class="resources-catalog-link" data-home-nav="/books">
             <span>View Full Catalog</span>
-            <span class="arrow-shift">→</span>
+            <span class="arrow-shift" aria-hidden="true">→</span>
           </a>
         </div>
         <div class="resources-5-grid">
@@ -759,14 +1044,16 @@ export async function renderHomePage(mount, navigate) {
       </div>
     </section>
 
-    <!-- 3. Redesigned Warm Pearl Animated Stats Section (KIU Library at a Glance) -->
-    <section class="band-pearl section" id="kiu-stats-band">
+    <section class="band-pearl section stats-band-section" id="kiu-stats-band">
       <div class="container">
         <div class="stats-header-centered">
+          <div class="stats-header-kicker-row">
+            <span class="glance-demo-badge" id="kiu-stats-demo-badge">Demo data</span>
+          </div>
           <h2 class="section-title">KIU Library at a Glance</h2>
-          <div class="stats-gold-underline"></div>
-          <p class="section-desc" style="font-style: italic;">
-            Live metrics reflecting our expanding academic catalog and active campus readership.
+          <div class="stats-gold-underline" aria-hidden="true"></div>
+          <p class="section-desc">
+            Unified academic catalog, campus readership, and circulation overview. Click any card for details.
           </p>
         </div>
         <div class="stats-band-grid">
@@ -907,9 +1194,9 @@ export async function renderHomePage(mount, navigate) {
     </section>
   `;
 
-  // Wire stats counter
+  let glanceModel = buildGlanceDemoModel(null);
   const statsSection = mount.querySelector("#kiu-stats-band");
-  activeStatsCleanup = setupStatsCounter(statsSection);
+  activeStatsCleanup = setupStatsCounter(statsSection, () => glanceModel);
 
   const heroEl = mount.querySelector("#hero-carousel");
   const slideEls = Array.from(mount.querySelectorAll(".hero-slide"));
@@ -1480,24 +1767,16 @@ export async function renderHomePage(mount, navigate) {
     });
   });
 
-  // Fetch live SQLite data and populate Stats targets, Categories, Latest 4 Resources, and 12 Notifications
   const [stats, recentBooks, notifications] = await Promise.all([
-    store.getStats(),
+    store.getStats().catch(() => null),
     store.listBooks({ limit: 4 }),
     store.listNotifications(12),
   ]);
 
   if (!document.body.contains(mount) || !mount.querySelector("#kiu-stats-band")) return;
 
-  // Populate real data-target values and trigger bidirectional scroll-reactive counter
-  const targets = {
-    totalBooks: 6500,
-    registeredStudents: ARCHIVE_OFFSETS.registeredStudents + (stats.registeredStudents || 0),
-    activeBorrowings: ARCHIVE_OFFSETS.activeBorrowings + (stats.activeBorrowings || 0),
-    overdueBooks: ARCHIVE_OFFSETS.overdueBooks + (stats.overdueBooks || 0),
-  };
-
-  for (const [key, val] of Object.entries(targets)) {
+  glanceModel = buildGlanceDemoModel(stats);
+  for (const [key, val] of Object.entries(glanceModel.counts)) {
     const el = statsSection.querySelector(`[data-stat-key="${key}"]`);
     if (el) el.setAttribute("data-target", String(val));
   }
