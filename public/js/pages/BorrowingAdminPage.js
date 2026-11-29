@@ -87,7 +87,7 @@ export async function renderBorrowingAdminPage(mount, navigate) {
         <button type="button" class="btn btn-outline btn-sm" id="br-return-btn">↩ Return Book</button>
         <button type="button" class="btn br-overdue-btn btn-sm" id="br-view-overdue-btn">
           <span>⚠ Overdue Alerts</span>
-          <span class="br-hero-count-pill" id="br-hero-overdue-pill">0</span>
+          <span class="br-hero-count-pill" id="br-hero-overdue-pill" hidden>0</span>
         </button>
       `,
     },
@@ -168,13 +168,13 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       <div class="br-navy-header-bar">
         <div class="br-tabs-row" role="tablist" aria-label="Borrowing Management Tabs">
           <button type="button" class="br-tab-pill ${state.tab === "pending" ? "active" : ""}" data-br-tab="pending" role="tab">
-            Online Borrow Requests <span class="br-tab-badge" id="br-pending-tab-count">0</span>
+            Online Borrow Requests <span class="br-tab-badge" id="br-pending-tab-count" hidden>0</span>
           </button>
           <button type="button" class="br-tab-pill ${state.tab === "current" ? "active" : ""}" data-br-tab="current" role="tab">
             Current Borrowings
           </button>
           <button type="button" class="br-tab-pill ${state.tab === "overdue" ? "active" : ""}" data-br-tab="overdue" role="tab">
-            Overdue Alerts <span class="br-tab-badge" id="br-overdue-tab-count">0</span>
+            Overdue Alerts <span class="br-tab-badge" id="br-overdue-tab-count" hidden>0</span>
           </button>
           <button type="button" class="br-tab-pill ${state.tab === "history" ? "active" : ""}" data-br-tab="history" role="tab">
             Borrowing History
@@ -186,7 +186,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
             type="search"
             id="br-search-input"
             class="form-input br-bar-search"
-            placeholder="Search ID, Student, 2025-KIU-BS0000, or Book..."
+            placeholder="Search ID, student, or book..."
             aria-label="Search borrowings"
           />
           <select id="br-status-select" class="form-select br-bar-select" aria-label="Filter by Status">
@@ -918,11 +918,21 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
         animateKpiCountUp(workspaceBodyEl, ".br-kpi-value");
       }
 
-      mount.querySelector("#br-overdue-tab-count").textContent = String(overdueTotal);
+      const overdueTabBadge = mount.querySelector("#br-overdue-tab-count");
+      if (overdueTabBadge) {
+        overdueTabBadge.textContent = String(overdueTotal);
+        overdueTabBadge.hidden = overdueTotal <= 0;
+      }
       const pendingTabBadge = mount.querySelector("#br-pending-tab-count");
-      if (pendingTabBadge) pendingTabBadge.textContent = String(pendingOnlineTotal);
+      if (pendingTabBadge) {
+        pendingTabBadge.textContent = String(pendingOnlineTotal);
+        pendingTabBadge.hidden = pendingOnlineTotal <= 0;
+      }
       const heroPill = mount.querySelector("#br-hero-overdue-pill");
-      if (heroPill) heroPill.textContent = String(overdueTotal);
+      if (heroPill) {
+        heroPill.textContent = String(overdueTotal);
+        heroPill.hidden = overdueTotal <= 0;
+      }
       shell.refreshCounts();
 
       const records = data.borrowings || [];
@@ -1039,7 +1049,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
                 <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.pickup_note || "Standard desk pickup")}</div>
               </td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus || r.status, r)}</td>
-              <td style="text-align:right; white-space:nowrap;">
+              <td style="text-align:right;">
                 <div class="admin-action-cluster">
                   <button type="button" class="admin-row-btn is-teal" data-br-approve="${escapeHtml(r.id)}">✓ Confirm &amp; Message</button>
                   <button type="button" class="admin-row-btn is-danger" data-br-reject="${escapeHtml(r.id)}">✕ Decline &amp; Message</button>
@@ -1075,7 +1085,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
               <td>
                 <span class="status-badge status-overdue kiu-date-cell">Overdue · ${overDays}d · Rs. ${estFine.toLocaleString("en-US")}</span>
               </td>
-              <td style="text-align:right; white-space:nowrap;">
+              <td style="text-align:right;">
                 <div class="admin-action-cluster">
                   <button type="button" class="admin-row-btn is-danger" data-br-fine-msg="${escapeHtml(r.id)}">⚠ Fine Notice</button>
                   <button type="button" class="admin-row-btn is-gold" data-br-due-msg="${escapeHtml(r.id)}">✉ Due Reminder</button>
@@ -1132,7 +1142,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
               <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.issueDate))}</td>
               <td class="kiu-date-cell">${escapeHtml(r.status === "Pending Approval" ? "—" : formatDisplayDate(r.dueDate))}</td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus || r.status, r)}</td>
-              <td style="text-align:right; white-space:nowrap;">
+              <td style="text-align:right;">
                 <div class="admin-action-cluster">
                   <button type="button" class="admin-row-btn is-teal" data-br-return="${escapeHtml(r.id)}">Return</button>
                   <button type="button" class="admin-row-btn" data-br-extend="${escapeHtml(r.id)}">+7d</button>

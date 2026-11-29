@@ -106,7 +106,7 @@ export async function renderStaffPortalPage(mount, navigate) {
       <button type="button" class="btn btn-outline btn-sm" id="br-return-btn">↩ Return Book</button>
       <button type="button" class="btn br-overdue-btn btn-sm" id="br-view-overdue-btn">
         <span>⚠ Overdue Alerts</span>
-        <span class="br-hero-count-pill" id="br-hero-overdue-pill">0</span>
+        <span class="br-hero-count-pill" id="br-hero-overdue-pill" hidden>0</span>
       </button>
     `;
   } else if (rawSection === "catalog") {
@@ -259,9 +259,10 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     ];
   } else {
     openTaskCount = Number(s.pendingVerifications || 0) + Number(s.inquiriesCount || 0);
+    const verifiedCount = Math.max(0, Number(s.totalStudents || 0) - Number(s.pendingVerifications || 0));
     kpiCards = [
       { tone: "navy", quiet: Number(s.pendingVerifications || 0) === 0, label: "Pending Verifications", value: s.pendingVerifications || 0, sub: "New student accounts awaiting approval", svg: KPI_SVGS.shield },
-      { tone: "slate", quiet: Number(s.totalStudents || 0) === 0, label: "Total Students", value: s.totalStudents || 0, sub: `${s.activeStudents || 0} active · ${s.pendingVerifications || 0} pending`, svg: KPI_SVGS.users },
+      { tone: "slate", quiet: Number(s.totalStudents || 0) === 0, label: "Total Students", value: s.totalStudents || 0, sub: `${verifiedCount} verified · ${s.pendingVerifications || 0} pending`, svg: KPI_SVGS.users },
       { tone: "navy", quiet: Number(s.inquiriesCount || 0) === 0, label: "Contact Inquiries (/about)", value: s.inquiriesCount || 0, sub: "Campus & reference inquiries", svg: KPI_SVGS.mail },
       { tone: "slate", quiet: Number(s.sentMessages || 0) === 0, label: "OPAC Support Notices", value: s.sentMessages || 0, sub: "Delivered to Student Inbox", svg: KPI_SVGS.mail },
     ];
@@ -490,7 +491,7 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
       </div>
 
       <div class="mgmt-cat-filters">
-        <input type="search" id="stf-cat-q" class="form-input" placeholder="Search title, author, ISBN, or BK-ID..." />
+        <input type="search" id="stf-cat-q" class="form-input" placeholder="Search title, author, or ISBN..." />
         <select id="stf-cat-sel" class="form-select">
           <option value="">All Categories</option>
           ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")}
@@ -506,11 +507,11 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
           <option value="Digital">Digital</option>
         </select>
         <select id="stf-sort-sel" class="form-select" aria-label="Sort Catalog">
-          <option value="recent">Sort: Newest</option>
-          <option value="title_asc">Sort: Title A–Z</option>
-          <option value="title_desc">Sort: Title Z–A</option>
-          <option value="category">Sort: Category</option>
-          <option value="status">Sort: Status</option>
+          <option value="recent">Newest</option>
+          <option value="title_asc">Title A–Z</option>
+          <option value="title_desc">Title Z–A</option>
+          <option value="category">Category</option>
+          <option value="status">Status</option>
         </select>
         <div class="mgmt-cat-actions-end">
           <button type="button" class="btn btn-outline btn-sm" id="stf-cat-reset">Clear filters</button>

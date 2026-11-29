@@ -743,7 +743,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     if (state.activeTab === "catalog") {
       tabBody.innerHTML = `
         <div class="mgmt-cat-filters">
-          <input type="search" id="mg-cat-q" class="form-input" value="${escapeHtml(state.catQ)}" placeholder="Search title, author, ISBN, or BK-ID..." />
+          <input type="search" id="mg-cat-q" class="form-input" value="${escapeHtml(state.catQ)}" placeholder="Search title, author, or ISBN..." />
           <select id="mg-cat-sel" class="form-select">
             <option value="">All Categories</option>
             ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${state.catCategory === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
@@ -759,11 +759,11 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
             <option value="Digital" ${state.catStatus === "Digital" ? "selected" : ""}>Digital</option>
           </select>
           <select id="mg-sort-sel" class="form-select" aria-label="Sort Catalog">
-            <option value="recent" ${state.catSort === "recent" ? "selected" : ""}>Sort: Newest</option>
-            <option value="title_asc" ${state.catSort === "title_asc" ? "selected" : ""}>Sort: Title A–Z</option>
-            <option value="title_desc" ${state.catSort === "title_desc" ? "selected" : ""}>Sort: Title Z–A</option>
-            <option value="category" ${state.catSort === "category" ? "selected" : ""}>Sort: Category</option>
-            <option value="status" ${state.catSort === "status" ? "selected" : ""}>Sort: Status</option>
+            <option value="recent" ${state.catSort === "recent" ? "selected" : ""}>Newest</option>
+            <option value="title_asc" ${state.catSort === "title_asc" ? "selected" : ""}>Title A–Z</option>
+            <option value="title_desc" ${state.catSort === "title_desc" ? "selected" : ""}>Title Z–A</option>
+            <option value="category" ${state.catSort === "category" ? "selected" : ""}>Category</option>
+            <option value="status" ${state.catSort === "status" ? "selected" : ""}>Status</option>
           </select>
           <div class="mgmt-cat-actions-end">
             <button type="button" class="btn btn-outline btn-sm" id="mg-cat-clear-btn">Clear filters</button>

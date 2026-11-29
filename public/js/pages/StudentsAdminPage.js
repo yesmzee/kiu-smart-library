@@ -156,7 +156,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
             type="search"
             id="stu-search-input"
             class="form-input br-bar-search"
-            placeholder="Search by student name, 2025-KIU-BS0000, or email..."
+            placeholder="Search name, student ID, or email..."
             aria-label="Search students"
           />
           <select id="stu-dept-select" class="form-select br-bar-select" aria-label="Filter by Department">
@@ -226,6 +226,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
   let openMenuClickCloser = null;
   let openMenuKeyCloser = null;
+  let openMenuScrollCloser = null;
   let lastFilterOptions = {
     departments: DEFAULT_DEPARTMENTS,
     programs: DEFAULT_PROGRAMS,
@@ -622,6 +623,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
   async function loadStudents() {
     if (!document.body.contains(workspaceBodyEl)) return;
+    document.querySelectorAll(".admin-more-menu--floating[data-stu-floating-owner]").forEach((m) => m.remove());
     state.selectedIds.clear();
     syncBulkBar([]);
     tbody.innerHTML = renderSkeletonTableRows(8, 6);
@@ -779,6 +781,14 @@ export async function renderStudentsAdminPage(mount, navigate) {
       syncBulkBar(students);
 
       const closeAllMenus = () => {
+        document.querySelectorAll(".admin-more-menu--floating[data-stu-floating-owner]").forEach((m) => {
+          m.hidden = true;
+          if (m._homeWrap && document.body.contains(m._homeWrap)) {
+            m._homeWrap.appendChild(m);
+          } else {
+            m.remove();
+          }
+        });
         tbody.querySelectorAll(".admin-more-menu").forEach((m) => {
           m.hidden = true;
         });
@@ -787,7 +797,12 @@ export async function renderStudentsAdminPage(mount, navigate) {
         });
       };
 
-      tbody.querySelectorAll("[data-stu-msg]").forEach((btn) => {
+      const collectMenuButtons = (selector) => [
+        ...Array.from(tbody.querySelectorAll(selector)),
+        ...Array.from(document.querySelectorAll(`.admin-more-menu--floating[data-stu-floating-owner] ${selector}`)),
+      ];
+
+      collectMenuButtons("[data-stu-msg]").forEach((btn) => {
         btn.addEventListener("click", () => {
           closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-msg"));
@@ -811,7 +826,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
         });
       });
 
-      tbody.querySelectorAll("[data-stu-edit]").forEach((btn) => {
+      collectMenuButtons("[data-stu-edit]").forEach((btn) => {
         btn.addEventListener("click", () => {
           closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-edit"));
@@ -825,18 +840,23 @@ export async function renderStudentsAdminPage(mount, navigate) {
       if (openMenuKeyCloser) {
         document.removeEventListener("keydown", openMenuKeyCloser);
       }
+      if (openMenuScrollCloser) {
+        workspaceBodyEl.removeEventListener("scroll", openMenuScrollCloser);
+      }
       openMenuClickCloser = (e) => {
         if (!document.body.contains(tbody)) {
+          closeAllMenus();
           document.removeEventListener("click", openMenuClickCloser);
           openMenuClickCloser = null;
           return;
         }
-        if (!e.target.closest(".admin-more-wrap")) {
+        if (!e.target.closest(".admin-more-wrap") && !e.target.closest(".admin-more-menu--floating")) {
           closeAllMenus();
         }
       };
       openMenuKeyCloser = (e) => {
         if (!document.body.contains(tbody)) {
+          closeAllMenus();
           document.removeEventListener("keydown", openMenuKeyCloser);
           openMenuKeyCloser = null;
           return;
@@ -845,22 +865,36 @@ export async function renderStudentsAdminPage(mount, navigate) {
           closeAllMenus();
         }
       };
+      openMenuScrollCloser = () => {
+        closeAllMenus();
+        if (!document.body.contains(tbody) && openMenuScrollCloser) {
+          workspaceBodyEl.removeEventListener("scroll", openMenuScrollCloser);
+          openMenuScrollCloser = null;
+        }
+      };
       document.addEventListener("click", openMenuClickCloser);
       document.addEventListener("keydown", openMenuKeyCloser);
+      workspaceBodyEl.addEventListener("scroll", openMenuScrollCloser, { passive: true });
 
       tbody.querySelectorAll("[data-stu-more-btn]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
+          const sid = btn.getAttribute("data-stu-more-btn") || "";
           const wrap = btn.closest(".admin-more-wrap");
-          const menu = wrap?.querySelector(".admin-more-menu");
+          const menu =
+            wrap?.querySelector(".admin-more-menu") ||
+            document.querySelector(`.admin-more-menu--floating[data-stu-floating-owner="${CSS.escape(sid)}"]`);
           const wasHidden = menu ? menu.hidden : true;
           closeAllMenus();
           if (menu && wasHidden) {
+            if (wrap) menu._homeWrap = wrap;
+            menu.setAttribute("data-stu-floating-owner", sid);
+            document.body.appendChild(menu);
             menu.hidden = false;
             btn.setAttribute("aria-expanded", "true");
             const rect = btn.getBoundingClientRect();
-            const menuW = 196;
-            const menuH = menu.offsetHeight || 168;
+            const menuW = Math.max(menu.offsetWidth || 0, 196);
+            const menuH = Math.max(menu.offsetHeight || 0, 168);
             const leftPos = Math.max(10, Math.min(window.innerWidth - menuW - 10, rect.right - menuW));
             const openAbove = rect.bottom + menuH + 10 > window.innerHeight && rect.top - menuH - 6 > 10;
             const topPos = openAbove ? rect.top - menuH - 6 : rect.bottom + 6;
@@ -870,7 +904,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
         });
       });
 
-      tbody.querySelectorAll("[data-stu-toggle]").forEach((btn) => {
+      collectMenuButtons("[data-stu-toggle]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-toggle"));
@@ -886,7 +920,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
         });
       });
 
-      tbody.querySelectorAll("[data-stu-delete]").forEach((btn) => {
+      collectMenuButtons("[data-stu-delete]").forEach((btn) => {
         btn.addEventListener("click", () => {
           closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-delete"));
@@ -897,7 +931,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
       renderPagination(page, totalPages);
     } catch (err) {
       countLabel.textContent = "Unable to load students";
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--badge-overdue-text);">${escapeHtml(err.message || "Failed to load student directory.")}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--badge-overdue-text);">${escapeHtml(err.message || "Failed to load student directory.")}</td></tr>`;
     }
   }
 
@@ -908,6 +942,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
     state.semester = "";
     state.status = "";
     state.page = 1;
+    state.selectedIds.clear();
     searchInput.value = "";
     deptSelect.value = "";
     progSelect.value = "";

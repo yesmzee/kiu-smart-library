@@ -16,7 +16,7 @@ export function applyStaggeredCardEntrances(
   );
   items.forEach((el, idx) => {
     el.setAttribute("data-kiu-entered", "1");
-    el.style.setProperty("--kiu-enter-delay", `${Math.min(idx, 10) * 65}ms`);
+    el.style.setProperty("--kiu-enter-delay", `${Math.min(idx, 6) * 50}ms`);
     el.classList.add("kiu-card-enter");
   });
 }
@@ -24,7 +24,7 @@ export function applyStaggeredCardEntrances(
 export function animateKpiCountUp(
   container,
   selector = ".portal-kpi-value, .mgmt-kpi-value, .br-kpi-value",
-  duration = 600
+  duration = 460
 ) {
   if (!container) return;
   const reduced = prefersReducedMotion();

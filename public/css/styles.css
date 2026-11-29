@@ -102,7 +102,13 @@ html, body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  transition: background-color 0.15s ease;
+}
+
+html:has(.portal-shell-page),
+body:has(.portal-shell-page) {
+  overflow: hidden;
+  height: 100%;
 }
 
 h1, h2, h3, h4 {
@@ -5192,14 +5198,14 @@ button, input, select {
 }
 
 .admin-stu-controls-row .br-bar-search {
-  flex: 1 1 360px;
-  min-width: 280px;
+  flex: 1 1 210px;
+  min-width: 185px;
   max-width: none;
 }
 
 .admin-stu-controls-row .br-bar-select {
-  flex: 0 1 154px;
-  min-width: 132px;
+  flex: 0 1 132px;
+  min-width: 112px;
 }
 
 .admin-br-controls-row {
@@ -5822,8 +5828,9 @@ button, input, select {
 }
 
 .br-bar-search {
-  min-width: 240px;
-  max-width: 310px;
+  flex: 1 1 360px;
+  min-width: 260px;
+  max-width: none;
   background: rgba(255, 255, 255, 0.96);
   color: #0F172A;
   border: 1px solid rgba(255, 255, 255, 0.25);
@@ -6539,7 +6546,7 @@ button, input, select {
 .portal-nav-item.is-active {
   position: relative;
   background: linear-gradient(90deg, rgba(197, 155, 39, 0.24) 0%, rgba(197, 155, 39, 0.08) 100%);
-  border-left-color: #c59b27;
+  border-left-color: transparent;
   color: #fde68a;
   font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(253, 230, 138, 0.14);
@@ -6548,9 +6555,9 @@ button, input, select {
 .portal-nav-item.is-active::before {
   content: "";
   position: absolute;
-  left: -3px;
-  top: 7px;
-  bottom: 7px;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
   width: 4px;
   border-radius: 0 4px 4px 0;
   background: #f5c84b;
@@ -10114,8 +10121,8 @@ section[id] {
 }
 
 .portal-shell-page {
-  height: calc(100vh - 68px);
-  height: calc(100dvh - 68px);
+  height: calc(100vh - 70px);
+  height: calc(100dvh - 70px);
   min-height: 0;
   overflow: hidden;
 }
@@ -10168,8 +10175,8 @@ section[id] {
 @media (max-width: 960px) {
   .portal-shell-page,
   .portal-shell-page.is-sidebar-collapsed {
-    height: calc(100vh - 68px);
-    height: calc(100dvh - 68px);
+    height: calc(100vh - 70px);
+    height: calc(100dvh - 70px);
     overflow: hidden;
   }
   .portal-sidebar {
@@ -10422,11 +10429,16 @@ section[id] {
   opacity: 0.9;
 }
 
-.portal-kpi-card.is-kpi-quiet .portal-kpi-watermark,
+.portal-kpi-card.is-kpi-quiet .portal-kpi-watermark {
+  color: #64748b;
+  background: transparent;
+  opacity: 0.12;
+}
+
 .br-kpi-card.is-kpi-quiet .br-kpi-icon {
   color: #64748b;
   background: rgba(100, 116, 139, 0.12);
-  opacity: 0.55;
+  opacity: 0.72;
 }
 
 .portal-kpi-card.is-kpi-quiet .kpi-info-tip,
@@ -10461,7 +10473,12 @@ section[id] {
   color: #64748b;
 }
 
-[data-theme="dark"] .portal-kpi-card.is-kpi-quiet .portal-kpi-watermark,
+[data-theme="dark"] .portal-kpi-card.is-kpi-quiet .portal-kpi-watermark {
+  color: #94a3b8;
+  background: transparent;
+  opacity: 0.14;
+}
+
 [data-theme="dark"] .br-kpi-card.is-kpi-quiet .br-kpi-icon {
   color: #94a3b8;
   background: rgba(148, 163, 184, 0.12);
@@ -10696,27 +10713,52 @@ section[id] {
 }
 
 .mgmt-cat-filters {
-  display: grid;
-  grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr)) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+}
+
+.mgmt-cat-filters .form-input {
+  flex: 1 1 230px;
+  min-width: 210px;
+  height: 40px;
+  padding: 0 12px;
+}
+
+.mgmt-cat-filters .form-select {
+  flex: 1 1 132px;
+  min-width: 120px;
+  height: 40px;
+  padding: 0 10px;
+}
+
+.mgmt-cat-filters .btn-sm {
+  height: 40px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .mgmt-cat-actions-end {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .mgmt-catalog-table-compact th {
-  padding: 9px 11px;
+  padding: 9px 10px;
   font-size: 0.74rem;
 }
 
 .mgmt-catalog-table-compact td {
-  padding: 8px 11px;
+  padding: 8px 10px;
   font-size: 0.84rem;
 }
 
@@ -10725,15 +10767,160 @@ section[id] {
   white-space: nowrap;
 }
 
-@media (max-width: 1280px) {
-  .mgmt-cat-filters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+.portal-panel-box,
+.br-workspace-panel,
+.admin-table-card,
+.portal-overview-split > *,
+.portal-overview-stack > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.portal-shell-page .lms-table th,
+.portal-shell-page .lms-table td {
+  padding: 10px 10px;
+  font-size: 0.85rem;
+}
+
+.portal-shell-page .lms-book-cell code {
+  white-space: nowrap;
+}
+
+.portal-shell-page .br-data-table .admin-action-cluster {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.portal-shell-page .br-data-table .admin-row-btn {
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.portal-shell-page .br-filters-cluster {
+  flex-wrap: nowrap;
+}
+
+.portal-shell-page .br-bar-search {
+  flex: 1 1 200px;
+  min-width: 170px;
+}
+
+.portal-shell-page .br-bar-clear-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .portal-shell-page .lms-table th {
+  color: #cbd5e1;
+  border-bottom-color: #2b3d5b;
+}
+
+[data-theme="dark"] .portal-shell-page .lms-table td {
+  color: #e2e8f0;
+  border-bottom-color: #25344e;
+}
+
+[data-theme="dark"] .portal-shell-page .admin-row-btn {
+  background: #1e293b;
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .portal-shell-page .admin-row-btn:hover {
+  background: #293852;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .portal-shell-page .admin-row-btn.is-teal {
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+[data-theme="dark"] .portal-shell-page .admin-row-btn.is-gold {
+  color: #fde68a;
+  border-color: rgba(226, 185, 75, 0.42);
+}
+
+[data-theme="dark"] .portal-shell-page .admin-row-btn.is-danger {
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.32);
+}
+
+.portal-kpi-card .portal-kpi-label,
+.portal-kpi-card .portal-kpi-value,
+.portal-kpi-card .portal-kpi-sub {
+  position: relative;
+  z-index: 1;
+}
+
+.portal-kpi-watermark {
+  z-index: 0;
+}
+
+.staff-module-top span {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.modal-close.modal-close--light {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.modal-close.modal-close--light:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: #fde68a;
+  color: #ffffff;
+}
+
+.br-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.br-page-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--bg-alabaster);
+  border: 1px solid var(--border-color);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-loading-shell {
+  min-height: calc(100vh - 70px);
+  background: var(--bg-page);
+}
+
+@media (max-width: 1120px) {
+  .portal-shell-page .br-filters-cluster {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }
 
 @media (max-width: 720px) {
-  .mgmt-cat-filters {
-    grid-template-columns: 1fr;
+  .mgmt-cat-filters .form-input,
+  .mgmt-cat-filters .form-select,
+  .mgmt-cat-actions-end {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .mgmt-cat-actions-end {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }
 
@@ -10749,7 +10936,7 @@ section[id] {
 }
 
 .kiu-card-enter {
-  animation: kiuCardEnter 0.42s var(--ease-premium) var(--kiu-enter-delay, 0ms) both;
+  animation: kiuCardEnter 0.36s var(--ease-premium) var(--kiu-enter-delay, 0ms) both;
 }
 
 @keyframes kiuRowFade {
@@ -10762,7 +10949,7 @@ section[id] {
 }
 
 .portal-shell-page .lms-table tbody tr:not(.kiu-skeleton-row) {
-  animation: kiuRowFade 0.28s ease-out both;
+  animation: kiuRowFade 0.26s ease-out both;
 }
 
 .portal-shell-page .portal-kpi-card,
@@ -10773,7 +10960,7 @@ section[id] {
 .portal-shell-page .lms-bookmark-card,
 .portal-shell-page .btn:not(:disabled),
 .portal-shell-page .admin-row-btn:not(:disabled) {
-  transition: transform 0.2s var(--ease-premium), box-shadow 0.2s var(--ease-premium), background 0.16s ease, border-color 0.16s ease;
+  transition: transform 0.2s var(--ease-premium), box-shadow 0.2s var(--ease-premium), background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .portal-shell-page .portal-kpi--exec:hover,
