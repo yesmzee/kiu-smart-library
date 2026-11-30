@@ -720,9 +720,18 @@ export async function renderStudentsAdminPage(mount, navigate) {
             <td>
               <span class="admin-borrow-count ${s.booksBorrowed > 0 ? "has-active" : ""}">${s.booksBorrowed || 0}</span>
             </td>
-            <td>${renderStudentStatusBadge(s.displayStatus)}</td>
+            <td>
+              ${renderStudentStatusBadge(s.displayStatus)}
+              ${s.suspension_status === "Suspended" ? `<span class="status-badge status-overdue" style="margin-left:4px;">Suspended</span>` : ""}
+              ${Number(s.maxOverdueDays || 0) > 5 && s.suspension_status !== "Suspended" ? `<div style="font-size:0.74rem; color:#b91c1c; font-weight:700; margin-top:3px;">Overdue &gt;5d (${Number(s.maxOverdueDays)}d)</div>` : ""}
+            </td>
             <td style="text-align:right; white-space:nowrap;">
               <div class="admin-action-cluster">
+                ${
+                  Number(s.maxOverdueDays || 0) > 5 && s.suspension_status !== "Suspended"
+                    ? `<button type="button" class="admin-row-btn is-danger" data-stu-suspend="${escapeHtml(s.id)}" data-susp-type="overdue">Admin: Suspend Portal</button>`
+                    : ""
+                }
                 <button type="button" class="admin-row-btn" data-stu-view="${escapeHtml(s.id)}">View</button>
                 <div class="admin-more-wrap" data-stu-more-wrap="${escapeHtml(s.id)}">
                   <button
@@ -739,6 +748,11 @@ export async function renderStudentsAdminPage(mount, navigate) {
                     <button type="button" class="admin-more-item" role="menuitem" data-stu-toggle="${escapeHtml(s.id)}">
                       ${s.status === "Active" ? "Deactivate" : "Activate"}
                     </button>
+                    ${
+                      s.suspension_status !== "Suspended"
+                        ? `<button type="button" class="admin-more-item is-danger" role="menuitem" data-stu-suspend="${escapeHtml(s.id)}" data-susp-type="violation">Suspend Portal</button>`
+                        : ""
+                    }
                     <div class="admin-more-divider"></div>
                     <button type="button" class="admin-more-item is-danger" role="menuitem" data-stu-delete="${escapeHtml(s.id)}">
                       Delete Student
@@ -925,6 +939,94 @@ export async function renderStudentsAdminPage(mount, navigate) {
           closeAllMenus();
           const s = stuMap.get(btn.getAttribute("data-stu-delete"));
           if (s) openDeleteConfirmModal(s);
+        });
+      });
+
+      const openSuspendStudentModal = (student, defaultType = "violation") => {
+        const modalMount = document.getElementById("modal-mount");
+        if (!modalMount || !student) return;
+        const defaultReason =
+          defaultType === "overdue"
+            ? `Overdue loan and fees exceeding 5 days (${Number(student.maxOverdueDays || 0)} days overdue).`
+            : "";
+        modalMount.innerHTML = `
+          <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-susp-title">
+            <div class="modal-dialog br-modal-dialog" style="max-width:520px;">
+              <div class="br-modal-gold-strip" aria-hidden="true"></div>
+              <div class="br-modal-navy-head">
+                <div>
+                  <span class="br-modal-kicker">Admin Portal Control</span>
+                  <h2 id="adm-susp-title">Suspend Student Portal</h2>
+                </div>
+                <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+              </div>
+              <form id="adm-susp-form" style="padding:20px 24px;" novalidate>
+                <div id="adm-susp-err" class="alert alert-error auth-compact-alert" hidden></div>
+                <p style="margin:0 0 12px; font-size:0.88rem; color:var(--text-muted);">
+                  Suspending <strong>${escapeHtml(student.fullName)}</strong> (<code>${escapeHtml(student.studentId || student.id)}</code>) blocks catalog borrowing and displays this reason on their portal.
+                </p>
+                <div class="form-group">
+                  <label class="form-label" for="adm-susp-type">Suspension Type *</label>
+                  <select id="adm-susp-type" name="suspensionType" class="form-select">
+                    <option value="overdue" ${defaultType === "overdue" ? "selected" : ""}>Overdue Account Hold (&gt;5 days overdue)</option>
+                    <option value="violation" ${defaultType === "violation" ? "selected" : ""}>Policy Violation Suspension</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="adm-susp-reason">Official Suspension Reason *</label>
+                  <textarea id="adm-susp-reason" name="reason" class="form-input" rows="3" required placeholder="Enter official reason shown to student...">${escapeHtml(defaultReason)}</textarea>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                  <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+                  <button type="submit" class="btn btn-primary" id="adm-susp-submit">Confirm Suspension</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+        const close = bindModalClose(modalMount);
+        modalMount.querySelector("#adm-susp-form")?.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const form = e.target;
+          const errEl = modalMount.querySelector("#adm-susp-err");
+          const btn = modalMount.querySelector("#adm-susp-submit");
+          const reason = form.reason.value.trim();
+          const suspensionType = form.suspensionType.value;
+          if (!reason) {
+            if (errEl) {
+              errEl.textContent = "Please enter a valid suspension reason.";
+              errEl.hidden = false;
+            }
+            return;
+          }
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = "Suspending...";
+          }
+          try {
+            await store.suspendStudentAdmin(student.id, { suspensionType, reason });
+            close();
+            showToast(`Suspended ${student.fullName}'s Student Portal.`);
+            await Promise.all([loadStudents(), shell?.refreshCounts?.()]);
+          } catch (err) {
+            if (errEl) {
+              errEl.textContent = err.message || "Could not suspend student.";
+              errEl.hidden = false;
+            }
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = "Confirm Suspension";
+            }
+          }
+        });
+      };
+
+      [...tbody.querySelectorAll("[data-stu-suspend]"), ...collectMenuButtons("[data-stu-suspend]")].forEach((btn) => {
+        btn.addEventListener("click", () => {
+          closeAllMenus();
+          const s = stuMap.get(btn.getAttribute("data-stu-suspend"));
+          const dType = btn.getAttribute("data-susp-type") || "violation";
+          if (s) openSuspendStudentModal(s, dType);
         });
       });
 

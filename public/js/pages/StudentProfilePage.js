@@ -190,6 +190,245 @@ export async function renderStudentProfilePage(mount, navigate) {
 
   if (!document.body.contains(mount)) return;
 
+  if (String(profileData?.user?.suspension_status || store.user?.suspension_status || "Active").trim() === "Suspended") {
+    const renderSuspendedScreen = async () => {
+      let ctx;
+      try {
+        ctx = await store.getStudentSuspension();
+      } catch (err) {
+        ctx = { user: profileData?.user || store.user, overdueLoans: [], latestAppeal: null };
+      }
+      if (!document.body.contains(mount)) return;
+      const u = ctx.user || profileData?.user || store.user || {};
+      const stype = String(u.suspension_type || "overdue").trim().toLowerCase();
+      const isViolation = stype === "violation";
+      const overdueLoans = ctx.overdueLoans || [];
+      const appeal = ctx.latestAppeal || null;
+      const isPending = appeal && appeal.admin_status === "Pending";
+      const isRejected = appeal && appeal.admin_status === "Rejected";
+
+      const actionSectionHtml = isViolation
+        ? `
+          <div class="susp-action-box">
+            <h3>Required Action: Submit HOD-Signed Written Apology</h3>
+            <p class="susp-action-desc">
+              Upload a written apology signed by your Department HOD. Any file format is accepted (up to 5 MB) and is sent exclusively to Library Administration.
+            </p>
+            ${
+              isRejected && appeal.admin_note
+                ? `<div class="alert alert-error auth-compact-alert" style="margin-bottom:12px;">Previous appeal feedback: ${escapeHtml(appeal.admin_note)}</div>`
+                : ""
+            }
+            ${
+              isPending
+                ? `
+                  <div class="susp-status-banner is-waiting" id="susp-apology-status">
+                    <strong>Apology Submitted — Awaiting Admin Review</strong>
+                    <div>Attached File: <code>${escapeHtml(appeal.file_name || "apology-file")}</code> · Submitted ${escapeHtml(formatDisplayDate(appeal.created_at))}</div>
+                  </div>
+                `
+                : `
+                  <form id="susp-apology-form" novalidate>
+                    <div id="susp-appeal-err" class="alert alert-error auth-compact-alert" hidden></div>
+                    <div class="form-group">
+                      <label class="form-label" for="susp-apology-file">HOD-Signed Apology File (Any format, max 5 MB) *</label>
+                      <input id="susp-apology-file" name="file" type="file" accept="*/*" class="form-input" required />
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="susp-apology-note">Brief Explanation / Note <span style="font-weight:500; color:var(--text-muted);">(Optional)</span></label>
+                      <textarea id="susp-apology-note" name="studentNote" class="form-input" rows="2" maxlength="300" placeholder="Add a short note for Library Administration..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="susp-apology-submit">Submit HOD-Signed Apology to Admin</button>
+                  </form>
+                `
+            }
+          </div>
+        `
+        : `
+          <div class="susp-action-box">
+            <h3>Required Action: Book Return &amp; Fee Clearance</h3>
+            <div class="susp-tracker">
+              <span class="req-step-pill ${appeal?.staff_approved ? "is-done" : "is-current"}">Step 1: Return book &amp; pay fees to Staff → Staff Clearance</span>
+              <span class="req-step-arrow" aria-hidden="true">→</span>
+              <span class="req-step-pill ${appeal?.staff_approved ? "is-current" : ""}">Step 2: Admin Portal Reactivation</span>
+            </div>
+            ${
+              overdueLoans.length
+                ? `
+                  <div class="lms-table-wrap" style="margin:12px 0;">
+                    <table class="lms-table">
+                      <thead>
+                        <tr>
+                          <th>Book</th>
+                          <th>Due Date</th>
+                          <th>Overdue</th>
+                          <th>Fine (Rs. 50/d)</th>
+                          <th>Extra Fee</th>
+                          <th>Total Due</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${overdueLoans
+                          .map(
+                            (l) => `
+                            <tr>
+                              <td><strong>${escapeHtml(l.bookTitle || l.bookId)}</strong></td>
+                              <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(l.dueDate))}</td>
+                              <td>${Number(l.daysOverdue || 0)} day(s)</td>
+                              <td>Rs. ${Number(l.overdueFine || 0).toLocaleString("en-US")}</td>
+                              <td>Rs. ${Number(l.extraFee || 0).toLocaleString("en-US")}</td>
+                              <td><strong>Rs. ${Number(l.totalDue || 0).toLocaleString("en-US")}</strong></td>
+                            </tr>
+                          `
+                          )
+                          .join("")}
+                      </tbody>
+                    </table>
+                  </div>
+                `
+                : ""
+            }
+            ${
+              isRejected && appeal.admin_note
+                ? `<div class="alert alert-error auth-compact-alert" style="margin-bottom:12px;">Previous clearance feedback: ${escapeHtml(appeal.admin_note)}</div>`
+                : ""
+            }
+            ${
+              isPending
+                ? `
+                  <div class="susp-status-banner is-waiting" id="susp-overdue-status">
+                    <strong>${
+                      Number(appeal.staff_approved || 0) === 1
+                        ? "Staff Return Verified ✓ — Awaiting Final Admin Portal Reactivation"
+                        : "Submitted — Awaiting Staff Return Verification, then Admin Reactivation"
+                    }</strong>
+                    <div>Submitted ${escapeHtml(formatDisplayDate(appeal.created_at))}${appeal.student_note ? ` · Note: ${escapeHtml(appeal.student_note)}` : ""}</div>
+                  </div>
+                `
+                : `
+                  <form id="susp-overdue-form" novalidate>
+                    <div id="susp-appeal-err" class="alert alert-error auth-compact-alert" hidden></div>
+                    <div class="form-group">
+                      <label class="form-label" for="susp-overdue-note">Return / Payment Receipt Note <span style="font-weight:500; color:var(--text-muted);">(Optional)</span></label>
+                      <input id="susp-overdue-note" name="studentNote" type="text" class="form-input" maxlength="250" placeholder="e.g., Returned book and paid fine at Circulation Desk" />
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="susp-overdue-submit">Submit Book Return &amp; Fee Clearance Notice</button>
+                  </form>
+                `
+            }
+          </div>
+        `;
+
+      mount.innerHTML = `
+        <section class="band-white">
+          <div class="container susp-portal-wrap">
+            <div class="card susp-portal-card" id="student-suspended-screen">
+              <div class="susp-portal-head">
+                <div>
+                  <span class="status-badge status-overdue">${isViolation ? "Policy Violation Suspension" : "Overdue Account Hold"}</span>
+                  <h1 style="margin:10px 0 4px; font-size:1.5rem;">Student Portal Suspended</h1>
+                  <p class="susp-meta-line">${escapeHtml(u.fullName || "KIU Student")} · <code>${escapeHtml(u.studentId || "—")}</code> · Suspended ${escapeHtml(formatDisplayDate(u.suspended_at))}</p>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="susp-logout-btn">Logout</button>
+              </div>
+              <div class="susp-reason-box">
+                <strong>Reason for Suspension</strong>
+                <p id="susp-reason-text">${escapeHtml(u.suspension_reason || "No reason specified.")}</p>
+              </div>
+              ${actionSectionHtml}
+            </div>
+          </div>
+        </section>
+      `;
+
+      mount.querySelector("#susp-logout-btn")?.addEventListener("click", async () => {
+        await store.logout();
+        navigate("/");
+      });
+
+      const errEl = mount.querySelector("#susp-appeal-err");
+      mount.querySelector("#susp-overdue-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (errEl) errEl.hidden = true;
+        const btn = mount.querySelector("#susp-overdue-submit");
+        const note = String(mount.querySelector("#susp-overdue-note")?.value || "").trim();
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Submitting...";
+        }
+        try {
+          await store.submitStudentAppeal({ studentNote: note });
+          showToast("Clearance notice submitted for Staff return verification.");
+          await renderSuspendedScreen();
+        } catch (err) {
+          if (errEl) {
+            errEl.textContent = err.message || "Could not submit clearance notice.";
+            errEl.hidden = false;
+          }
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Submit Book Return & Fee Clearance Notice";
+          }
+        }
+      });
+
+      mount.querySelector("#susp-apology-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (errEl) errEl.hidden = true;
+        const fileInput = mount.querySelector("#susp-apology-file");
+        const file = fileInput?.files?.[0];
+        if (!file) {
+          if (errEl) {
+            errEl.textContent = "Please choose your HOD-signed apology file first.";
+            errEl.hidden = false;
+          }
+          return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          if (errEl) {
+            errEl.textContent = "File exceeds the 5 MB limit.";
+            errEl.hidden = false;
+          }
+          return;
+        }
+        const btn = mount.querySelector("#susp-apology-submit");
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Uploading Apology...";
+        }
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Could not read selected file."));
+            reader.readAsDataURL(file);
+          });
+          const note = String(mount.querySelector("#susp-apology-note")?.value || "").trim();
+          await store.submitStudentAppeal({
+            fileName: file.name,
+            fileMime: file.type || "application/octet-stream",
+            fileDataBase64: dataUrl,
+            studentNote: note,
+          });
+          showToast("HOD-signed apology submitted exclusively to Admin.");
+          await renderSuspendedScreen();
+        } catch (err) {
+          if (errEl) {
+            errEl.textContent = err.message || "Could not upload apology file.";
+            errEl.hidden = false;
+          }
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Submit HOD-Signed Apology to Admin";
+          }
+        }
+      });
+    };
+
+    await renderSuspendedScreen();
+    return;
+  }
+
   let activeTab = getInitialTabFromUrl();
   let activeOverviewTab = "loans";
   let quickStartCollapsed = localStorage.getItem(QUICK_START_DISMISSED_KEY) === "1";

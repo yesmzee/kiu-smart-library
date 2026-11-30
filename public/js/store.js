@@ -695,10 +695,10 @@ class LibraryStore {
     await Promise.all([this.syncPendingBorrowBooks(), this.syncUnreadMessages()]);
   }
 
-  async requestOnlineBorrowing({ bookId, pickupDate = "", pickupNote = "" }) {
+  async requestOnlineBorrowing({ bookId, pickupDate = "", pickupNote = "", requestedDays = 7, extendedReason = "" }) {
     const data = await this.request("/api/borrowings/request", {
       method: "POST",
-      body: JSON.stringify({ bookId, pickupDate, pickupNote }),
+      body: JSON.stringify({ bookId, pickupDate, pickupNote, requestedDays, extendedReason }),
     });
     if (bookId) {
       this.pendingBorrowBookIds.add(bookId);
@@ -821,6 +821,95 @@ class LibraryStore {
       method: "PUT",
       body: JSON.stringify({ staffDuty, status: status || undefined }),
     });
+  }
+
+  async getStudentSuspension() {
+    return this.request("/api/student/suspension");
+  }
+
+  async submitStudentAppeal(payload) {
+    return this.request("/api/student/suspension/appeal", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async createViolationReport(payload) {
+    return this.request("/api/staff/violation-reports", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listStaffOverdueClearances() {
+    return this.request("/api/staff/overdue-clearances");
+  }
+
+  async confirmStaffOverdueClearance(appealId) {
+    return this.request(`/api/staff/overdue-clearances/${encodeURIComponent(appealId)}/confirm`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async listViolationReportsAdmin(status = "") {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+    return this.request(`/api/admin/violation-reports${qs}`);
+  }
+
+  async dismissViolationReport(reportId) {
+    return this.request(`/api/admin/violation-reports/${encodeURIComponent(reportId)}/dismiss`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  }
+
+  async suspendStudentAdmin(studentId, payload) {
+    return this.request(`/api/admin/students/${encodeURIComponent(studentId)}/suspend`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async reactivateStudentAdmin(studentId, note = "") {
+    return this.request(`/api/admin/students/${encodeURIComponent(studentId)}/reactivate`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    });
+  }
+
+  async listAppealsAdmin() {
+    return this.request("/api/admin/appeals");
+  }
+
+  async resolveAppealAdmin(appealId, decision, note = "") {
+    return this.request(`/api/admin/appeals/${encodeURIComponent(appealId)}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ decision, note }),
+    });
+  }
+
+  async downloadAppealFile(appealId, fileName = "apology-file") {
+    const res = await fetch(`/api/admin/appeals/${encodeURIComponent(appealId)}/file`, {
+      headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+    });
+    if (!res.ok) {
+      let msg = "Could not download apology file.";
+      try {
+        const j = await res.json();
+        if (j?.error) msg = j.error;
+      } catch {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName || "apology-file";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
 

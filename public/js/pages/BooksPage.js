@@ -136,6 +136,26 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
     return;
   }
 
+  if (store.user.role === "student" && String(store.user.suspension_status || "Active").trim() === "Suspended") {
+    mount.innerHTML = `
+      <section class="band-white">
+        <div class="container" style="padding:48px 20px; max-width:680px; margin:0 auto; text-align:center;">
+          <div class="card susp-portal-card" style="padding:28px;">
+            <span class="status-badge status-overdue">Portal Suspended</span>
+            <h2 style="margin:12px 0 8px;">Student Catalog &amp; Borrowing Suspended</h2>
+            <p style="color:var(--text-muted); margin:0 0 18px;">${escapeHtml(store.user.suspension_reason || "Your student portal is currently suspended.")}</p>
+            <a href="/student-profile" class="btn btn-primary" id="books-suspended-portal-btn">Open Suspension Resolution →</a>
+          </div>
+        </div>
+      </section>
+    `;
+    mount.querySelector("#books-suspended-portal-btn")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      goTo("/student-profile");
+    });
+    return;
+  }
+
   const initialPage = Number.parseInt(queryParams.get("page") || "1", 10);
   const state = {
     q: (queryParams.get("q") || "").trim(),

@@ -260,6 +260,11 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
     openStudentGateModal(`/books?q=${encodeURIComponent(book?.title || "")}`, navigate, { onClose });
     return;
   }
+  if (store.user.role === "student" && String(store.user.suspension_status || "Active").trim() === "Suspended") {
+    showToast("Your student portal is suspended. Please complete reactivation in your portal.");
+    navigate?.("/student-profile");
+    return;
+  }
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const studentName = store.user.fullName || "KIU Student";
@@ -306,12 +311,35 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="ob-pickup-note">Pickup Note <span style="font-weight:500; color:var(--text-muted);">(Optional)</span></label>
-            <input id="ob-pickup-note" name="pickupNote" type="text" class="form-input" placeholder="e.g., Afternoon pickup at KIU Central Library Desk" maxlength="180" />
+            <label class="form-label" for="ob-requested-days">Loan Duration (Days)</label>
+            <div class="ob-duration-chips" id="ob-duration-chips">
+              <button type="button" class="ob-dur-chip" data-duration-chip="3">3 days</button>
+              <button type="button" class="ob-dur-chip" data-duration-chip="5">5 days</button>
+              <button type="button" class="ob-dur-chip is-active" data-duration-chip="7">7 days (Default)</button>
+              <button type="button" class="ob-dur-chip" data-duration-chip="10">10 days</button>
+              <button type="button" class="ob-dur-chip" data-duration-chip="14">14 days</button>
+            </div>
+            <div class="ob-days-input-row">
+              <input id="ob-requested-days" name="requestedDays" type="number" class="form-input" min="1" max="30" value="7" required style="max-width:120px;" />
+              <span class="ob-fee-pill" id="ob-fee-pill">Standard Loan · No extra fee</span>
+            </div>
           </div>
 
-          <div class="online-borrow-notice">
-            Staff will verify shelf availability and notify you in your <strong>Library Messages Inbox</strong> when your copy is ready for pickup.
+          <div class="online-borrow-notice" id="ob-policy-box">
+            <div>Overdue fine of <strong>Rs. 50/day</strong> applies immediately after your selected <strong id="ob-days-echo">7</strong>-day return period.</div>
+            <div id="ob-extended-policy-line" hidden style="margin-top:6px;">
+              Extended loans require a valid reason, extra fee payment, and approval by <strong>Circulation Staff or Admin</strong>.
+            </div>
+          </div>
+
+          <div class="form-group" id="ob-ext-reason-group" hidden>
+            <label class="form-label" for="ob-ext-reason">Reason for Extended Loan (&gt; 7 days) *</label>
+            <textarea id="ob-ext-reason" name="extendedReason" class="form-input" rows="2" maxlength="300" placeholder="Explain why you need more than 7 days (e.g., thesis chapter, lab project)..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="ob-pickup-note">Pickup Note <span style="font-weight:500; color:var(--text-muted);">(Optional)</span></label>
+            <input id="ob-pickup-note" name="pickupNote" type="text" class="form-input" placeholder="e.g., Afternoon pickup at KIU Central Library Desk" maxlength="180" />
           </div>
 
           <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px; flex-wrap:wrap;">
@@ -327,12 +355,63 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
   const form = mount.querySelector("#online-borrow-form");
   const errEl = mount.querySelector("#borrow-modal-error");
   const submitBtn = mount.querySelector("#ob-submit-btn");
+  const daysInput = mount.querySelector("#ob-requested-days");
+  const daysEcho = mount.querySelector("#ob-days-echo");
+  const feePill = mount.querySelector("#ob-fee-pill");
+  const extPolicyLine = mount.querySelector("#ob-extended-policy-line");
+  const extReasonGroup = mount.querySelector("#ob-ext-reason-group");
+  const extReasonInput = mount.querySelector("#ob-ext-reason");
+  const chipBtns = Array.from(mount.querySelectorAll("[data-duration-chip]"));
+
+  const syncDurationUI = (rawVal) => {
+    let days = Number.parseInt(String(rawVal || "7"), 10);
+    if (!Number.isFinite(days)) days = 7;
+    days = Math.max(1, Math.min(30, days));
+    if (daysEcho) daysEcho.textContent = String(days);
+    const isExtended = days > 7;
+    const extraFee = isExtended ? Math.max(10, (days - 7) * 10) : 0;
+    if (feePill) {
+      feePill.textContent = isExtended
+        ? `Extended Loan · Extra Fee: Rs. ${extraFee.toLocaleString("en-US")} (Rs. 10/extra day)`
+        : "Standard Loan · No extra fee";
+      feePill.classList.toggle("is-extended", isExtended);
+    }
+    if (extPolicyLine) extPolicyLine.hidden = !isExtended;
+    if (extReasonGroup) extReasonGroup.hidden = !isExtended;
+    if (extReasonInput) extReasonInput.required = isExtended;
+    chipBtns.forEach((btn) => {
+      btn.classList.toggle("is-active", Number(btn.getAttribute("data-duration-chip")) === days);
+    });
+  };
+
+  chipBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const d = Number(btn.getAttribute("data-duration-chip") || 7);
+      if (daysInput) daysInput.value = String(d);
+      syncDurationUI(d);
+    });
+  });
+
+  daysInput?.addEventListener("input", () => {
+    syncDurationUI(daysInput.value);
+  });
+
+  syncDurationUI(7);
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
     errEl.hidden = true;
     const pickupDate = form.pickupDate.value.trim() || todayIso;
     const pickupNote = form.pickupNote.value.trim();
+    const requestedDays = Math.max(1, Math.min(30, Number.parseInt(String(daysInput?.value || "7"), 10) || 7));
+    const extendedReason = String(extReasonInput?.value || "").trim();
+
+    if (requestedDays > 7 && !extendedReason) {
+      errEl.textContent = "Please provide a valid reason for an extended loan exceeding 7 days.";
+      errEl.hidden = false;
+      extReasonInput?.focus();
+      return;
+    }
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Submitting Request...";
@@ -341,6 +420,8 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
         bookId: book.id,
         pickupDate,
         pickupNote,
+        requestedDays,
+        extendedReason,
       });
       close();
       showToast(`Online borrow request sent for "${book.title}". Track status in your Student Portal!`);

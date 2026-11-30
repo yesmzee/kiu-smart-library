@@ -1347,6 +1347,8 @@ def sanitize_user(row: sqlite3.Row | dict[str, Any] | None) -> dict[str, Any] | 
     elif data.get("role") == "staff" and not data.get("staff_duty"):
         data["staff_duty"] = "Circulation Desk"
     data["otpCompleted"] = not otp_pending
+    if not data.get("suspension_status"):
+        data["suspension_status"] = "Active"
     return data
 
 
@@ -1605,6 +1607,47 @@ def _init_postgres_db(conn: Any) -> None:
         "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS pickup_status TEXT DEFAULT 'Collected'",
         "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS fine_amount DOUBLE PRECISION NOT NULL DEFAULT 0",
         "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS renew_count INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS requested_days INTEGER NOT NULL DEFAULT 7",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS extended_reason TEXT DEFAULT ''",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS extra_fee INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS overdue_notified INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS staff_return_verified INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS staff_return_verified_by TEXT DEFAULT ''",
+        "ALTER TABLE borrowings ADD COLUMN IF NOT EXISTS staff_return_verified_at TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspension_status TEXT NOT NULL DEFAULT 'Active'",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspension_type TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspension_reason TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_by TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at TEXT DEFAULT ''",
+        """
+        CREATE TABLE IF NOT EXISTS violation_reports (
+            id TEXT PRIMARY KEY,
+            student_id TEXT NOT NULL,
+            reported_by_id TEXT DEFAULT '',
+            reported_by_name TEXT DEFAULT '',
+            reason TEXT NOT NULL,
+            details TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'Pending Review' CHECK(status IN ('Pending Review', 'Suspended', 'Dismissed')),
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS suspension_appeals (
+            id TEXT PRIMARY KEY,
+            student_id TEXT NOT NULL,
+            appeal_type TEXT NOT NULL CHECK(appeal_type IN ('overdue_clearance', 'violation_apology')),
+            student_note TEXT DEFAULT '',
+            file_name TEXT DEFAULT '',
+            file_mime TEXT DEFAULT '',
+            file_data_base64 TEXT DEFAULT '',
+            staff_approved INTEGER NOT NULL DEFAULT 0,
+            staff_approved_by TEXT DEFAULT '',
+            staff_approved_at TEXT DEFAULT '',
+            admin_status TEXT NOT NULL DEFAULT 'Pending' CHECK(admin_status IN ('Pending', 'Approved', 'Rejected')),
+            admin_note TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """,
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS student_id_code TEXT DEFAULT ''",
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS sender_name TEXT NOT NULL DEFAULT 'KIU Central Library'",
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS sender_role TEXT NOT NULL DEFAULT 'Admin'",
@@ -1907,6 +1950,20 @@ def init_db() -> None:
                 conn.execute("ALTER TABLE borrowings ADD COLUMN fine_amount REAL NOT NULL DEFAULT 0")
             if "renew_count" not in br_cols:
                 conn.execute("ALTER TABLE borrowings ADD COLUMN renew_count INTEGER NOT NULL DEFAULT 0")
+            if "requested_days" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN requested_days INTEGER DEFAULT 7")
+            if "extended_reason" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN extended_reason TEXT DEFAULT ''")
+            if "extra_fee" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN extra_fee INTEGER DEFAULT 0")
+            if "overdue_notified" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN overdue_notified INTEGER DEFAULT 0")
+            if "staff_return_verified" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN staff_return_verified INTEGER DEFAULT 0")
+            if "staff_return_verified_by" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN staff_return_verified_by TEXT DEFAULT ''")
+            if "staff_return_verified_at" not in br_cols:
+                conn.execute("ALTER TABLE borrowings ADD COLUMN staff_return_verified_at TEXT DEFAULT ''")
 
         req_sql_row = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='book_requests'"
@@ -2008,6 +2065,47 @@ def init_db() -> None:
             conn.execute("ALTER TABLE users ADD COLUMN rejection_reason TEXT DEFAULT ''")
         if "staff_duty" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN staff_duty TEXT DEFAULT ''")
+        if "suspension_status" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN suspension_status TEXT DEFAULT 'Active'")
+        if "suspension_type" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN suspension_type TEXT DEFAULT ''")
+        if "suspension_reason" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN suspension_reason TEXT DEFAULT ''")
+        if "suspended_by" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN suspended_by TEXT DEFAULT ''")
+        if "suspended_at" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN suspended_at TEXT DEFAULT ''")
+
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS violation_reports (
+                id TEXT PRIMARY KEY,
+                student_id TEXT NOT NULL,
+                reported_by_id TEXT DEFAULT '',
+                reported_by_name TEXT DEFAULT '',
+                reason TEXT NOT NULL,
+                details TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'Pending Review' CHECK(status IN ('Pending Review', 'Suspended', 'Dismissed')),
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS suspension_appeals (
+                id TEXT PRIMARY KEY,
+                student_id TEXT NOT NULL,
+                appeal_type TEXT NOT NULL CHECK(appeal_type IN ('overdue_clearance', 'violation_apology')),
+                student_note TEXT DEFAULT '',
+                file_name TEXT DEFAULT '',
+                file_mime TEXT DEFAULT '',
+                file_data_base64 TEXT DEFAULT '',
+                staff_approved INTEGER NOT NULL DEFAULT 0,
+                staff_approved_by TEXT DEFAULT '',
+                staff_approved_at TEXT DEFAULT '',
+                admin_status TEXT NOT NULL DEFAULT 'Pending' CHECK(admin_status IN ('Pending', 'Approved', 'Rejected')),
+                admin_note TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            """
+        )
 
         inq_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contact_inquiries)").fetchall()}
         if "status" not in inq_cols:
@@ -3238,6 +3336,7 @@ def delete_notification(notif_id: str) -> bool:
 
 def list_user_bookmark_ids(user_id: str) -> list[str]:
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             "SELECT bookId FROM bookmarks WHERE userId = ? ORDER BY createdAt DESC, id DESC",
             (user_id,),
@@ -3314,6 +3413,75 @@ def _compute_borrowing_metrics(
     return days_rem, overdue_days, float(overdue_days * 50), overdue_days > 0
 
 
+def _fmt_dd_mmm_yyyy(raw: Any) -> str:
+    txt = str(raw or "").strip()[:10]
+    if not txt:
+        return "—"
+    try:
+        dt = datetime.strptime(txt, "%Y-%m-%d").date()
+        return dt.strftime("%d %b %Y")
+    except ValueError:
+        return txt
+
+
+def _sync_overdue_notifications(conn: Any, student_id: str | None = None) -> None:
+    sql = """
+        SELECT b.id, b.studentId, b.bookId, b.dueDate, b.returnDate, b.status,
+               COALESCE(b.extra_fee, 0) AS extra_fee,
+               COALESCE(b.overdue_notified, 0) AS overdue_notified,
+               bk.title AS bookTitle,
+               u.id AS studentUserId, u.fullName AS studentName
+        FROM borrowings b
+        LEFT JOIN books bk ON b.bookId = bk.id
+        LEFT JOIN users u ON LOWER(TRIM(b.studentId)) = LOWER(TRIM(u.studentId)) AND u.role = 'student'
+        WHERE b.status IN ('Active', 'Due Soon', 'Overdue')
+          AND COALESCE(b.returnDate, '') = ''
+          AND COALESCE(b.overdue_notified, 0) = 0
+    """
+    params: list[Any] = []
+    if student_id:
+        sql += " AND LOWER(TRIM(b.studentId)) = LOWER(TRIM(?))"
+        params.append(student_id)
+    rows = conn.execute(sql, params).fetchall()
+    for r in rows:
+        _, days_over, fine_val, is_over = _compute_borrowing_metrics(
+            _rget(r, "dueDate"), _rget(r, "status"), _rget(r, "returnDate")
+        )
+        if not is_over or days_over <= 0:
+            continue
+        extra_fee = int(_rget(r, "extra_fee") or 0)
+        total_due = float(fine_val) + float(extra_fee)
+        conn.execute(
+            "UPDATE borrowings SET overdue_notified = 1, status = 'Overdue', fine_amount = ? WHERE id = ?",
+            (float(fine_val), r["id"]),
+        )
+        student_user_id = _rget(r, "studentUserId")
+        if not student_user_id:
+            continue
+        book_title = _rget(r, "bookTitle") or _rget(r, "bookId")
+        due_fmt = _fmt_dd_mmm_yyyy(_rget(r, "dueDate"))
+        extra_line = f" | Extended Loan Extra Fee: Rs. {extra_fee:,}" if extra_fee > 0 else ""
+        body = (
+            f"Dear {_rget(r, 'studentName') or _rget(r, 'studentId')}, your borrowed book \"{book_title}\" "
+            f"(Loan ID: {r['id']}) passed its return due date of {due_fmt}.\n\n"
+            f"Overdue Duration: {days_over} day(s) | Overdue Fine (Rs. 50/day): Rs. {int(fine_val):,}{extra_line} | "
+            f"Total Payable: Rs. {int(total_due):,}.\n\n"
+            f"Please return the book and clear fees at the Circulation Desk immediately. "
+            f"Accounts overdue beyond 5 days may be suspended by Administration."
+        )
+        _insert_student_message(
+            conn,
+            student_user_id,
+            _rget(r, "studentId") or "",
+            "KIU Circulation Desk",
+            "System",
+            "Overdue Fine",
+            f"Overdue Notice: {book_title} ({days_over}d overdue)",
+            body,
+            total_due,
+        )
+
+
 def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
     with get_connection() as conn:
         user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -3321,6 +3489,8 @@ def get_student_profile_data(user_id: str) -> dict[str, Any] | None:
             return None
         user = sanitize_user(user_row)
         student_id = (user or {}).get("studentId") or ""
+        if student_id:
+            _sync_overdue_notifications(conn, student_id)
 
         borrowings: list[dict[str, Any]] = []
         if student_id:
@@ -3483,6 +3653,7 @@ def create_book_request(user: dict[str, Any], payload: dict[str, Any]) -> dict[s
 
 def list_user_book_requests(user_id: str) -> list[dict[str, Any]]:
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             "SELECT * FROM book_requests WHERE userId = ? ORDER BY createdAt DESC, id DESC",
             (user_id,),
@@ -3507,21 +3678,29 @@ def list_students_admin(
             "SELECT * FROM users WHERE role = 'student' ORDER BY createdAt DESC, id DESC"
         ).fetchall()
         borrowing_rows = conn.execute(
-            "SELECT studentId, status, dueDate FROM borrowings"
+            "SELECT studentId, status, dueDate, returnDate, COALESCE(extra_fee, 0) AS extra_fee FROM borrowings"
         ).fetchall()
 
     active_by_sid: dict[str, int] = {}
     overdue_by_sid: dict[str, int] = {}
+    max_overdue_days_by_sid: dict[str, int] = {}
+    overdue_fine_by_sid: dict[str, float] = {}
+    extra_fee_by_sid: dict[str, int] = {}
     for br in borrowing_rows:
         sid = str(br["studentId"] or "").strip()
         if not sid:
             continue
         br_status = str(br["status"] or "").strip()
-        due_str = str(br["dueDate"] or "")[:10]
         if br_status in ("Active", "Due Soon", "Overdue"):
             active_by_sid[sid] = active_by_sid.get(sid, 0) + 1
-            if br_status == "Overdue" or (due_str and due_str < today_str):
+            _, days_over, fine_val, is_over = _compute_borrowing_metrics(
+                _rget(br, "dueDate"), br_status, _rget(br, "returnDate")
+            )
+            extra_fee_by_sid[sid] = extra_fee_by_sid.get(sid, 0) + int(_rget(br, "extra_fee") or 0)
+            if is_over or br_status == "Overdue":
                 overdue_by_sid[sid] = overdue_by_sid.get(sid, 0) + 1
+                max_overdue_days_by_sid[sid] = max(max_overdue_days_by_sid.get(sid, 0), int(days_over or 0))
+                overdue_fine_by_sid[sid] = overdue_fine_by_sid.get(sid, 0.0) + float(fine_val or 0.0)
 
     enriched: list[dict[str, Any]] = []
     dept_set: set[str] = set()
@@ -3563,6 +3742,9 @@ def list_students_admin(
 
         u["booksBorrowed"] = books_borrowed
         u["overdueCount"] = overdue_cnt
+        u["maxOverdueDays"] = max_overdue_days_by_sid.get(sid, 0)
+        u["overdueFineTotal"] = overdue_fine_by_sid.get(sid, 0.0)
+        u["extraFeeTotal"] = extra_fee_by_sid.get(sid, 0)
         u["displayStatus"] = display_status
         enriched.append(u)
 
@@ -3693,6 +3875,7 @@ def list_borrowings_admin(
     month_prefix = today_str[:7]
 
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             """
             SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
@@ -4181,6 +4364,7 @@ def list_pending_borrow_book_ids(user: dict[str, Any]) -> list[str]:
     if not sid:
         return []
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             "SELECT bookId FROM borrowings WHERE studentId = ? AND status = 'Pending Approval'",
             (sid,),
@@ -4191,6 +4375,8 @@ def list_pending_borrow_book_ids(user: dict[str, Any]) -> list[str]:
 def request_online_borrowing(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     if not user or user.get("role") != "student":
         raise ValueError("Only logged-in student accounts can submit online borrowing requests")
+    if str(user.get("suspension_status") or "Active").strip() == "Suspended":
+        raise ValueError("Your student portal is currently suspended. Resolve your suspension notice before borrowing.")
     student_id = str(user.get("studentId") or "").strip()
     if not student_id:
         raise ValueError("Your student account does not have a Student ID assigned")
@@ -4198,6 +4384,17 @@ def request_online_borrowing(user: dict[str, Any], payload: dict[str, Any]) -> d
     book_id = str(payload.get("bookId") or "").strip()
     pickup_date = str(payload.get("pickupDate") or payload.get("issueDate") or _utc_today()).strip()[:10]
     pickup_note = str(payload.get("pickupNote") or payload.get("pickup_note") or "").strip()
+    raw_days = payload.get("requestedDays") if payload.get("requestedDays") is not None else payload.get("requested_days")
+    try:
+        requested_days = int(raw_days if raw_days not in (None, "") else 7)
+    except (TypeError, ValueError):
+        raise ValueError("Loan duration must be a whole number of days between 1 and 30.")
+    if requested_days < 1 or requested_days > 30:
+        raise ValueError("Loan duration must be between 1 and 30 days.")
+    extended_reason = str(payload.get("extendedReason") or payload.get("extended_reason") or "").strip()
+    if requested_days > 7 and not extended_reason:
+        raise ValueError("A valid reason is required for extended loans exceeding 7 days.")
+    extra_fee = max(10, (requested_days - 7) * 10) if requested_days > 7 else 0
     if not book_id:
         raise ValueError("Book ID is required")
 
@@ -4206,7 +4403,7 @@ def request_online_borrowing(user: dict[str, Any], payload: dict[str, Any]) -> d
     except ValueError:
         base_dt = datetime.now(timezone.utc).date()
         pickup_date = base_dt.strftime("%Y-%m-%d")
-    due_date = (base_dt + timedelta(days=14)).strftime("%Y-%m-%d")
+    due_date = (base_dt + timedelta(days=requested_days)).strftime("%Y-%m-%d")
 
     with get_connection() as conn:
         book = conn.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
@@ -4229,11 +4426,11 @@ def request_online_borrowing(user: dict[str, Any], payload: dict[str, Any]) -> d
             """
             INSERT INTO borrowings (
                 id, studentId, bookId, issueDate, dueDate, returnDate, status,
-                pickup_note, pickup_status, fine_amount
+                pickup_note, pickup_status, fine_amount, requested_days, extended_reason, extra_fee, overdue_notified, staff_return_verified
             )
-            VALUES (?, ?, ?, ?, ?, NULL, 'Pending Approval', ?, 'Awaiting Confirmation', 0)
+            VALUES (?, ?, ?, ?, ?, NULL, 'Pending Approval', ?, 'Awaiting Confirmation', 0, ?, ?, ?, 0, 0)
             """,
-            (new_id, student_id, book_id, pickup_date, due_date, pickup_note),
+            (new_id, student_id, book_id, pickup_date, due_date, pickup_note, requested_days, extended_reason, extra_fee),
         )
         row = conn.execute(
             """
@@ -4252,7 +4449,6 @@ def request_online_borrowing(user: dict[str, Any], payload: dict[str, Any]) -> d
 def approve_borrowing_request(borrowing_id: str, admin_user: dict[str, Any] | None = None) -> dict[str, Any] | None:
     today_d = datetime.now(timezone.utc).date()
     today_str = today_d.strftime("%Y-%m-%d")
-    due_str = (today_d + timedelta(days=14)).strftime("%Y-%m-%d")
 
     with get_connection() as conn:
         bid = _resolve_record_id(conn, "borrowings", borrowing_id, "BR-")
@@ -4276,11 +4472,23 @@ def approve_borrowing_request(borrowing_id: str, admin_user: dict[str, Any] | No
         if str(_rget(row, "bookCurrentStatus") or "").strip() != "Available":
             raise ValueError("This physical book was already checked out to another member")
 
+        requested_days = int(_rget(row, "requested_days") or 7)
+        if requested_days < 1 or requested_days > 30:
+            requested_days = 7
+        extra_fee = int(_rget(row, "extra_fee") or 0)
+        if requested_days > 7:
+            actor_role = str((admin_user or {}).get("role") or "").strip()
+            actor_duty = str((admin_user or {}).get("staff_duty") or "").strip()
+            if actor_role != "admin" and not (actor_role == "staff" and actor_duty == "Circulation Desk"):
+                raise ValueError("Extended loans (> 7 days) require approval by Circulation Desk Staff or Admin.")
+
+        due_str = (today_d + timedelta(days=requested_days)).strftime("%Y-%m-%d")
+
         conn.execute(
             """
             UPDATE borrowings
             SET status = 'Active', pickup_status = 'Ready for Library Pickup',
-                issueDate = ?, dueDate = ?
+                issueDate = ?, dueDate = ?, overdue_notified = 0
             WHERE id = ?
             """,
             (today_str, due_str, bid),
@@ -4299,12 +4507,13 @@ def approve_borrowing_request(borrowing_id: str, admin_user: dict[str, Any] | No
             if stu_row:
                 student_user_id = stu_row["id"]
         if student_user_id:
+            fee_note = f" | Extended Loan Fee: Rs. {extra_fee:,}" if extra_fee > 0 else ""
             subject = f"Borrowing Confirmed — Ready for Pickup: {book_title}"
             body = (
                 f"Good news, {_rget(row, 'studentName') or _rget(row, 'studentId')}! Your online borrowing request ({bid}) for "
                 f"\"{book_title}\" has been confirmed by {sender_name}.\n\n"
                 f"Please collect the physical book from the KIU Central Library circulation desk. "
-                f"Loan Issue Date: {today_str} | Return Due Date: {due_str}."
+                f"Loan Duration: {requested_days} days{fee_note} | Issue Date: {_fmt_dd_mmm_yyyy(today_str)} | Return Due Date: {_fmt_dd_mmm_yyyy(due_str)}."
             )
             _insert_student_message(
                 conn,
@@ -4315,7 +4524,7 @@ def approve_borrowing_request(borrowing_id: str, admin_user: dict[str, Any] | No
                 "Borrowing",
                 subject,
                 body,
-                0.0,
+                float(extra_fee),
             )
 
         updated = conn.execute(
@@ -4510,6 +4719,7 @@ def send_student_message(admin_user: dict[str, Any] | None, payload: dict[str, A
 
 def list_student_messages(user_id: str) -> dict[str, Any]:
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             "SELECT * FROM messages WHERE student_user_id = ? ORDER BY created_at DESC, id DESC",
             (user_id,),
@@ -4539,6 +4749,7 @@ def mark_message_read(user_id: str, msg_id: str) -> dict[str, Any] | None:
 
 def list_sent_messages_admin(limit: int = 60) -> list[dict[str, Any]]:
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             """
             SELECT m.*, u.fullName AS studentName
@@ -4579,6 +4790,18 @@ def get_admin_summary_counts() -> dict[str, int]:
         ).fetchone()[0]
         total_catalog = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
         sent_messages = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        pending_violations = conn.execute(
+            "SELECT COUNT(*) FROM violation_reports WHERE COALESCE(status, 'Pending Review') = 'Pending Review'"
+        ).fetchone()[0]
+        pending_appeals = conn.execute(
+            "SELECT COUNT(*) FROM suspension_appeals WHERE COALESCE(admin_status, 'Pending') = 'Pending'"
+        ).fetchone()[0]
+        suspended_students = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role = 'student' AND COALESCE(suspension_status, 'Active') = 'Suspended'"
+        ).fetchone()[0]
+        staff_clearance_queue = conn.execute(
+            "SELECT COUNT(*) FROM suspension_appeals WHERE appeal_type = 'overdue_clearance' AND COALESCE(staff_approved, 0) = 0 AND COALESCE(admin_status, 'Pending') = 'Pending'"
+        ).fetchone()[0]
     return {
         "pendingBorrowings": pending_borrowings,
         "activeBorrowings": active_borrowings,
@@ -4589,6 +4812,10 @@ def get_admin_summary_counts() -> dict[str, int]:
         "openInquiries": open_inquiries,
         "totalCatalog": total_catalog,
         "sentMessages": sent_messages,
+        "pendingViolations": pending_violations,
+        "pendingAppeals": pending_appeals,
+        "suspendedStudents": suspended_students,
+        "staffClearanceQueue": staff_clearance_queue,
     }
 
 
@@ -4885,6 +5112,7 @@ def export_report_csv(report_type: str) -> tuple[str, str]:
 
 def list_student_verifications(status_filter: str | None = None, query: str | None = None) -> dict[str, Any]:
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             """
             SELECT * FROM users
@@ -5026,6 +5254,7 @@ def reject_student_verification(
 
 def list_staff_accounts() -> list[dict[str, Any]]:
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             """
             SELECT * FROM users
@@ -5072,6 +5301,7 @@ def update_staff_duty(
 
 def list_contact_inquiries(status_filter: str | None = None, query: str | None = None) -> list[dict[str, Any]]:
     with get_connection() as conn:
+        _sync_overdue_notifications(conn)
         rows = conn.execute(
             """
             SELECT * FROM contact_inquiries
@@ -5135,3 +5365,558 @@ def update_contact_inquiry_status(
         )
         updated = conn.execute("SELECT * FROM contact_inquiries WHERE id = ?", (inq_id,)).fetchone()
         return dict(updated)
+
+
+def _resolve_student_row(conn: Any, target: str) -> Any:
+    raw = str(target or "").strip()
+    if not raw:
+        return None
+    uid = _resolve_record_id(conn, "users", raw, "USR-")
+    if uid:
+        row = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'student'", (uid,)).fetchone()
+        if row:
+            return row
+    return conn.execute(
+        "SELECT * FROM users WHERE LOWER(TRIM(studentId)) = LOWER(TRIM(?)) AND role = 'student'",
+        (raw,),
+    ).fetchone()
+
+
+def create_violation_report(
+    reporter_user: dict[str, Any],
+    student_target: str,
+    reason: str,
+    details: str = "",
+) -> dict[str, Any]:
+    clean_reason = str(reason or "").strip()
+    clean_details = str(details or "").strip()
+    if not clean_reason:
+        raise ValueError("Violation category/reason is required.")
+    with get_connection() as conn:
+        stu = _resolve_student_row(conn, student_target)
+        if not stu:
+            raise ValueError("Target student account not found.")
+        new_id = f"VR-{secrets.token_hex(4).upper()}"
+        now_iso = _utc_iso()
+        conn.execute(
+            """
+            INSERT INTO violation_reports (
+                id, student_id, reported_by_id, reported_by_name, reason, details, status, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'Pending Review', ?)
+            """,
+            (
+                new_id,
+                stu["id"],
+                str(reporter_user.get("id") or ""),
+                str(reporter_user.get("fullName") or "Library Staff"),
+                clean_reason,
+                clean_details,
+                now_iso,
+            ),
+        )
+        row = conn.execute(
+            """
+            SELECT vr.*, u.fullName AS studentName, u.studentId AS studentCode, u.email AS studentEmail,
+                   u.department AS studentDepartment, COALESCE(u.suspension_status, 'Active') AS suspensionStatus
+            FROM violation_reports vr
+            LEFT JOIN users u ON vr.student_id = u.id
+            WHERE vr.id = ?
+            """,
+            (new_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def list_violation_reports_admin(status_filter: str | None = None) -> list[dict[str, Any]]:
+    st_clean = str(status_filter or "").strip()
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT vr.*, u.fullName AS studentName, u.studentId AS studentCode, u.email AS studentEmail,
+                   u.department AS studentDepartment, COALESCE(u.suspension_status, 'Active') AS suspensionStatus,
+                   COALESCE(u.suspension_type, '') AS suspensionType
+            FROM violation_reports vr
+            LEFT JOIN users u ON vr.student_id = u.id
+            ORDER BY CASE COALESCE(vr.status, 'Pending Review') WHEN 'Pending Review' THEN 0 ELSE 1 END,
+                     vr.created_at DESC, vr.id DESC
+            """
+        ).fetchall()
+    out = [dict(r) for r in rows]
+    if st_clean and st_clean.lower() != "all":
+        out = [r for r in out if str(r.get("status") or "").lower() == st_clean.lower()]
+    return out
+
+
+def dismiss_violation_report(report_id: str) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM violation_reports WHERE id = ?", (report_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute("UPDATE violation_reports SET status = 'Dismissed' WHERE id = ?", (report_id,))
+        updated = conn.execute("SELECT * FROM violation_reports WHERE id = ?", (report_id,)).fetchone()
+        return dict(updated)
+
+
+def suspend_student_portal(
+    student_target: str,
+    suspension_type: str,
+    reason: str,
+    admin_user: dict[str, Any],
+    report_id: str | None = None,
+) -> dict[str, Any] | None:
+    stype = str(suspension_type or "").strip().lower()
+    if stype not in ("overdue", "violation"):
+        raise ValueError("Suspension type must be 'overdue' or 'violation'.")
+    clean_reason = str(reason or "").strip()
+    if not clean_reason:
+        raise ValueError("A valid suspension reason is required.")
+    admin_name = str((admin_user or {}).get("fullName") or "KIU Library Administration").strip()
+    now_str = _utc_today()
+
+    with get_connection() as conn:
+        stu = _resolve_student_row(conn, student_target)
+        if not stu:
+            return None
+        conn.execute(
+            """
+            UPDATE users
+            SET suspension_status = 'Suspended',
+                suspension_type = ?,
+                suspension_reason = ?,
+                suspended_by = ?,
+                suspended_at = ?
+            WHERE id = ?
+            """,
+            (stype, clean_reason, admin_name, now_str, stu["id"]),
+        )
+        if report_id:
+            conn.execute("UPDATE violation_reports SET status = 'Suspended' WHERE id = ?", (report_id,))
+        elif stype == "violation":
+            conn.execute(
+                "UPDATE violation_reports SET status = 'Suspended' WHERE student_id = ? AND status = 'Pending Review'",
+                (stu["id"],),
+            )
+
+        msg_cat = "Overdue Fine" if stype == "overdue" else "General"
+        type_label = "Overdue Account Hold" if stype == "overdue" else "Policy Violation Suspension"
+        _insert_student_message(
+            conn,
+            stu["id"],
+            _rget(stu, "studentId") or "",
+            admin_name,
+            "Admin",
+            msg_cat,
+            f"Student Portal Suspended ({type_label})",
+            f"Your KIU Smart Library Student Portal was suspended on {_fmt_dd_mmm_yyyy(now_str)}.\n\n"
+            f"Reason: {clean_reason}\n\n"
+            f"Sign in to your Student Portal to view the reactivation requirements.",
+            0.0,
+        )
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (stu["id"],)).fetchone()
+        return sanitize_user(updated)
+
+
+def get_student_suspension_context(user_id: str) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not user_row:
+            return None
+        user = sanitize_user(user_row)
+        student_code = str((user or {}).get("studentId") or "").strip()
+        overdue_loans: list[dict[str, Any]] = []
+        if student_code:
+            _sync_overdue_notifications(conn, student_code)
+            rows = conn.execute(
+                """
+                SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor
+                FROM borrowings b
+                LEFT JOIN books bk ON b.bookId = bk.id
+                WHERE LOWER(TRIM(b.studentId)) = LOWER(TRIM(?))
+                  AND b.status IN ('Active', 'Due Soon', 'Overdue')
+                ORDER BY b.dueDate ASC
+                """,
+                (student_code,),
+            ).fetchall()
+            for r in rows:
+                item = dict(r)
+                days_rem, days_over, fine_val, is_over = _compute_borrowing_metrics(
+                    item.get("dueDate"), item.get("status"), item.get("returnDate")
+                )
+                extra_fee = int(item.get("extra_fee") or 0)
+                if is_over or str(item.get("status")) == "Overdue" or extra_fee > 0:
+                    item["daysRemaining"] = days_rem
+                    item["daysOverdue"] = days_over
+                    item["overdueFine"] = int(fine_val or 0)
+                    item["extraFee"] = extra_fee
+                    item["totalDue"] = int(fine_val or 0) + extra_fee
+                    overdue_loans.append(item)
+
+        appeal_row = conn.execute(
+            """
+            SELECT id, student_id, appeal_type, student_note, file_name, file_mime,
+                   staff_approved, staff_approved_by, staff_approved_at,
+                   admin_status, admin_note, created_at
+            FROM suspension_appeals
+            WHERE student_id = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        return {
+            "user": user,
+            "overdueLoans": overdue_loans,
+            "latestAppeal": dict(appeal_row) if appeal_row else None,
+        }
+
+
+def submit_student_appeal(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    if not user or user.get("role") != "student":
+        raise ValueError("Only students can submit reactivation appeals.")
+    if str(user.get("suspension_status") or "Active").strip() != "Suspended":
+        raise ValueError("Your student portal is not currently suspended.")
+
+    stype = str(user.get("suspension_type") or "overdue").strip().lower()
+    appeal_type = "violation_apology" if stype == "violation" else "overdue_clearance"
+    student_note = str(payload.get("studentNote") or payload.get("student_note") or "").strip()
+    file_name = str(payload.get("fileName") or payload.get("file_name") or "").strip()
+    file_mime = str(payload.get("fileMime") or payload.get("file_mime") or "application/octet-stream").strip()
+    file_data = str(payload.get("fileDataBase64") or payload.get("file_data_base64") or "").strip()
+
+    if appeal_type == "violation_apology":
+        if not file_name or not file_data:
+            raise ValueError("Please attach your HOD-signed apology file before submitting.")
+        if "," in file_data and file_data.startswith("data:"):
+            file_data = file_data.split(",", 1)[1]
+        try:
+            decoded = base64.b64decode(file_data, validate=True)
+        except Exception:
+            raise ValueError("Uploaded file could not be decoded cleanly.")
+        if len(decoded) > 5 * 1024 * 1024:
+            raise ValueError("Uploaded apology file exceeds the 5 MB size limit.")
+        if len(decoded) == 0:
+            raise ValueError("Uploaded apology file cannot be empty.")
+    else:
+        file_name = ""
+        file_mime = ""
+        file_data = ""
+
+    with get_connection() as conn:
+        pending_existing = conn.execute(
+            "SELECT id FROM suspension_appeals WHERE student_id = ? AND admin_status = 'Pending'",
+            (user["id"],),
+        ).fetchone()
+        if pending_existing:
+            raise ValueError("You already have a pending reactivation request under review.")
+
+        new_id = f"APL-{secrets.token_hex(4).upper()}"
+        now_iso = _utc_iso()
+        conn.execute(
+            """
+            INSERT INTO suspension_appeals (
+                id, student_id, appeal_type, student_note, file_name, file_mime, file_data_base64,
+                staff_approved, staff_approved_by, staff_approved_at, admin_status, admin_note, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0, '', '', 'Pending', '', ?)
+            """,
+            (new_id, user["id"], appeal_type, student_note, file_name, file_mime, file_data, now_iso),
+        )
+        row = conn.execute(
+            """
+            SELECT id, student_id, appeal_type, student_note, file_name, file_mime,
+                   staff_approved, staff_approved_by, staff_approved_at,
+                   admin_status, admin_note, created_at
+            FROM suspension_appeals
+            WHERE id = ?
+            """,
+            (new_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def list_appeals_for_staff() -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT a.id, a.student_id, a.appeal_type, a.student_note,
+                   a.staff_approved, a.staff_approved_by, a.staff_approved_at,
+                   a.admin_status, a.created_at,
+                   u.fullName AS studentName, u.studentId AS studentCode, u.email AS studentEmail,
+                   u.department AS studentDepartment, u.suspension_reason AS suspensionReason
+            FROM suspension_appeals a
+            INNER JOIN users u ON a.student_id = u.id
+            WHERE a.appeal_type = 'overdue_clearance'
+              AND COALESCE(a.admin_status, 'Pending') = 'Pending'
+            ORDER BY COALESCE(a.staff_approved, 0) ASC, a.created_at DESC
+            """
+        ).fetchall()
+        results: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            sc = str(item.get("studentCode") or "").strip()
+            loans: list[dict[str, Any]] = []
+            if sc:
+                l_rows = conn.execute(
+                    """
+                    SELECT b.id, b.bookId, b.dueDate, b.status, COALESCE(b.extra_fee, 0) AS extra_fee, bk.title AS bookTitle
+                    FROM borrowings b
+                    LEFT JOIN books bk ON b.bookId = bk.id
+                    WHERE LOWER(TRIM(b.studentId)) = LOWER(TRIM(?))
+                      AND b.status IN ('Active', 'Due Soon', 'Overdue')
+                    """,
+                    (sc,),
+                ).fetchall()
+                for lr in l_rows:
+                    ld = dict(lr)
+                    _, d_over, f_val, _ = _compute_borrowing_metrics(ld.get("dueDate"), ld.get("status"), None)
+                    ld["daysOverdue"] = d_over
+                    ld["overdueFine"] = int(f_val or 0)
+                    ld["extraFee"] = int(ld.get("extra_fee") or 0)
+                    loans.append(ld)
+            item["overdueLoans"] = loans
+            results.append(item)
+        return results
+
+
+def staff_confirm_overdue_clearance(appeal_id: str, staff_user: dict[str, Any]) -> dict[str, Any] | None:
+    staff_name = str((staff_user or {}).get("fullName") or "Library Staff").strip()
+    now_str = _utc_today()
+    with get_connection() as conn:
+        apl = conn.execute(
+            "SELECT * FROM suspension_appeals WHERE id = ? AND appeal_type = 'overdue_clearance'",
+            (appeal_id,),
+        ).fetchone()
+        if not apl:
+            return None
+        if str(_rget(apl, "admin_status") or "Pending") != "Pending":
+            raise ValueError("This clearance appeal has already been resolved by Admin.")
+        stu = conn.execute("SELECT * FROM users WHERE id = ?", (apl["student_id"],)).fetchone()
+        if stu and _rget(stu, "studentId"):
+            active_rows = conn.execute(
+                """
+                SELECT id, bookId FROM borrowings
+                WHERE LOWER(TRIM(studentId)) = LOWER(TRIM(?))
+                  AND status IN ('Active', 'Due Soon', 'Overdue')
+                """,
+                (stu["studentId"],),
+            ).fetchall()
+            for br in active_rows:
+                conn.execute(
+                    """
+                    UPDATE borrowings
+                    SET status = 'Returned', returnDate = ?,
+                        staff_return_verified = 1,
+                        staff_return_verified_by = ?,
+                        staff_return_verified_at = ?
+                    WHERE id = ?
+                    """,
+                    (now_str, staff_name, now_str, br["id"]),
+                )
+                conn.execute("UPDATE books SET status = 'Available' WHERE id = ?", (br["bookId"],))
+
+        conn.execute(
+            """
+            UPDATE suspension_appeals
+            SET staff_approved = 1,
+                staff_approved_by = ?,
+                staff_approved_at = ?
+            WHERE id = ?
+            """,
+            (staff_name, now_str, appeal_id),
+        )
+        updated = conn.execute(
+            """
+            SELECT id, student_id, appeal_type, student_note,
+                   staff_approved, staff_approved_by, staff_approved_at,
+                   admin_status, created_at
+            FROM suspension_appeals WHERE id = ?
+            """,
+            (appeal_id,),
+        ).fetchone()
+        return dict(updated)
+
+
+def list_appeals_admin() -> list[dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT a.id, a.student_id, a.appeal_type, a.student_note,
+                   a.file_name, a.file_mime,
+                   CASE WHEN COALESCE(a.file_data_base64, '') != '' THEN 1 ELSE 0 END AS hasFile,
+                   a.staff_approved, a.staff_approved_by, a.staff_approved_at,
+                   a.admin_status, a.admin_note, a.created_at,
+                   u.fullName AS studentName, u.studentId AS studentCode, u.email AS studentEmail,
+                   u.department AS studentDepartment,
+                   COALESCE(u.suspension_status, 'Active') AS suspensionStatus,
+                   COALESCE(u.suspension_type, '') AS suspensionType,
+                   COALESCE(u.suspension_reason, '') AS suspensionReason
+            FROM suspension_appeals a
+            INNER JOIN users u ON a.student_id = u.id
+            ORDER BY CASE COALESCE(a.admin_status, 'Pending') WHEN 'Pending' THEN 0 ELSE 1 END,
+                     a.created_at DESC, a.id DESC
+            """
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_appeal_file_admin(appeal_id: str) -> dict[str, Any] | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id, file_name, file_mime, file_data_base64 FROM suspension_appeals WHERE id = ?",
+            (appeal_id,),
+        ).fetchone()
+        if not row or not _rget(row, "file_data_base64"):
+            return None
+        try:
+            raw_bytes = base64.b64decode(row["file_data_base64"])
+        except Exception:
+            return None
+        return {
+            "file_name": _rget(row, "file_name") or f"apology-{appeal_id}",
+            "file_mime": _rget(row, "file_mime") or "application/octet-stream",
+            "file_bytes": raw_bytes,
+        }
+
+
+def admin_resolve_appeal(
+    appeal_id: str,
+    decision: str,
+    admin_user: dict[str, Any],
+    admin_note: str = "",
+) -> dict[str, Any] | None:
+    dec_clean = str(decision or "").strip().lower()
+    if dec_clean in ("approve", "approved", "restore"):
+        next_status = "Approved"
+    elif dec_clean in ("reject", "rejected", "decline"):
+        next_status = "Rejected"
+    else:
+        raise ValueError("Decision must be 'approve' or 'reject'.")
+
+    admin_name = str((admin_user or {}).get("fullName") or "KIU Library Administration").strip()
+    clean_note = str(admin_note or "").strip()
+
+    with get_connection() as conn:
+        apl = conn.execute("SELECT * FROM suspension_appeals WHERE id = ?", (appeal_id,)).fetchone()
+        if not apl:
+            return None
+        if str(_rget(apl, "admin_status") or "Pending") != "Pending":
+            raise ValueError("This appeal has already been processed.")
+
+        if next_status == "Approved" and str(_rget(apl, "appeal_type") or "") == "overdue_clearance":
+            if int(_rget(apl, "staff_approved") or 0) != 1:
+                raise ValueError("Waiting for Staff Return Confirmation before portal access can be restored.")
+
+        conn.execute(
+            "UPDATE suspension_appeals SET admin_status = ?, admin_note = ? WHERE id = ?",
+            (next_status, clean_note, appeal_id),
+        )
+        stu = conn.execute("SELECT * FROM users WHERE id = ?", (apl["student_id"],)).fetchone()
+        if next_status == "Approved" and stu:
+            conn.execute(
+                """
+                UPDATE users
+                SET suspension_status = 'Active',
+                    suspension_type = '',
+                    suspension_reason = '',
+                    suspended_by = '',
+                    suspended_at = ''
+                WHERE id = ?
+                """,
+                (stu["id"],),
+            )
+            _insert_student_message(
+                conn,
+                stu["id"],
+                _rget(stu, "studentId") or "",
+                admin_name,
+                "Admin",
+                "General",
+                "Portal Reactivated — Full Library Access Restored",
+                f"Dear {_rget(stu, 'fullName') or 'Student'}, your KIU Smart Library Student Portal access has been restored by {admin_name}."
+                + (f"\n\nAdmin Note: {clean_note}" if clean_note else ""),
+                0.0,
+            )
+        elif next_status == "Rejected" and stu:
+            _insert_student_message(
+                conn,
+                stu["id"],
+                _rget(stu, "studentId") or "",
+                admin_name,
+                "Admin",
+                "General",
+                "Reactivation Appeal Requires Revision",
+                f"Your reactivation appeal was not approved by {admin_name}."
+                + (f"\n\nFeedback: {clean_note}" if clean_note else "\n\nPlease review the requirements and submit again."),
+                0.0,
+            )
+        updated = conn.execute(
+            """
+            SELECT id, student_id, appeal_type, student_note, file_name, file_mime,
+                   staff_approved, staff_approved_by, staff_approved_at,
+                   admin_status, admin_note, created_at
+            FROM suspension_appeals WHERE id = ?
+            """,
+            (appeal_id,),
+        ).fetchone()
+        return dict(updated)
+
+
+def admin_reactivate_student_direct(
+    student_target: str,
+    admin_user: dict[str, Any],
+    note: str = "",
+) -> dict[str, Any] | None:
+    admin_name = str((admin_user or {}).get("fullName") or "KIU Library Administration").strip()
+    clean_note = str(note or "").strip()
+    with get_connection() as conn:
+        stu = _resolve_student_row(conn, student_target)
+        if not stu:
+            return None
+        if str(_rget(stu, "suspension_type") or "") == "overdue":
+            apl = conn.execute(
+                """
+                SELECT id, staff_approved FROM suspension_appeals
+                WHERE student_id = ? AND appeal_type = 'overdue_clearance' AND admin_status = 'Pending'
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (stu["id"],),
+            ).fetchone()
+            if not apl or int(_rget(apl, "staff_approved") or 0) != 1:
+                raise ValueError("Overdue suspensions require Staff return & fee confirmation before Admin reactivation.")
+            conn.execute(
+                "UPDATE suspension_appeals SET admin_status = 'Approved', admin_note = ? WHERE id = ?",
+                (clean_note, apl["id"]),
+            )
+        else:
+            conn.execute(
+                "UPDATE suspension_appeals SET admin_status = 'Approved', admin_note = ? WHERE student_id = ? AND admin_status = 'Pending'",
+                (clean_note, stu["id"]),
+            )
+
+        conn.execute(
+            """
+            UPDATE users
+            SET suspension_status = 'Active',
+                suspension_type = '',
+                suspension_reason = '',
+                suspended_by = '',
+                suspended_at = ''
+            WHERE id = ?
+            """,
+            (stu["id"],),
+        )
+        _insert_student_message(
+            conn,
+            stu["id"],
+            _rget(stu, "studentId") or "",
+            admin_name,
+            "Admin",
+            "General",
+            "Portal Reactivated — Full Library Access Restored",
+            f"Dear {_rget(stu, 'fullName') or 'Student'}, your Student Portal access has been restored by {admin_name}."
+            + (f"\n\nNote: {clean_note}" if clean_note else ""),
+            0.0,
+        )
+        updated = conn.execute("SELECT * FROM users WHERE id = ?", (stu["id"],)).fetchone()
+        return sanitize_user(updated)

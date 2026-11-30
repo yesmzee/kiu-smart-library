@@ -1053,8 +1053,13 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
                   <span>${escapeHtml(r.bookAuthor || r.bookId)}</span>
                 </div>
               </td>
-              <td style="max-width:240px;">
+              <td style="max-width:260px;">
                 <div class="kiu-date-cell" style="font-weight:600; font-size:0.86rem;">Pickup: ${escapeHtml(formatDisplayDate(r.issueDate))}</div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                  <span class="status-badge ${Number(r.requested_days || 7) > 7 ? "status-due-soon" : "status-active"}">${Number(r.requested_days || 7)} days</span>
+                  ${Number(r.extra_fee || 0) > 0 ? `<span class="status-badge status-pending-approval">Extra Fee: Rs. ${Number(r.extra_fee).toLocaleString("en-US")}</span>` : ""}
+                </div>
+                ${r.extended_reason ? `<div style="font-size:0.79rem; color:var(--text-main); margin-top:4px;"><strong>Extended Reason:</strong> ${escapeHtml(r.extended_reason)}</div>` : ""}
                 <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.pickup_note || "Standard desk pickup")}</div>
               </td>
               <td>${renderBorrowStatusBadge(r.effectiveStatus || r.status, r)}</td>

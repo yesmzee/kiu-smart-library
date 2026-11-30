@@ -10,7 +10,7 @@ import {
 import { renderInteractiveMessageCard, wireInteractiveMessageCards } from "../components/MessageCards.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
 import { renderEmptyState, renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
-import { renderManagementDashboardView } from "./ManagementDashboard.js";
+import { renderAdminCatalogView, renderAdminReportsView, renderManagementDashboardView } from "./ManagementDashboard.js";
 
 function renderRequestBadge(status) {
   const s = String(status || "Received").trim();
@@ -28,7 +28,7 @@ function renderRequestBadge(status) {
 export async function renderAdminManagementPage(mount, navigate) {
   const params = new URLSearchParams(window.location.search);
   const rawView = (params.get("view") || "").trim().toLowerCase();
-  const view = ["requests", "messages", "verifications", "staff"].includes(rawView) ? rawView : "overview";
+  const view = ["catalog", "requests", "messages", "verifications", "reports", "staff"].includes(rawView) ? rawView : "overview";
 
   const metaByView = {
     overview: {
@@ -39,6 +39,18 @@ export async function renderAdminManagementPage(mount, navigate) {
         <a href="/management?view=verifications" class="btn btn-gold-gloss btn-sm" data-view-nav="/management?view=verifications">Student Verifications →</a>
         <a href="/borrowing?tab=pending" class="btn btn-primary btn-sm" data-view-nav="/borrowing?tab=pending">Review Online Borrowings →</a>
       `,
+    },
+    catalog: {
+      activeKey: "catalog",
+      kicker: "KIU Catalog Administration",
+      title: "Catalog Manager",
+      actionsHtml: `<button type="button" class="btn btn-gold-gloss btn-sm" id="adm-cat-add-top">+ Add Book / Resource</button>`,
+    },
+    reports: {
+      activeKey: "reports",
+      kicker: "KIU Governance & Compliance",
+      title: "Reports, Suspensions & Appeals",
+      actionsHtml: `<a href="/students" class="btn btn-outline btn-sm" data-view-nav="/students">Student Directory →</a>`,
     },
     verifications: {
       activeKey: "verifications",
@@ -79,6 +91,10 @@ export async function renderAdminManagementPage(mount, navigate) {
 
   if (view === "overview") {
     await renderManagementDashboardView(mount, bodyEl, shell, navigate);
+  } else if (view === "catalog") {
+    await renderAdminCatalogView(mount, bodyEl, shell);
+  } else if (view === "reports") {
+    await renderAdminReportsView(bodyEl, shell, navigate);
   } else if (view === "verifications") {
     await renderStudentVerificationsView(bodyEl, shell);
   } else if (view === "requests") {

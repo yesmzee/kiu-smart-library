@@ -192,19 +192,27 @@ export function renderAdminSidebarShell(
     if (duty === "Circulation Desk") {
       workspaceItems.push(
         { key: "borrowings_pending", label: "Online Borrows", path: "/staff-portal?section=borrowings&tab=pending", icon: ADMIN_ICONS.borrowing },
-        { key: "borrowings_desk", label: "Issue/Return", path: "/staff-portal?section=borrowings&tab=current", icon: ADMIN_ICONS.borrowing }
+        { key: "borrowings_desk", label: "Issue/Return", path: "/staff-portal?section=borrowings&tab=current", icon: ADMIN_ICONS.borrowing },
+        { key: "clearances", label: "Return & Fee Clearances", path: "/staff-portal?section=clearances", icon: ADMIN_ICONS.verifications }
       );
       catalogReqItems.push(
         { key: "messages", label: "Messages & Inquiries", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
+      );
+      governanceItems.push(
+        { key: "directory", label: "Student Directory", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students }
       );
     } else if (duty === "Technical & Cataloging") {
       catalogReqItems.push(
         { key: "catalog", label: "Catalog Manager", path: "/staff-portal?section=catalog", icon: ADMIN_ICONS.catalog },
         { key: "requests", label: "Missing Book Requests", path: "/staff-portal?section=requests", icon: ADMIN_ICONS.requests }
       );
+      governanceItems.push(
+        { key: "directory", label: "Student Directory", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students }
+      );
     } else if (duty === "Reference & Student Support") {
       workspaceItems.push(
-        { key: "verifications", label: "Student Verifications", path: "/staff-portal?section=verifications", icon: ADMIN_ICONS.verifications }
+        { key: "verifications", label: "Student Verifications", path: "/staff-portal?section=verifications", icon: ADMIN_ICONS.verifications },
+        { key: "clearances", label: "Return & Fee Clearances", path: "/staff-portal?section=clearances", icon: ADMIN_ICONS.borrowing }
       );
       catalogReqItems.push(
         { key: "inquiries", label: "Messages & Inquiries", path: "/staff-portal?section=inquiries", icon: ADMIN_ICONS.inquiries },

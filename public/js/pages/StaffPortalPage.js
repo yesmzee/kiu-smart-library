@@ -27,7 +27,7 @@ const DUTY_META = {
     summary: "Manage online book borrow approvals, campus shelf issue/returns, Rs. 50/day overdue alerts, and student pickup notices.",
     primaryCtaLabel: "Review Online Borrow Approvals →",
     primaryCtaHref: "/staff-portal?section=borrowings&tab=pending",
-    allowedSections: new Set(["overview", "borrowings", "messages", "notices"]),
+    allowedSections: new Set(["overview", "borrowings", "clearances", "directory", "messages", "notices"]),
     responsibilities: [
       { title: "Online Borrow Approvals", desc: "Approve or decline student reservation requests and dispatch Ready-for-Pickup notices.", href: "/staff-portal?section=borrowings&tab=pending" },
       { title: "Issue & Return Desk", desc: "Check out physical volumes to students and process shelf returns cleanly.", href: "/staff-portal?section=borrowings&tab=current" },
@@ -42,7 +42,7 @@ const DUTY_META = {
     summary: "Maintain KIU physical & digital catalog entries, ISBN/classification metadata, and fulfill missing student book acquisition requests.",
     primaryCtaLabel: "Open Catalog Manager →",
     primaryCtaHref: "/staff-portal?section=catalog",
-    allowedSections: new Set(["overview", "catalog", "requests", "notices"]),
+    allowedSections: new Set(["overview", "catalog", "requests", "directory", "notices"]),
     responsibilities: [
       { title: "Catalog Manager (Add & Edit)", desc: "Add physical textbooks, faculty notes (DOCX), past papers, research briefs, and e-books (PDF).", href: "/staff-portal?section=catalog" },
       { title: "Classification & ISBN Maintenance", desc: "Update academic categories, author metadata, ISBN codes, and shelf availability.", href: "/staff-portal?section=catalog" },
@@ -56,7 +56,7 @@ const DUTY_META = {
     summary: "Verify new KIU student registrations, resolve Reference & Contact Inquiries from /about, and assist scholars via OPAC support messaging.",
     primaryCtaLabel: "Review Student Verifications →",
     primaryCtaHref: "/staff-portal?section=verifications",
-    allowedSections: new Set(["overview", "verifications", "inquiries", "directory", "messages", "notices"]),
+    allowedSections: new Set(["overview", "verifications", "inquiries", "directory", "clearances", "messages", "notices"]),
     responsibilities: [
       { title: "New Student Verification Queue", desc: "Review pending 2025-KIU-BSxxxx registrations, approve portal access, and dispatch Welcome Inbox notices.", href: "/staff-portal?section=verifications" },
       { title: "Reference & Contact Inquiries", desc: "Respond to reference questions and /about campus desk inquiries submitted by students and guests.", href: "/staff-portal?section=inquiries" },
@@ -95,7 +95,7 @@ export async function renderStaffPortalPage(mount, navigate) {
   let activeKey = "overview";
   if (rawSection === "borrowings") {
     activeKey = tabParam === "pending" ? "borrowings_pending" : "borrowings_desk";
-  } else if (["catalog", "requests", "verifications", "inquiries", "directory", "messages", "notices"].includes(rawSection)) {
+  } else if (["catalog", "requests", "verifications", "inquiries", "directory", "clearances", "messages", "notices"].includes(rawSection)) {
     activeKey = rawSection;
   }
 
@@ -124,8 +124,11 @@ export async function renderStaffPortalPage(mount, navigate) {
     topbarTitle = "Reference & Contact Inquiries Inbox";
     actionsHtml = `<button type="button" class="btn btn-outline btn-sm" id="stf-inq-refresh-btn">Refresh Inquiries</button>`;
   } else if (rawSection === "directory") {
-    topbarTitle = "Student Directory & OPAC Support";
-    actionsHtml = `<a href="/staff-portal?section=verifications" class="btn btn-gold-gloss btn-sm" data-staff-nav="/staff-portal?section=verifications">Pending Verifications →</a>`;
+    topbarTitle = "Student Directory & Violation Reporting";
+    actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
+  } else if (rawSection === "clearances") {
+    topbarTitle = "Overdue Return & Fee Clearance Queue";
+    actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
   } else if (rawSection === "messages") {
     topbarTitle = duty === "Circulation Desk" ? "Pickup & Fine Notices" : "OPAC Support Messaging";
     actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
@@ -203,6 +206,10 @@ export async function renderStaffPortalPage(mount, navigate) {
   }
   if (rawSection === "directory") {
     await renderReferenceDirectoryView(bodyEl, shell);
+    return;
+  }
+  if (rawSection === "clearances") {
+    await renderStaffClearancesView(bodyEl, shell);
     return;
   }
   if (rawSection === "notices") {
@@ -923,8 +930,11 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
               </td>
               <td><span class="status-badge ${vCls}">${escapeHtml(vs)}</span></td>
               <td><strong>${Number(s.booksBorrowed || 0)}</strong> active</td>
-              <td style="text-align:right;">
-                <button type="button" class="btn btn-outline btn-sm" data-opac-msg="${escapeHtml(s.id)}">Send OPAC Message</button>
+              <td style="text-align:right; white-space:nowrap;">
+                <div class="admin-action-cluster">
+                  <button type="button" class="btn btn-outline btn-sm" data-opac-msg="${escapeHtml(s.id)}">Send OPAC Message</button>
+                  <button type="button" class="admin-row-btn is-danger" data-stf-report="${escapeHtml(s.id)}">Report Violation to Admin</button>
+                </div>
               </td>
             </tr>
           `;
@@ -971,6 +981,13 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
             title: "Send OPAC Support Message",
             onSent: () => shell.refreshCounts(),
           });
+        });
+      });
+
+      tbody.querySelectorAll("[data-stf-report]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = students.find((x) => x.id === btn.getAttribute("data-stf-report"));
+          if (found) openReportViolationModal(found, shell);
         });
       });
     } catch (err) {
@@ -1035,5 +1052,184 @@ async function renderStaffNoticesView(bodyEl) {
     `;
   } catch (err) {
     bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load notices.")}</div></div>`;
+  }
+}
+
+function openReportViolationModal(student, shell) {
+  const modalMount = document.getElementById("modal-mount");
+  if (!modalMount || !student) return;
+  modalMount.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stf-vr-title">
+      <div class="modal-dialog br-modal-dialog" style="max-width:520px;">
+        <div class="br-modal-gold-strip" aria-hidden="true"></div>
+        <div class="br-modal-navy-head">
+          <div>
+            <span class="br-modal-kicker">Library Rules &amp; Conduct Escalation</span>
+            <h2 id="stf-vr-title">Report Violation to Admin</h2>
+          </div>
+          <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+        </div>
+        <form id="stf-vr-form" style="padding:20px 24px;" novalidate>
+          <div id="stf-vr-err" class="alert alert-error auth-compact-alert" hidden></div>
+          <p style="margin:0 0 12px; font-size:0.88rem; color:var(--text-muted);">
+            Reporting <strong>${escapeHtml(student.fullName)}</strong> (<code>${escapeHtml(student.studentId || student.id)}</code>) to Library Administration. Only Admin can suspend student portals.
+          </p>
+          <div class="form-group">
+            <label class="form-label" for="stf-vr-reason">Violation Category *</label>
+            <select id="stf-vr-reason" name="reason" class="form-select">
+              <option value="Book Damage or Defacement">Book Damage or Defacement</option>
+              <option value="Reading Room Misconduct">Reading Room Misconduct</option>
+              <option value="Unauthorized Book Removal">Unauthorized Book Removal</option>
+              <option value="Repeated Policy Non-Compliance">Repeated Policy Non-Compliance</option>
+              <option value="Other Library Rule Violation">Other Library Rule Violation</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="stf-vr-details">Detailed Incident Report *</label>
+            <textarea id="stf-vr-details" name="details" class="form-input" rows="3" required placeholder="Describe what happened, date/time, and any relevant resource IDs..."></textarea>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+            <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="stf-vr-submit">Submit Report to Admin</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+  const close = bindModalClose(modalMount);
+  modalMount.querySelector("#stf-vr-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errEl = modalMount.querySelector("#stf-vr-err");
+    const btn = modalMount.querySelector("#stf-vr-submit");
+    const reason = form.reason.value.trim();
+    const details = form.details.value.trim();
+    if (!details) {
+      if (errEl) {
+        errEl.textContent = "Please provide incident details for Admin review.";
+        errEl.hidden = false;
+      }
+      return;
+    }
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Submitting...";
+    }
+    try {
+      await store.createViolationReport({ studentId: student.id, reason, details });
+      close();
+      showToast(`Violation report for ${student.fullName} submitted to Admin.`);
+      await shell?.refreshCounts?.();
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || "Could not submit report.";
+        errEl.hidden = false;
+      }
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Submit Report to Admin";
+      }
+    }
+  });
+}
+
+async function renderStaffClearancesView(bodyEl, shell) {
+  bodyEl.innerHTML = `<div class="portal-panel-box">${renderSkeletonCards(3)}</div>`;
+  try {
+    const data = await store.listStaffOverdueClearances();
+    if (!document.body.contains(bodyEl)) return;
+    const appeals = data.appeals || [];
+    bodyEl.innerHTML = `
+      <div class="portal-panel-box">
+        <div class="portal-panel-head">
+          <div>
+            <h3>Return &amp; Fee Clearance Queue (Suspended Overdue Accounts)</h3>
+            <p>Verify physical book return and fee payment at the desk so Administration can restore the student's portal access.</p>
+          </div>
+        </div>
+        ${
+          !appeals.length
+            ? renderEmptyState({
+                icon: "shield",
+                title: "No pending overdue clearance requests",
+                message: "Suspended overdue students who submit return and fee clearance notices will appear here.",
+              })
+            : `<div class="lms-table-wrap br-table-shell">
+                <table class="lms-table">
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Overdue Books &amp; Payable</th>
+                      <th>Student Note</th>
+                      <th>Staff Verification</th>
+                      <th style="text-align:right;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${appeals
+                      .map((a) => {
+                        const verified = Number(a.staff_approved || 0) === 1;
+                        const loans = a.overdueLoans || [];
+                        const loansSummary = loans.length
+                          ? loans
+                              .map(
+                                (l) =>
+                                  `<div><strong>${escapeHtml(l.bookTitle || l.bookId)}</strong> (${Number(l.daysOverdue || 0)}d · Rs. ${Number(l.overdueFine || 0) + Number(l.extraFee || 0)})</div>`
+                              )
+                              .join("")
+                          : `<span style="color:var(--text-muted);">No active overdue items left</span>`;
+                        return `
+                          <tr>
+                            <td>
+                              <div class="lms-book-cell">
+                                <strong>${escapeHtml(a.studentName)}</strong>
+                                <span class="stu-id-badge">${escapeHtml(a.studentCode || a.student_id)}</span>
+                              </div>
+                            </td>
+                            <td style="font-size:0.82rem;">${loansSummary}</td>
+                            <td style="max-width:220px; font-size:0.82rem;">${escapeHtml(a.student_note || "—")}</td>
+                            <td>
+                              ${
+                                verified
+                                  ? `<span class="status-badge status-available">Confirmed by ${escapeHtml(a.staff_approved_by || "Staff")} ✓</span>`
+                                  : `<span class="status-badge status-pending-approval">Awaiting Desk Confirmation</span>`
+                              }
+                            </td>
+                            <td style="text-align:right; white-space:nowrap;">
+                              ${
+                                verified
+                                  ? `<span style="font-size:0.8rem; color:var(--text-muted);">Awaiting Admin Restore</span>`
+                                  : `<button type="button" class="admin-row-btn is-teal" data-stf-confirm-clr="${escapeHtml(a.id)}">✓ Confirm Book &amp; Fees Received</button>`
+                              }
+                            </td>
+                          </tr>
+                        `;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>`
+        }
+      </div>
+    `;
+
+    bodyEl.querySelectorAll("[data-stf-confirm-clr]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const aid = btn.getAttribute("data-stf-confirm-clr");
+        btn.disabled = true;
+        btn.textContent = "Confirming...";
+        try {
+          await store.confirmStaffOverdueClearance(aid);
+          showToast("Book return and fee payment confirmed. Admin can now restore portal access.");
+          await Promise.all([renderStaffClearancesView(bodyEl, shell), shell?.refreshCounts?.()]);
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "✓ Confirm Book & Fees Received";
+          showToast(err.message || "Could not confirm clearance.");
+        }
+      });
+    });
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load clearance queue.")}</div></div>`;
   }
 }

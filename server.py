@@ -1380,6 +1380,196 @@ def api_update_staff_duty(user_id: str) -> Response:
         return _json_response({"error": str(exc)}, 400)
 
 
+@app.get("/api/student/suspension")
+def api_get_student_suspension() -> Response:
+    user = _current_user()
+    if not user:
+        return _json_response({"error": "Authentication required"}, 401)
+    if user.get("role") != "student":
+        return _json_response({"error": "Student account required"}, 403)
+    ctx = db.get_student_suspension_context(user["id"])
+    if not ctx:
+        return _json_response({"error": "Student not found"}, 404)
+    return _json_response(ctx)
+
+
+@app.post("/api/student/suspension/appeal")
+def api_submit_student_appeal() -> Response:
+    user = _current_user()
+    if not user:
+        return _json_response({"error": "Authentication required"}, 401)
+    if user.get("role") != "student":
+        return _json_response({"error": "Student account required"}, 403)
+    body, err = _json_body()
+    if err:
+        return err
+    try:
+        appeal = db.submit_student_appeal(user, body or {})
+        return _json_response({"appeal": appeal}, 201)
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.post("/api/staff/violation-reports")
+def api_create_violation_report() -> Response:
+    staff_user, auth_err = _require_staff()
+    if auth_err:
+        return auth_err
+    assert staff_user is not None
+    body, err = _json_body()
+    if err:
+        return err
+    try:
+        report = db.create_violation_report(
+            staff_user,
+            str((body or {}).get("studentId") or (body or {}).get("userId") or ""),
+            str((body or {}).get("reason") or ""),
+            str((body or {}).get("details") or ""),
+        )
+        return _json_response({"report": report}, 201)
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.get("/api/staff/overdue-clearances")
+def api_list_staff_overdue_clearances() -> Response:
+    _, auth_err = _require_duty("Circulation Desk", "Reference & Student Support")
+    if auth_err:
+        return auth_err
+    return _json_response({"appeals": db.list_appeals_for_staff()})
+
+
+@app.post("/api/staff/overdue-clearances/<appeal_id>/confirm")
+def api_confirm_staff_overdue_clearance(appeal_id: str) -> Response:
+    staff_user, auth_err = _require_duty("Circulation Desk", "Reference & Student Support")
+    if auth_err:
+        return auth_err
+    assert staff_user is not None
+    try:
+        updated = db.staff_confirm_overdue_clearance(appeal_id, staff_user)
+        if not updated:
+            return _json_response({"error": "Clearance appeal not found"}, 404)
+        return _json_response({"appeal": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.get("/api/admin/violation-reports")
+def api_list_violation_reports_admin() -> Response:
+    _, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    return _json_response({"reports": db.list_violation_reports_admin(request.args.get("status"))})
+
+
+@app.post("/api/admin/violation-reports/<report_id>/dismiss")
+def api_dismiss_violation_report(report_id: str) -> Response:
+    _, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    updated = db.dismiss_violation_report(report_id)
+    if not updated:
+        return _json_response({"error": "Violation report not found"}, 404)
+    return _json_response({"report": updated})
+
+
+@app.post("/api/admin/students/<student_id>/suspend")
+def api_suspend_student_portal(student_id: str) -> Response:
+    admin_user, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    assert admin_user is not None
+    body, err = _json_body()
+    if err:
+        return err
+    try:
+        updated = db.suspend_student_portal(
+            student_id,
+            str((body or {}).get("suspensionType") or (body or {}).get("suspension_type") or "violation"),
+            str((body or {}).get("reason") or ""),
+            admin_user,
+            report_id=(body or {}).get("reportId"),
+        )
+        if not updated:
+            return _json_response({"error": "Student not found"}, 404)
+        return _json_response({"user": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.post("/api/admin/students/<student_id>/reactivate")
+def api_reactivate_student_portal(student_id: str) -> Response:
+    admin_user, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    assert admin_user is not None
+    body, err = _json_body()
+    if err:
+        return err
+    try:
+        updated = db.admin_reactivate_student_direct(
+            student_id,
+            admin_user,
+            str((body or {}).get("note") or ""),
+        )
+        if not updated:
+            return _json_response({"error": "Student not found"}, 404)
+        return _json_response({"user": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
+@app.get("/api/admin/appeals")
+def api_list_appeals_admin() -> Response:
+    _, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    return _json_response({"appeals": db.list_appeals_admin()})
+
+
+@app.get("/api/admin/appeals/<appeal_id>/file")
+def api_download_appeal_file(appeal_id: str) -> Response:
+    _, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    info = db.get_appeal_file_admin(appeal_id)
+    if not info:
+        return _json_response({"error": "Apology file not found"}, 404)
+    safe_name = re.sub(r'[^A-Za-z0-9._-]+', "_", str(info["file_name"] or "apology-file"))
+    return Response(
+        info["file_bytes"],
+        status=200,
+        headers={
+            "Content-Type": info["file_mime"] or "application/octet-stream",
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.post("/api/admin/appeals/<appeal_id>/resolve")
+def api_resolve_appeal_admin(appeal_id: str) -> Response:
+    admin_user, auth_err = _require_admin()
+    if auth_err:
+        return auth_err
+    assert admin_user is not None
+    body, err = _json_body()
+    if err:
+        return err
+    try:
+        updated = db.admin_resolve_appeal(
+            appeal_id,
+            str((body or {}).get("decision") or ""),
+            admin_user,
+            str((body or {}).get("note") or (body or {}).get("adminNote") or ""),
+        )
+        if not updated:
+            return _json_response({"error": "Appeal not found"}, 404)
+        return _json_response({"appeal": updated})
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+
+
 @app.route("/api/<path:_unknown>", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 def api_not_found(_unknown: str) -> Response:
     return _json_response({"error": "Endpoint not found"}, 404)
