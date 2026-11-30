@@ -3880,10 +3880,12 @@ def list_borrowings_admin(
             """
             SELECT b.*, bk.title AS bookTitle, bk.author AS bookAuthor, bk.isbn AS bookIsbn,
                    bk.category AS bookCategory, bk.resourceType AS bookResourceType,
-                   u.id AS studentUserId, u.fullName AS studentName, u.email AS studentEmail, u.department AS studentDepartment
+                   u.id AS studentUserId, u.fullName AS studentName, u.email AS studentEmail, u.department AS studentDepartment,
+                   COALESCE(u.suspension_status, 'Active') AS studentSuspensionStatus,
+                   COALESCE(u.suspension_type, '') AS studentSuspensionType
             FROM borrowings b
             LEFT JOIN books bk ON b.bookId = bk.id
-            LEFT JOIN users u ON b.studentId = u.studentId
+            LEFT JOIN users u ON LOWER(TRIM(b.studentId)) = LOWER(TRIM(u.studentId))
             ORDER BY b.issueDate DESC, b.id DESC
             """
         ).fetchall()
@@ -4802,6 +4804,18 @@ def get_admin_summary_counts() -> dict[str, int]:
         staff_clearance_queue = conn.execute(
             "SELECT COUNT(*) FROM suspension_appeals WHERE appeal_type = 'overdue_clearance' AND COALESCE(staff_approved, 0) = 0 AND COALESCE(admin_status, 'Pending') = 'Pending'"
         ).fetchone()[0]
+        five_days_ago = (datetime.now(timezone.utc).date() - timedelta(days=5)).strftime("%Y-%m-%d")
+        overdue_eligible = conn.execute(
+            """
+            SELECT COUNT(DISTINCT b.studentId) FROM borrowings b
+            LEFT JOIN users u ON LOWER(TRIM(b.studentId)) = LOWER(TRIM(u.studentId)) AND u.role = 'student'
+            WHERE b.status IN ('Active', 'Due Soon', 'Overdue')
+              AND COALESCE(b.returnDate, '') = ''
+              AND substr(b.dueDate, 1, 10) < ?
+              AND COALESCE(u.suspension_status, 'Active') != 'Suspended'
+            """,
+            (five_days_ago,),
+        ).fetchone()[0]
     return {
         "pendingBorrowings": pending_borrowings,
         "activeBorrowings": active_borrowings,
@@ -4816,6 +4830,7 @@ def get_admin_summary_counts() -> dict[str, int]:
         "pendingAppeals": pending_appeals,
         "suspendedStudents": suspended_students,
         "staffClearanceQueue": staff_clearance_queue,
+        "suspensionsAttentionCount": pending_appeals + pending_violations + overdue_eligible,
     }
 
 

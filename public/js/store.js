@@ -834,6 +834,11 @@ class LibraryStore {
     });
   }
 
+  async listStaffViolationReports(status = "") {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+    return this.request(`/api/staff/violation-reports${qs}`);
+  }
+
   async createViolationReport(payload) {
     return this.request("/api/staff/violation-reports", {
       method: "POST",

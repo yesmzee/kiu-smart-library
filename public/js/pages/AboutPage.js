@@ -172,6 +172,65 @@ export function renderAboutPage(mount, navigate) {
         </div>
       </section>
 
+      <section class="about-gallery-section" id="inside-kiu-library">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-kicker">CAMPUS SPACES</span>
+              <h2 class="section-title">Inside KIU Central Library</h2>
+              <p class="section-subtitle">
+                Explore our open-shelf collections, quiet study halls, circulation desk, and research spaces at Karakoram International University.
+              </p>
+            </div>
+          </div>
+
+          <div class="about-gallery-grid">
+            ${[
+              {
+                src: "/images/library/Campus-1-for-%5Badmin-site%5D.jpeg",
+                caption: "KIU Central Library Campus Wing & Academic Complex",
+              },
+              {
+                src: "/images/library/Campus-2.jpeg",
+                caption: "Open-Access Academic Bookshelves & Reference Wing",
+              },
+              {
+                src: "/images/library/Campus-3.jpeg",
+                caption: "Quiet Reading Hall & Collaborative Study Tables",
+              },
+              {
+                src: "/images/library/Campus-4.jpeg",
+                caption: "Circulation Desk & OPAC Assistance Area",
+              },
+              {
+                src: "/images/library/Campus-5.jpeg",
+                caption: "Research, Journals & Periodicals Study Environment",
+              },
+            ]
+              .map(
+                (photo, idx) => `
+                <button
+                  type="button"
+                  class="about-gallery-card"
+                  data-gallery-src="${photo.src}"
+                  data-gallery-caption="${escapeHtml(photo.caption)}"
+                  aria-label="View larger: ${escapeHtml(photo.caption)}"
+                >
+                  <div class="about-gallery-thumb">
+                    <img src="${photo.src}" alt="${escapeHtml(photo.caption)}" loading="lazy" decoding="async" />
+                  </div>
+                  <div class="about-gallery-caption">
+                    <span>${escapeHtml(photo.caption)}</span>
+                    <span class="about-gallery-zoom">View ↗</span>
+                  </div>
+                </button>
+              `
+              )
+              .join("")}
+          </div>
+        </div>
+      </section>
+
       <!-- 4. How KIU Smart Library Works (#how-it-works) -->
       <section class="about-slate-band" id="how-it-works">
         <div class="container">
@@ -384,6 +443,38 @@ export function renderAboutPage(mount, navigate) {
     el.addEventListener("click", (e) => {
       e.preventDefault();
       navigate(el.getAttribute("data-about-nav"));
+    });
+  });
+
+  mount.querySelectorAll("[data-gallery-src]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const modalMount = document.getElementById("modal-mount");
+      if (!modalMount) return;
+      const src = btn.getAttribute("data-gallery-src") || "";
+      const caption = btn.getAttribute("data-gallery-caption") || "KIU Central Library";
+      modalMount.innerHTML = `
+        <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-label="${escapeHtml(caption)}">
+          <div class="modal-dialog about-lightbox-dialog">
+            <div class="about-lightbox-head">
+              <strong>${escapeHtml(caption)}</strong>
+              <button type="button" class="modal-close" id="modal-close-btn" aria-label="Close">×</button>
+            </div>
+            <img src="${src}" alt="${escapeHtml(caption)}" class="about-lightbox-img" />
+          </div>
+        </div>
+      `;
+      const onKey = (e) => {
+        if (e.key === "Escape") close();
+      };
+      const close = () => {
+        document.removeEventListener("keydown", onKey);
+        modalMount.innerHTML = "";
+      };
+      document.addEventListener("keydown", onKey);
+      modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+      modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => {
+        if (e.target.id === "modal-backdrop") close();
+      });
     });
   });
 

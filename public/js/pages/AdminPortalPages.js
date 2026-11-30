@@ -10,7 +10,12 @@ import {
 import { renderInteractiveMessageCard, wireInteractiveMessageCards } from "../components/MessageCards.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
 import { renderEmptyState, renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
-import { renderAdminCatalogView, renderAdminReportsView, renderManagementDashboardView } from "./ManagementDashboard.js";
+import {
+  renderAdminCatalogView,
+  renderAdminReportsView,
+  renderAdminSuspensionsView,
+  renderManagementDashboardView,
+} from "./ManagementDashboard.js";
 
 function renderRequestBadge(status) {
   const s = String(status || "Received").trim();
@@ -28,7 +33,7 @@ function renderRequestBadge(status) {
 export async function renderAdminManagementPage(mount, navigate) {
   const params = new URLSearchParams(window.location.search);
   const rawView = (params.get("view") || "").trim().toLowerCase();
-  const view = ["catalog", "requests", "messages", "verifications", "reports", "staff"].includes(rawView) ? rawView : "overview";
+  const view = ["catalog", "requests", "messages", "verifications", "suspensions", "reports", "staff"].includes(rawView) ? rawView : "overview";
 
   const metaByView = {
     overview: {
@@ -45,6 +50,12 @@ export async function renderAdminManagementPage(mount, navigate) {
       kicker: "KIU Catalog Administration",
       title: "Catalog Manager",
       actionsHtml: `<button type="button" class="btn btn-gold-gloss btn-sm" id="adm-cat-add-top">+ Add Book / Resource</button>`,
+    },
+    suspensions: {
+      activeKey: "suspensions",
+      kicker: "KIU Governance & Conduct",
+      title: "Suspensions & Appeals",
+      actionsHtml: `<a href="/students" class="btn btn-outline btn-sm" data-view-nav="/students">Student Directory →</a>`,
     },
     reports: {
       activeKey: "reports",
@@ -93,6 +104,8 @@ export async function renderAdminManagementPage(mount, navigate) {
     await renderManagementDashboardView(mount, bodyEl, shell, navigate);
   } else if (view === "catalog") {
     await renderAdminCatalogView(mount, bodyEl, shell);
+  } else if (view === "suspensions") {
+    await renderAdminSuspensionsView(bodyEl, shell, navigate);
   } else if (view === "reports") {
     await renderAdminReportsView(bodyEl, shell, navigate);
   } else if (view === "verifications") {

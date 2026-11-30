@@ -19,32 +19,28 @@ import {
 
 const HERO_SLIDES = [
   {
-    image:
-      "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1800&q=85",
+    image: "/images/library/hero-1.jpeg",
     headline: "Find any book in seconds",
     subtext: "Search books, lecture notes, past papers and e-books from one place.",
     buttonLabel: "Explore Catalog",
     buttonLink: "/books",
   },
   {
-    image:
-      "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1800&q=85",
+    image: "/images/library/hero-2.jpeg",
     headline: "Book online, pick up at the desk",
     subtext: "Request a book from your phone and collect it once staff confirm.",
     buttonLabel: "Check Availability",
     buttonLink: "/books?type=Book",
   },
   {
-    image:
-      "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=1800&q=85",
+    image: "/images/library/Hero-3.jpeg",
     headline: "Notes and past papers, ready to download",
     subtext: "Verified lecture notes and exam papers for every department.",
     buttonLabel: "Browse Papers",
     buttonLink: "/books?type=Papers",
   },
   {
-    image:
-      "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?auto=format&fit=crop&w=1800&q=85",
+    image: "/images/library/Hero-4.jpeg",
     headline: "Never miss a due date",
     subtext: "Track loans and fines in your student portal. 14-day loans, Rs. 50 per day late fee.",
     buttonLabel: "Open My Portal",

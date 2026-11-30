@@ -33,6 +33,7 @@ const DUTY_META = {
       { title: "Issue & Return Desk", desc: "Check out physical volumes to students and process shelf returns cleanly.", href: "/staff-portal?section=borrowings&tab=current" },
       { title: "Overdue Fine Alerts (Rs. 50/day)", desc: "Track overdue loans, compute accrued fines, and send direct Inbox alerts.", href: "/staff-portal?section=borrowings&tab=overdue" },
       { title: "Pickup & Fine Notices", desc: "Send official circulation messages directly to verified student LMS inboxes.", href: "/staff-portal?section=messages" },
+      { title: "Overdue Clearances", desc: "Confirm returned books and paid fees for suspended students or report violations.", href: "/staff-portal?section=clearances" },
     ],
     restrictedNote: "Catalog CRUD, Student Verifications, and Admin Staff Settings are restricted to their respective sections and Super Admin.",
   },
@@ -42,11 +43,12 @@ const DUTY_META = {
     summary: "Maintain KIU physical & digital catalog entries, ISBN/classification metadata, and fulfill missing student book acquisition requests.",
     primaryCtaLabel: "Open Catalog Manager →",
     primaryCtaHref: "/staff-portal?section=catalog",
-    allowedSections: new Set(["overview", "catalog", "requests", "directory", "notices"]),
+    allowedSections: new Set(["overview", "catalog", "requests", "clearances", "directory", "notices"]),
     responsibilities: [
       { title: "Catalog Manager (Add & Edit)", desc: "Add physical textbooks, faculty notes (DOCX), past papers, research briefs, and e-books (PDF).", href: "/staff-portal?section=catalog" },
       { title: "Classification & ISBN Maintenance", desc: "Update academic categories, author metadata, ISBN codes, and shelf availability.", href: "/staff-portal?section=catalog" },
       { title: "Missing Book Requests Queue", desc: "Process student acquisition submissions (Received → Under Processing → Done) with instant notifications.", href: "/staff-portal?section=requests" },
+      { title: "Clearances & Violations", desc: "Submit policy violation reports to Library Administration for review.", href: "/staff-portal?section=clearances" },
     ],
     restrictedNote: "Circulation Borrowing Approvals, Student Verifications, and User Account deletions remain restricted.",
   },
@@ -61,6 +63,7 @@ const DUTY_META = {
       { title: "New Student Verification Queue", desc: "Review pending 2025-KIU-BSxxxx registrations, approve portal access, and dispatch Welcome Inbox notices.", href: "/staff-portal?section=verifications" },
       { title: "Reference & Contact Inquiries", desc: "Respond to reference questions and /about campus desk inquiries submitted by students and guests.", href: "/staff-portal?section=inquiries" },
       { title: "Student Directory & OPAC Support", desc: "Look up student profiles and send OPAC orientation or scholarly reference messages.", href: "/staff-portal?section=directory" },
+      { title: "Overdue Clearances", desc: "Verify overdue book returns & fees for suspended students or report violations to Admin.", href: "/staff-portal?section=clearances" },
     ],
     restrictedNote: "Circulation Borrowing Issue/Returns, Catalog deletions, and Super Admin controls remain restricted.",
   },
@@ -127,7 +130,7 @@ export async function renderStaffPortalPage(mount, navigate) {
     topbarTitle = "Student Directory & Violation Reporting";
     actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
   } else if (rawSection === "clearances") {
-    topbarTitle = "Overdue Return & Fee Clearance Queue";
+    topbarTitle = "Clearances & Violations";
     actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
   } else if (rawSection === "messages") {
     topbarTitle = duty === "Circulation Desk" ? "Pickup & Fine Notices" : "OPAC Support Messaging";
@@ -209,7 +212,7 @@ export async function renderStaffPortalPage(mount, navigate) {
     return;
   }
   if (rawSection === "clearances") {
-    await renderStaffClearancesView(bodyEl, shell);
+    await renderStaffClearancesView(bodyEl, shell, duty);
     return;
   }
   if (rawSection === "notices") {
@@ -252,6 +255,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
       Number(s.activeBorrowings || 0),
       Number(s.overdueBorrowings || 0),
       Number(s.unreadMessages || 0),
+      Number(s.staffClearanceQueue || 0),
     ];
   } else if (duty === "Technical & Cataloging") {
     openTaskCount = Number(s.pendingBookRequests || 0);
@@ -265,9 +269,10 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
       Number(s.totalCatalog || 0),
       Number(s.physicalBooks || 0),
       Number(s.pendingBookRequests || 0),
+      Number(s.pendingViolations || 0),
     ];
   } else {
-    openTaskCount = Number(s.pendingVerifications || 0) + Number(s.inquiriesCount || 0);
+    openTaskCount = Number(s.pendingVerifications || 0) + Number(s.inquiriesCount || 0) + Number(s.staffClearanceQueue || 0);
     const verifiedCount = Math.max(0, Number(s.totalStudents || 0) - Number(s.pendingVerifications || 0));
     kpiCards = [
       { tone: "navy", quiet: Number(s.pendingVerifications || 0) === 0, label: "Pending Verifications", value: s.pendingVerifications || 0, sub: "New student accounts awaiting approval", svg: KPI_SVGS.shield },
@@ -279,6 +284,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
       Number(s.pendingVerifications || 0),
       Number(s.openInquiries || s.inquiriesCount || 0),
       Number(s.totalStudents || 0),
+      Number(s.staffClearanceQueue || 0),
     ];
   }
 
@@ -1133,103 +1139,283 @@ function openReportViolationModal(student, shell) {
   });
 }
 
-async function renderStaffClearancesView(bodyEl, shell) {
-  bodyEl.innerHTML = `<div class="portal-panel-box">${renderSkeletonCards(3)}</div>`;
-  try {
-    const data = await store.listStaffOverdueClearances();
-    if (!document.body.contains(bodyEl)) return;
-    const appeals = data.appeals || [];
-    bodyEl.innerHTML = `
-      <div class="portal-panel-box">
-        <div class="portal-panel-head">
-          <div>
-            <h3>Return &amp; Fee Clearance Queue (Suspended Overdue Accounts)</h3>
-            <p>Verify physical book return and fee payment at the desk so Administration can restore the student's portal access.</p>
+async function renderStaffClearancesView(bodyEl, shell, duty = "Circulation Desk") {
+  const canConfirmClearances = duty === "Circulation Desk" || duty === "Reference & Student Support";
+  let activeTab = canConfirmClearances ? "clearances" : "violations";
+
+  async function loadAndRender() {
+    bodyEl.innerHTML = `<div class="portal-panel-box">${renderSkeletonCards(3)}</div>`;
+    try {
+      const [clearancesRes, studentsRes, reportsRes] = await Promise.all([
+        canConfirmClearances ? store.listStaffOverdueClearances() : Promise.resolve({ appeals: [] }),
+        store.listStudentsAdmin({ page: 1, limit: 150 }),
+        store.listStaffViolationReports(),
+      ]);
+      if (!document.body.contains(bodyEl)) return;
+
+      const appeals = clearancesRes.appeals || [];
+      const students = studentsRes.students || [];
+      const reports = reportsRes.reports || [];
+
+      const clearancesTabHtml = !canConfirmClearances
+        ? `<div class="portal-panel-box"><div class="alert alert-warning">Overdue return &amp; fee clearance verification is restricted to Circulation Desk and Reference &amp; Student Support staff. Use the <strong>Report Student Violation</strong> tab to report conduct issues to Admin.</div></div>`
+        : `
+          <div class="portal-panel-box">
+            <div class="portal-panel-head">
+              <div>
+                <h3>Overdue Return Clearances</h3>
+                <p>Verify physical book return and fee payment at the desk so Administration can restore the student's portal access.</p>
+              </div>
+            </div>
+            ${
+              !appeals.length
+                ? renderEmptyState({
+                    icon: "shield",
+                    title: "No pending overdue clearance requests",
+                    message: "Suspended overdue students who submit return and fee clearance notices will appear here.",
+                  })
+                : `<div class="lms-table-wrap br-table-shell">
+                    <table class="lms-table">
+                      <thead>
+                        <tr>
+                          <th>Student</th>
+                          <th>Overdue Books &amp; Payable</th>
+                          <th>Student Note</th>
+                          <th>Staff Verification</th>
+                          <th style="text-align:right;">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${appeals
+                          .map((a) => {
+                            const verified = Number(a.staff_approved || 0) === 1;
+                            const loans = a.overdueLoans || [];
+                            const loansSummary = loans.length
+                              ? loans
+                                  .map(
+                                    (l) =>
+                                      `<div><strong>${escapeHtml(l.bookTitle || l.bookId)}</strong> (${Number(l.daysOverdue || 0)}d · Rs. ${Number(l.overdueFine || 0) + Number(l.extraFee || 0)})</div>`
+                                  )
+                                  .join("")
+                              : `<span style="color:var(--text-muted);">No active overdue items left</span>`;
+                            return `
+                              <tr>
+                                <td>
+                                  <div class="lms-book-cell">
+                                    <strong>${escapeHtml(a.studentName)}</strong>
+                                    <span class="stu-id-badge">${escapeHtml(a.studentCode || a.student_id)}</span>
+                                  </div>
+                                </td>
+                                <td style="font-size:0.82rem;">${loansSummary}</td>
+                                <td style="max-width:220px; font-size:0.82rem;">${escapeHtml(a.student_note || "—")}</td>
+                                <td>
+                                  ${
+                                    verified
+                                      ? `<span class="status-badge status-available">Confirmed by ${escapeHtml(a.staff_approved_by || "Staff")} ✓</span>`
+                                      : `<span class="status-badge status-pending-approval">Awaiting Desk Confirmation</span>`
+                                  }
+                                </td>
+                                <td style="text-align:right; white-space:nowrap;">
+                                  ${
+                                    verified
+                                      ? `<span style="font-size:0.8rem; color:var(--text-muted);">Forwarded to Admin</span>`
+                                      : `<button type="button" class="admin-row-btn is-teal" data-stf-confirm-clr="${escapeHtml(a.id)}">✓ Confirm Book &amp; Fees Received</button>`
+                                  }
+                                </td>
+                              </tr>
+                            `;
+                          })
+                          .join("")}
+                      </tbody>
+                    </table>
+                  </div>`
+            }
+          </div>
+        `;
+
+      const violationsTabHtml = `
+        <div class="portal-overview-stack">
+          <div class="portal-panel-box">
+            <div class="portal-panel-head">
+              <div>
+                <h3>Report Student Violation to Admin</h3>
+                <p>Staff can escalate library conduct or rule violations to Administration. Only Admin can suspend student portals.</p>
+              </div>
+            </div>
+            <form id="stf-inline-vr-form" novalidate>
+              <div id="stf-inline-vr-err" class="alert alert-error auth-compact-alert" hidden></div>
+              <div class="auth-grid-2">
+                <div class="form-group">
+                  <label class="form-label" for="sivr-student">Select Student *</label>
+                  <select id="sivr-student" name="studentId" class="form-select" required>
+                    <option value="">Choose registered student...</option>
+                    ${students
+                      .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fullName)} (${escapeHtml(s.studentId || s.id)})</option>`)
+                      .join("")}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sivr-reason">Violation Category *</label>
+                  <select id="sivr-reason" name="reason" class="form-select">
+                    <option value="Book Damage or Defacement">Book Damage or Defacement</option>
+                    <option value="Reading Room Misconduct">Reading Room Misconduct</option>
+                    <option value="Unauthorized Book Removal">Unauthorized Book Removal</option>
+                    <option value="Repeated Policy Non-Compliance">Repeated Policy Non-Compliance</option>
+                    <option value="Other Library Rule Violation">Other Library Rule Violation</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sivr-details">Detailed Incident Description *</label>
+                <textarea id="sivr-details" name="details" class="form-input" rows="3" required placeholder="Describe what occurred, date/time, and any affected library books..."></textarea>
+              </div>
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary btn-sm" id="sivr-submit">Submit Violation Report to Admin</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="portal-panel-box">
+            <div class="portal-panel-head">
+              <div>
+                <h3>Submitted Violation Reports Status</h3>
+                <p>Read-only audit log of violation reports escalated to Library Administration.</p>
+              </div>
+            </div>
+            ${
+              !reports.length
+                ? renderEmptyState({
+                    icon: "shield",
+                    title: "No violation reports submitted yet",
+                    message: "Reports submitted above appear here with live Admin review statuses.",
+                  })
+                : `<div class="lms-table-wrap br-table-shell">
+                    <table class="lms-table">
+                      <thead>
+                        <tr>
+                          <th>Student</th>
+                          <th>Violation Category &amp; Details</th>
+                          <th>Reported By</th>
+                          <th>Date</th>
+                          <th>Admin Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${reports
+                          .map((r) => {
+                            const stLabel = r.status === "Suspended" ? "Suspended by Admin" : r.status || "Pending Review";
+                            const stCls =
+                              r.status === "Suspended"
+                                ? "status-overdue"
+                                : r.status === "Dismissed"
+                                ? "status-inactive"
+                                : "status-pending-approval";
+                            return `
+                              <tr>
+                                <td>
+                                  <div class="lms-book-cell">
+                                    <strong>${escapeHtml(r.studentName || r.student_id)}</strong>
+                                    <span class="stu-id-badge">${escapeHtml(r.studentCode || r.student_id)}</span>
+                                  </div>
+                                </td>
+                                <td style="max-width:300px;">
+                                  <strong>${escapeHtml(r.reason)}</strong>
+                                  <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.details || "—")}</div>
+                                </td>
+                                <td>${escapeHtml(r.reported_by_name || "Library Staff")}</td>
+                                <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.created_at))}</td>
+                                <td><span class="status-badge ${stCls}">${escapeHtml(stLabel)}</span></td>
+                              </tr>
+                            `;
+                          })
+                          .join("")}
+                      </tbody>
+                    </table>
+                  </div>`
+            }
           </div>
         </div>
-        ${
-          !appeals.length
-            ? renderEmptyState({
-                icon: "shield",
-                title: "No pending overdue clearance requests",
-                message: "Suspended overdue students who submit return and fee clearance notices will appear here.",
-              })
-            : `<div class="lms-table-wrap br-table-shell">
-                <table class="lms-table">
-                  <thead>
-                    <tr>
-                      <th>Student</th>
-                      <th>Overdue Books &amp; Payable</th>
-                      <th>Student Note</th>
-                      <th>Staff Verification</th>
-                      <th style="text-align:right;">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${appeals
-                      .map((a) => {
-                        const verified = Number(a.staff_approved || 0) === 1;
-                        const loans = a.overdueLoans || [];
-                        const loansSummary = loans.length
-                          ? loans
-                              .map(
-                                (l) =>
-                                  `<div><strong>${escapeHtml(l.bookTitle || l.bookId)}</strong> (${Number(l.daysOverdue || 0)}d · Rs. ${Number(l.overdueFine || 0) + Number(l.extraFee || 0)})</div>`
-                              )
-                              .join("")
-                          : `<span style="color:var(--text-muted);">No active overdue items left</span>`;
-                        return `
-                          <tr>
-                            <td>
-                              <div class="lms-book-cell">
-                                <strong>${escapeHtml(a.studentName)}</strong>
-                                <span class="stu-id-badge">${escapeHtml(a.studentCode || a.student_id)}</span>
-                              </div>
-                            </td>
-                            <td style="font-size:0.82rem;">${loansSummary}</td>
-                            <td style="max-width:220px; font-size:0.82rem;">${escapeHtml(a.student_note || "—")}</td>
-                            <td>
-                              ${
-                                verified
-                                  ? `<span class="status-badge status-available">Confirmed by ${escapeHtml(a.staff_approved_by || "Staff")} ✓</span>`
-                                  : `<span class="status-badge status-pending-approval">Awaiting Desk Confirmation</span>`
-                              }
-                            </td>
-                            <td style="text-align:right; white-space:nowrap;">
-                              ${
-                                verified
-                                  ? `<span style="font-size:0.8rem; color:var(--text-muted);">Awaiting Admin Restore</span>`
-                                  : `<button type="button" class="admin-row-btn is-teal" data-stf-confirm-clr="${escapeHtml(a.id)}">✓ Confirm Book &amp; Fees Received</button>`
-                              }
-                            </td>
-                          </tr>
-                        `;
-                      })
-                      .join("")}
-                  </tbody>
-                </table>
-              </div>`
-        }
-      </div>
-    `;
+      `;
 
-    bodyEl.querySelectorAll("[data-stf-confirm-clr]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const aid = btn.getAttribute("data-stf-confirm-clr");
-        btn.disabled = true;
-        btn.textContent = "Confirming...";
+      bodyEl.innerHTML = `
+        <div class="stu-overview-workspace-head" style="margin-bottom:16px;">
+          <div class="stu-overview-tabs" role="tablist" aria-label="Clearances and Violations Tabs">
+            <button type="button" class="stu-overview-tab ${activeTab === "clearances" ? "is-active" : ""}" data-stf-cv-tab="clearances">
+              <span>Overdue Return Clearances</span>
+              <span class="stu-overview-tab-count">${appeals.length}</span>
+            </button>
+            <button type="button" class="stu-overview-tab ${activeTab === "violations" ? "is-active" : ""}" data-stf-cv-tab="violations">
+              <span>Report Student Violation</span>
+              <span class="stu-overview-tab-count">${reports.length}</span>
+            </button>
+          </div>
+        </div>
+        ${activeTab === "violations" ? violationsTabHtml : clearancesTabHtml}
+      `;
+
+      bodyEl.querySelectorAll("[data-stf-cv-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeTab = btn.getAttribute("data-stf-cv-tab") || "clearances";
+          loadAndRender();
+        });
+      });
+
+      bodyEl.querySelectorAll("[data-stf-confirm-clr]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const aid = btn.getAttribute("data-stf-confirm-clr");
+          btn.disabled = true;
+          btn.textContent = "Confirming...";
+          try {
+            await store.confirmStaffOverdueClearance(aid);
+            showToast("Book return and fee payment confirmed. Admin can now restore portal access.");
+            await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "✓ Confirm Book & Fees Received";
+            showToast(err.message || "Could not confirm clearance.");
+          }
+        });
+      });
+
+      bodyEl.querySelector("#stf-inline-vr-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const errEl = bodyEl.querySelector("#stf-inline-vr-err");
+        const btn = bodyEl.querySelector("#sivr-submit");
+        if (errEl) errEl.hidden = true;
+        const studentId = form.studentId.value;
+        const reason = form.reason.value.trim();
+        const details = form.details.value.trim();
+        if (!studentId || !details) {
+          if (errEl) {
+            errEl.textContent = "Please select a student and describe the violation.";
+            errEl.hidden = false;
+          }
+          return;
+        }
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Submitting...";
+        }
         try {
-          await store.confirmStaffOverdueClearance(aid);
-          showToast("Book return and fee payment confirmed. Admin can now restore portal access.");
-          await Promise.all([renderStaffClearancesView(bodyEl, shell), shell?.refreshCounts?.()]);
+          await store.createViolationReport({ studentId, reason, details });
+          showToast("Violation report submitted to Admin.");
+          await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
         } catch (err) {
-          btn.disabled = false;
-          btn.textContent = "✓ Confirm Book & Fees Received";
-          showToast(err.message || "Could not confirm clearance.");
+          if (errEl) {
+            errEl.textContent = err.message || "Could not submit report.";
+            errEl.hidden = false;
+          }
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Submit Violation Report to Admin";
+          }
         }
       });
-    });
-  } catch (err) {
-    bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load clearance queue.")}</div></div>`;
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load clearances & violations.")}</div></div>`;
+    }
   }
+
+  await loadAndRender();
 }

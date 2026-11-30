@@ -1098,9 +1098,17 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
               <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.dueDate))}</td>
               <td>
                 <span class="status-badge status-overdue kiu-date-cell">Overdue · ${overDays}d · Rs. ${estFine.toLocaleString("en-US")}</span>
+                ${overDays > 5 ? `<div style="font-size:0.74rem; color:#b91c1c; font-weight:700; margin-top:3px;">Exceeds 5-day hold limit</div>` : ""}
               </td>
               <td style="text-align:right;">
                 <div class="admin-action-cluster">
+                  ${
+                    store.user?.role === "admin"
+                      ? r.studentSuspensionStatus === "Suspended"
+                        ? `<span class="status-badge status-overdue">Suspended</span>`
+                        : `<button type="button" class="admin-row-btn is-danger" data-br-suspend="${escapeHtml(r.id)}">Suspend Portal</button>`
+                      : ""
+                  }
                   <button type="button" class="admin-row-btn is-danger" data-br-fine-msg="${escapeHtml(r.id)}">⚠ Fine Notice</button>
                   <button type="button" class="admin-row-btn is-gold" data-br-due-msg="${escapeHtml(r.id)}">✉ Due Reminder</button>
                   <button type="button" class="admin-row-btn is-teal" data-br-return="${escapeHtml(r.id)}">Return</button>
@@ -1252,6 +1260,73 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
             defaultBody: `Your borrowed book "${rec.bookTitle || rec.bookId}" (Due: ${rec.dueDate}) is ${overDays} ${overDays === 1 ? "day" : "days"} overdue. A fine of Rs. ${fineVal} (Rs. 50/day) applies until returned.`,
             defaultFine: fineVal,
             title: "Send Overdue + Fine Notice",
+          });
+        });
+      });
+
+      tbody.querySelectorAll("[data-br-suspend]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const rec = recMap.get(btn.getAttribute("data-br-suspend"));
+          if (!rec) return;
+          const modalMount = document.getElementById("modal-mount");
+          if (!modalMount) return;
+          const overDays = Math.max(1, Number(rec.daysOverdue || 1));
+          const fineVal = overDays * 50;
+          const defaultReason = `Overdue loan (${overDays} days overdue, Rs. ${fineVal} fine) for "${rec.bookTitle || rec.bookId}".`;
+          modalMount.innerHTML = `
+            <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="br-susp-title">
+              <div class="modal-dialog br-modal-dialog" style="max-width:500px;">
+                <div class="br-modal-gold-strip" aria-hidden="true"></div>
+                <div class="br-modal-navy-head">
+                  <div>
+                    <span class="br-modal-kicker">Admin Overdue Account Hold</span>
+                    <h2 id="br-susp-title">Suspend Student Portal</h2>
+                  </div>
+                  <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+                </div>
+                <form id="br-susp-form" style="padding:20px 24px;" novalidate>
+                  <div id="br-susp-err" class="alert alert-error auth-compact-alert" hidden></div>
+                  <p style="margin:0 0 12px; font-size:0.88rem; color:var(--text-muted);">
+                    Suspend <strong>${escapeHtml(rec.studentName || rec.studentId)}</strong> (<code>${escapeHtml(rec.studentId)}</code>) until book return &amp; fee clearance.
+                  </p>
+                  <div class="form-group">
+                    <label class="form-label" for="br-susp-reason">Official Suspension Reason *</label>
+                    <textarea id="br-susp-reason" name="reason" class="form-input" rows="3" required>${escapeHtml(defaultReason)}</textarea>
+                  </div>
+                  <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                    <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="br-susp-submit">Confirm Overdue Suspension</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          `;
+          const close = () => { modalMount.innerHTML = ""; };
+          modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+          modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+          modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") close(); });
+          modalMount.querySelector("#br-susp-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const errEl = modalMount.querySelector("#br-susp-err");
+            const submitBtn = modalMount.querySelector("#br-susp-submit");
+            const reason = e.target.reason.value.trim();
+            if (!reason) {
+              if (errEl) { errEl.textContent = "Suspension reason is required."; errEl.hidden = false; }
+              return;
+            }
+            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Suspending..."; }
+            try {
+              await store.suspendStudentAdmin(rec.studentUserId || rec.studentId, {
+                suspensionType: "overdue",
+                reason,
+              });
+              close();
+              showToast(`Suspended ${rec.studentName || rec.studentId}'s portal.`);
+              await Promise.all([loadBorrowings(), shell?.refreshCounts?.()]);
+            } catch (err) {
+              if (errEl) { errEl.textContent = err.message || "Could not suspend student."; errEl.hidden = false; }
+              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Confirm Overdue Suspension"; }
+            }
           });
         });
       });

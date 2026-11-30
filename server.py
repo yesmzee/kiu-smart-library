@@ -880,7 +880,7 @@ def api_delete_user(user_id: str) -> Response:
 
 @app.get("/api/admin/students")
 def api_admin_list_students() -> Response:
-    _, auth_err = _require_duty("Reference & Student Support", "Circulation Desk")
+    _, auth_err = _require_staff()
     if auth_err:
         return auth_err
     page_raw = request.args.get("page") or "1"
@@ -1408,6 +1408,14 @@ def api_submit_student_appeal() -> Response:
         return _json_response({"appeal": appeal}, 201)
     except ValueError as exc:
         return _json_response({"error": str(exc)}, 400)
+
+
+@app.get("/api/staff/violation-reports")
+def api_list_staff_violation_reports() -> Response:
+    _, auth_err = _require_staff()
+    if auth_err:
+        return auth_err
+    return _json_response({"reports": db.list_violation_reports_admin(request.args.get("status"))})
 
 
 @app.post("/api/staff/violation-reports")

@@ -663,6 +663,15 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
               <strong class="mgmt-q-num" id="mgmt-q-unread">${s.unreadMessages || 0}</strong>
               <small>Messages &amp; inquiries</small>
             </button>
+
+            <button type="button" class="mgmt-queue-tile is-crimson" data-mgmt-jump="/management?view=suspensions">
+              <span class="mgmt-q-tile-top">
+                <span class="mgmt-q-label">Suspensions &amp; Appeals</span>
+                <span class="mgmt-q-arrow">→</span>
+              </span>
+              <strong class="mgmt-q-num" id="mgmt-q-suspensions">${Number(s.suspensionsAttentionCount || 0)}</strong>
+              <small>Appeals, violations &amp; &gt;5d holds</small>
+            </button>
           </div>
         </section>
 
@@ -1791,4 +1800,571 @@ export async function renderAdminReportsView(bodyEl, shell, navigate) {
   } catch (err) {
     bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load reports.")}</div></div>`;
   }
+}
+
+export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initialTab = "appeals") {
+  let activeTab = initialTab;
+
+  async function loadAndRender() {
+    bodyEl.innerHTML = renderSkeletonWorkspace();
+    try {
+      const [studentsRes, violationsRes, appealsRes] = await Promise.all([
+        store.listStudentsAdmin({ page: 1, limit: 150 }),
+        store.listViolationReportsAdmin(),
+        store.listAppealsAdmin(),
+      ]);
+      if (!document.body.contains(bodyEl)) return;
+
+      const allStudents = studentsRes.students || [];
+      const suspendedStudents = allStudents.filter((s) => s.suspension_status === "Suspended");
+      const overdueHoldCandidates = allStudents.filter(
+        (s) => Number(s.maxOverdueDays || 0) > 5 && s.suspension_status !== "Suspended"
+      );
+      const nonSuspendedStudents = allStudents.filter((s) => s.suspension_status !== "Suspended");
+      const violationReports = violationsRes.reports || [];
+      const appeals = appealsRes.appeals || [];
+
+      const pendingAppealsCount = appeals.filter((a) => a.admin_status === "Pending").length;
+      const pendingViolationsCount = violationReports.filter((v) => v.status === "Pending Review").length;
+
+      const openSuspendModal = ({ studentId, studentName, studentCode, defaultType = "violation", defaultReason = "", reportId = "" }) => {
+        const modalMount = document.getElementById("modal-mount");
+        if (!modalMount) return;
+        modalMount.innerHTML = `
+          <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-sp-title">
+            <div class="modal-dialog br-modal-dialog" style="max-width:520px;">
+              <div class="br-modal-gold-strip" aria-hidden="true"></div>
+              <div class="br-modal-navy-head">
+                <div>
+                  <span class="br-modal-kicker">Admin Portal Governance</span>
+                  <h2 id="adm-sp-title">Suspend Student Portal</h2>
+                </div>
+                <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+              </div>
+              <form id="adm-sp-form" style="padding:20px 24px;" novalidate>
+                <div id="adm-sp-err" class="alert alert-error auth-compact-alert" hidden></div>
+                <p style="margin:0 0 12px; font-size:0.88rem; color:var(--text-muted);">
+                  Suspending <strong>${escapeHtml(studentName)}</strong> (<code>${escapeHtml(studentCode || studentId)}</code>) blocks catalog borrowing and displays this reason on their portal.
+                </p>
+                <div class="form-group">
+                  <label class="form-label" for="asp-type">Suspension Type *</label>
+                  <select id="asp-type" name="suspensionType" class="form-select">
+                    <option value="overdue" ${defaultType === "overdue" ? "selected" : ""}>Overdue Account Hold (&gt;5 days overdue)</option>
+                    <option value="violation" ${defaultType === "violation" ? "selected" : ""}>Policy Violation Suspension</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="asp-reason">Official Suspension Reason *</label>
+                  <textarea id="asp-reason" name="reason" class="form-input" rows="3" required placeholder="Enter official reason shown to student...">${escapeHtml(defaultReason)}</textarea>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                  <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+                  <button type="submit" class="btn btn-primary" id="asp-submit">Confirm Suspension</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+        const close = () => { modalMount.innerHTML = ""; };
+        modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+        modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+        modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") close(); });
+        modalMount.querySelector("#adm-sp-form")?.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const form = e.target;
+          const errEl = modalMount.querySelector("#adm-sp-err");
+          const btn = modalMount.querySelector("#asp-submit");
+          const reason = form.reason.value.trim();
+          if (!reason) {
+            if (errEl) { errEl.textContent = "Official suspension reason is required."; errEl.hidden = false; }
+            return;
+          }
+          if (btn) { btn.disabled = true; btn.textContent = "Suspending..."; }
+          try {
+            await store.suspendStudentAdmin(studentId, {
+              suspensionType: form.suspensionType.value,
+              reason,
+              reportId: reportId || undefined,
+            });
+            close();
+            showToast(`Suspended ${studentName}'s Student Portal.`);
+            await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+          } catch (err) {
+            if (errEl) { errEl.textContent = err.message || "Could not suspend student."; errEl.hidden = false; }
+            if (btn) { btn.disabled = false; btn.textContent = "Confirm Suspension"; }
+          }
+        });
+      };
+
+      const openRejectModal = (appeal) => {
+        const modalMount = document.getElementById("modal-mount");
+        if (!modalMount) return;
+        modalMount.innerHTML = `
+          <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-rja-title">
+            <div class="modal-dialog br-modal-dialog" style="max-width:480px;">
+              <div class="br-modal-gold-strip" aria-hidden="true"></div>
+              <div class="br-modal-navy-head">
+                <div>
+                  <span class="br-modal-kicker">Appeal Review</span>
+                  <h2 id="adm-rja-title">Reject Reactivation Appeal</h2>
+                </div>
+                <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+              </div>
+              <form id="adm-rja-form" style="padding:20px 24px;" novalidate>
+                <div class="form-group">
+                  <label class="form-label" for="arja-note">Feedback Note for Student *</label>
+                  <textarea id="arja-note" name="note" class="form-input" rows="3" required placeholder="Explain what the student must revise or re-upload..."></textarea>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                  <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+                  <button type="submit" class="btn btn-primary" id="arja-submit">Reject Appeal</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+        const close = () => { modalMount.innerHTML = ""; };
+        modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+        modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+        modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") close(); });
+        modalMount.querySelector("#adm-rja-form")?.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const note = e.target.note.value.trim();
+          await store.resolveAppealAdmin(appeal.id, "reject", note);
+          close();
+          showToast("Appeal rejected with feedback.");
+          await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+        });
+      };
+
+      const appealsTabHtml = `
+        <div class="portal-panel-box">
+          <div class="portal-panel-head">
+            <div>
+              <h3>Suspended Accounts &amp; Appeals</h3>
+              <p>Review HOD-signed apology uploads for violation holds and Staff-verified clearances for overdue holds.</p>
+            </div>
+          </div>
+          ${
+            !appeals.length && !suspendedStudents.length
+              ? renderEmptyState({
+                  icon: "shield",
+                  title: "No suspended accounts or pending appeals",
+                  message: "Suspended students and reactivation appeals appear here.",
+                })
+              : `
+                ${
+                  appeals.length
+                    ? `<div class="lms-table-wrap br-table-shell" style="margin-bottom:18px;">
+                        <table class="lms-table">
+                          <thead>
+                            <tr>
+                              <th>Student</th>
+                              <th>Suspension &amp; Appeal Details</th>
+                              <th>Gate Status</th>
+                              <th style="text-align:right;">Admin Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${appeals
+                              .map((a) => {
+                                const isOverdue = a.appeal_type === "overdue_clearance";
+                                const staffOk = Number(a.staff_approved || 0) === 1;
+                                const isPending = a.admin_status === "Pending";
+                                return `
+                                  <tr>
+                                    <td>
+                                      <div class="lms-book-cell">
+                                        <strong>${escapeHtml(a.studentName)}</strong>
+                                        <span class="stu-id-badge">${escapeHtml(a.studentCode || a.student_id)}</span>
+                                      </div>
+                                    </td>
+                                    <td style="max-width:300px;">
+                                      <span class="status-badge ${isOverdue ? "status-due-soon" : "status-overdue"}">${isOverdue ? "Overdue" : "Violation"}</span>
+                                      <span class="kiu-date-cell" style="font-size:0.78rem; color:var(--text-muted); margin-left:6px;">${escapeHtml(formatDisplayDate(a.created_at))}</span>
+                                      <div style="font-size:0.8rem; color:var(--text-main); margin-top:4px;">${escapeHtml(a.suspensionReason || "—")}</div>
+                                      ${a.student_note ? `<div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">Note: ${escapeHtml(a.student_note)}</div>` : ""}
+                                      ${
+                                        !isOverdue && a.hasFile
+                                          ? `<div style="margin-top:6px;"><button type="button" class="admin-row-btn" data-sp-download="${escapeHtml(a.id)}" data-sp-fname="${escapeHtml(a.file_name || "apology-file")}">View / Download HOD Apology (${escapeHtml(a.file_name || "file")})</button></div>`
+                                          : ""
+                                      }
+                                    </td>
+                                    <td>
+                                      ${
+                                        !isPending
+                                          ? `<span class="status-badge ${a.admin_status === "Approved" ? "status-available" : "status-overdue"}">${escapeHtml(a.admin_status)}</span>`
+                                          : isOverdue
+                                          ? staffOk
+                                            ? `<span class="status-badge status-available">✓ Staff Verified Return &amp; Fees</span>`
+                                            : `<span class="status-badge status-pending-approval">Awaiting Staff Clearance</span>`
+                                          : `<span class="status-badge status-pending-approval">Pending Admin Review</span>`
+                                      }
+                                    </td>
+                                    <td style="text-align:right; white-space:nowrap;">
+                                      ${
+                                        !isPending
+                                          ? `<span style="font-size:0.8rem; color:var(--text-muted);">Processed</span>`
+                                          : `<div class="admin-action-cluster">
+                                              ${
+                                                isOverdue && !staffOk
+                                                  ? `<button type="button" class="admin-row-btn" disabled title="Staff must confirm book return and fee payment first">Restore Portal Access (Locked)</button>`
+                                                  : `<button type="button" class="admin-row-btn is-teal" data-sp-approve="${escapeHtml(a.id)}">${isOverdue ? "Restore Portal Access" : "Approve &amp; Restore Access"}</button>`
+                                              }
+                                              <button type="button" class="admin-row-btn is-danger" data-sp-reject="${escapeHtml(a.id)}">Reject Appeal</button>
+                                            </div>`
+                                      }
+                                    </td>
+                                  </tr>
+                                `;
+                              })
+                              .join("")}
+                          </tbody>
+                        </table>
+                      </div>`
+                    : ""
+                }
+                ${
+                  suspendedStudents.length
+                    ? `<h4 style="margin:8px 0 10px; font-size:0.95rem;">Currently Suspended Student Accounts (${suspendedStudents.length})</h4>
+                       <div class="lms-table-wrap br-table-shell">
+                        <table class="lms-table">
+                          <thead>
+                            <tr>
+                              <th>Student</th>
+                              <th>Type &amp; Date</th>
+                              <th>Reason</th>
+                              <th style="text-align:right;">Direct Control</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            ${suspendedStudents
+                              .map(
+                                (stu) => `
+                                <tr>
+                                  <td>
+                                    <div class="lms-book-cell">
+                                      <strong>${escapeHtml(stu.fullName)}</strong>
+                                      <span class="stu-id-badge">${escapeHtml(stu.studentId || stu.id)}</span>
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span class="status-badge ${stu.suspension_type === "overdue" ? "status-due-soon" : "status-overdue"}">${escapeHtml(stu.suspension_type === "overdue" ? "Suspended · Overdue" : "Suspended · Violation")}</span>
+                                    <div class="kiu-date-cell" style="font-size:0.78rem; color:var(--text-muted); margin-top:3px;">${escapeHtml(formatDisplayDate(stu.suspended_at))}</div>
+                                  </td>
+                                  <td style="max-width:300px; font-size:0.82rem;">${escapeHtml(stu.suspension_reason || "—")}</td>
+                                  <td style="text-align:right;">
+                                    <button type="button" class="admin-row-btn is-teal" data-sp-restore="${escapeHtml(stu.id)}">Restore Portal Access</button>
+                                  </td>
+                                </tr>
+                              `
+                              )
+                              .join("")}
+                          </tbody>
+                        </table>
+                      </div>`
+                    : ""
+                }
+              `
+          }
+        </div>
+      `;
+
+      const violationsTabHtml = `
+        <div class="portal-panel-box">
+          <div class="portal-panel-head">
+            <div>
+              <h3>Staff Violation Reports</h3>
+              <p>Review conduct and rule violation reports submitted by Library Staff.</p>
+            </div>
+          </div>
+          ${
+            !violationReports.length
+              ? renderEmptyState({
+                  icon: "shield",
+                  title: "No staff violation reports",
+                  message: "Reports escalated from the Staff Portal will appear here.",
+                })
+              : `<div class="lms-table-wrap br-table-shell">
+                  <table class="lms-table">
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Violation Details &amp; Reporter</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th style="text-align:right;">Admin Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${violationReports
+                        .map(
+                          (vr) => `
+                          <tr>
+                            <td>
+                              <div class="lms-book-cell">
+                                <strong>${escapeHtml(vr.studentName || vr.student_id)}</strong>
+                                <span class="stu-id-badge">${escapeHtml(vr.studentCode || vr.student_id)}</span>
+                              </div>
+                            </td>
+                            <td style="max-width:300px;">
+                              <strong>${escapeHtml(vr.reason)}</strong>
+                              <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(vr.details || "—")} · By ${escapeHtml(vr.reported_by_name || "Staff")}</div>
+                            </td>
+                            <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(vr.created_at))}</td>
+                            <td><span class="status-badge ${vr.status === "Pending Review" ? "status-pending-approval" : vr.status === "Suspended" ? "status-overdue" : "status-inactive"}">${escapeHtml(vr.status)}</span></td>
+                            <td style="text-align:right; white-space:nowrap;">
+                              ${
+                                vr.status === "Pending Review"
+                                  ? `<div class="admin-action-cluster">
+                                      <button type="button" class="admin-row-btn is-danger" data-sp-vr-suspend="${escapeHtml(vr.id)}">Suspend Student</button>
+                                      <button type="button" class="admin-row-btn" data-sp-vr-dismiss="${escapeHtml(vr.id)}">Dismiss Report</button>
+                                    </div>`
+                                  : `<span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(vr.status)}</span>`
+                              }
+                            </td>
+                          </tr>
+                        `
+                        )
+                        .join("")}
+                    </tbody>
+                  </table>
+                </div>`
+          }
+        </div>
+      `;
+
+      const eligibleTabHtml = `
+        <div class="portal-panel-box">
+          <div class="portal-panel-head">
+            <div>
+              <h3>Overdue Eligible (&gt; 5 Days) &amp; Direct Suspension</h3>
+              <p>Suspend accounts with overdue loans exceeding 5 days or select any student directly with a valid reason.</p>
+            </div>
+          </div>
+          ${
+            !overdueHoldCandidates.length
+              ? renderEmptyState({
+                  icon: "shield",
+                  title: "No students exceeding 5 overdue days",
+                  message: "Students whose active overdue loans exceed 5 days appear here automatically.",
+                })
+              : `<div class="lms-table-wrap br-table-shell" style="margin-bottom:20px;">
+                  <table class="lms-table">
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Overdue Summary</th>
+                        <th style="text-align:right;">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${overdueHoldCandidates
+                        .map(
+                          (stu) => `
+                          <tr>
+                            <td>
+                              <div class="lms-book-cell">
+                                <strong>${escapeHtml(stu.fullName)}</strong>
+                                <span class="stu-id-badge">${escapeHtml(stu.studentId || stu.id)}</span>
+                              </div>
+                            </td>
+                            <td>${Number(stu.maxOverdueDays || 0)} days overdue · Fine Rs. ${Number(stu.overdueFineTotal || 0).toLocaleString("en-US")}${Number(stu.extraFeeTotal || 0) > 0 ? ` + Extra Rs. ${Number(stu.extraFeeTotal).toLocaleString("en-US")}` : ""}</td>
+                            <td style="text-align:right;">
+                              <button type="button" class="admin-row-btn is-danger" data-sp-ov-suspend="${escapeHtml(stu.id)}">Suspend Portal</button>
+                            </td>
+                          </tr>
+                        `
+                        )
+                        .join("")}
+                    </tbody>
+                  </table>
+                </div>`
+          }
+
+          <div class="portal-panel-box" style="margin-top:16px; border:1px solid var(--border-color);">
+            <h4 style="margin:0 0 10px;">Suspend Any Registered Student Directly</h4>
+            <form id="adm-direct-susp-form" class="mgmt-cat-filters" style="grid-template-columns:1.2fr 1fr 1.6fr auto; align-items:end;">
+              <div>
+                <label class="form-label" for="ads-student">Student</label>
+                <select id="ads-student" name="studentId" class="form-select" required>
+                  <option value="">Select student...</option>
+                  ${nonSuspendedStudents
+                    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fullName)} (${escapeHtml(s.studentId || s.id)})</option>`)
+                    .join("")}
+                </select>
+              </div>
+              <div>
+                <label class="form-label" for="ads-type">Suspension Type</label>
+                <select id="ads-type" name="suspensionType" class="form-select">
+                  <option value="overdue">Overdue Account Hold</option>
+                  <option value="violation">Policy Violation</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label" for="ads-reason">Official Reason *</label>
+                <input id="ads-reason" name="reason" type="text" class="form-input" placeholder="Enter mandatory reason..." required />
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Suspend Student</button>
+            </form>
+          </div>
+        </div>
+      `;
+
+      bodyEl.innerHTML = `
+        <div class="stu-overview-workspace-head" style="margin-bottom:16px;">
+          <div class="stu-overview-tabs" role="tablist" aria-label="Suspensions and Appeals Tabs">
+            <button type="button" class="stu-overview-tab ${activeTab === "appeals" ? "is-active" : ""}" data-sp-tab="appeals">
+              <span>Suspended Accounts &amp; Appeals</span>
+              <span class="stu-overview-tab-count">${pendingAppealsCount}</span>
+            </button>
+            <button type="button" class="stu-overview-tab ${activeTab === "violations" ? "is-active" : ""}" data-sp-tab="violations">
+              <span>Staff Violation Reports</span>
+              <span class="stu-overview-tab-count">${pendingViolationsCount}</span>
+            </button>
+            <button type="button" class="stu-overview-tab ${activeTab === "eligible" ? "is-active" : ""}" data-sp-tab="eligible">
+              <span>Overdue Eligible (&gt; 5 Days)</span>
+              <span class="stu-overview-tab-count">${overdueHoldCandidates.length}</span>
+            </button>
+          </div>
+          <a href="/management?view=reports" class="btn btn-outline btn-sm" data-sp-nav="/management?view=reports">CSV Reports &amp; Exports →</a>
+        </div>
+        <div id="adm-sp-tab-panel">
+          ${activeTab === "violations" ? violationsTabHtml : activeTab === "eligible" ? eligibleTabHtml : appealsTabHtml}
+        </div>
+      `;
+
+      bodyEl.querySelectorAll("[data-sp-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeTab = btn.getAttribute("data-sp-tab") || "appeals";
+          loadAndRender();
+        });
+      });
+
+      bodyEl.querySelectorAll("[data-sp-nav]").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          e.preventDefault();
+          navigate(el.getAttribute("data-sp-nav"));
+        });
+      });
+
+      bodyEl.querySelectorAll("[data-sp-download]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await store.downloadAppealFile(btn.getAttribute("data-sp-download"), btn.getAttribute("data-sp-fname") || "apology-file");
+          } catch (err) {
+            showToast(err.message || "Could not download apology file.");
+          }
+        });
+      });
+
+      const appealMap = new Map(appeals.map((a) => [a.id, a]));
+      bodyEl.querySelectorAll("[data-sp-approve]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          btn.textContent = "Restoring...";
+          try {
+            await store.resolveAppealAdmin(btn.getAttribute("data-sp-approve"), "approve", "");
+            showToast("Portal access restored and student notified.");
+            await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || "Could not approve appeal.");
+          }
+        });
+      });
+
+      bodyEl.querySelectorAll("[data-sp-reject]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const apl = appealMap.get(btn.getAttribute("data-sp-reject"));
+          if (apl) openRejectModal(apl);
+        });
+      });
+
+      bodyEl.querySelectorAll("[data-sp-restore]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            await store.reactivateStudentAdmin(btn.getAttribute("data-sp-restore"), "");
+            showToast("Student portal access restored.");
+            await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || "Cannot restore student portal.");
+          }
+        });
+      });
+
+      const vrMap = new Map(violationReports.map((r) => [r.id, r]));
+      bodyEl.querySelectorAll("[data-sp-vr-suspend]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const vr = vrMap.get(btn.getAttribute("data-sp-vr-suspend"));
+          if (!vr) return;
+          openSuspendModal({
+            studentId: vr.student_id,
+            studentName: vr.studentName || vr.studentCode || vr.student_id,
+            studentCode: vr.studentCode,
+            defaultType: "violation",
+            defaultReason: `${vr.reason}${vr.details ? `: ${vr.details}` : ""}`,
+            reportId: vr.id,
+          });
+        });
+      });
+
+      bodyEl.querySelectorAll("[data-sp-vr-dismiss]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            await store.dismissViolationReport(btn.getAttribute("data-sp-vr-dismiss"));
+            showToast("Violation report dismissed.");
+            await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || "Could not dismiss report.");
+          }
+        });
+      });
+
+      const ovMap = new Map(overdueHoldCandidates.map((s) => [s.id, s]));
+      bodyEl.querySelectorAll("[data-sp-ov-suspend]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const stu = ovMap.get(btn.getAttribute("data-sp-ov-suspend"));
+          if (!stu) return;
+          openSuspendModal({
+            studentId: stu.id,
+            studentName: stu.fullName,
+            studentCode: stu.studentId,
+            defaultType: "overdue",
+            defaultReason: `Overdue loan and fees exceeding 5 days (${Number(stu.maxOverdueDays || 0)} days overdue).`,
+          });
+        });
+      });
+
+      bodyEl.querySelector("#adm-direct-susp-form")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const sid = form.studentId.value;
+        const reason = form.reason.value.trim();
+        if (!sid || !reason) {
+          showToast("Select a student and enter a valid suspension reason.");
+          return;
+        }
+        try {
+          await store.suspendStudentAdmin(sid, {
+            suspensionType: form.suspensionType.value,
+            reason,
+          });
+          showToast("Student portal suspended.");
+          activeTab = "appeals";
+          await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+        } catch (err) {
+          showToast(err.message || "Could not suspend student.");
+        }
+      });
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load suspensions workspace.")}</div></div>`;
+    }
+  }
+
+  await loadAndRender();
 }
