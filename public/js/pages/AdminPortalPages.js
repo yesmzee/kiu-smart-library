@@ -41,6 +41,7 @@ export async function renderAdminManagementPage(mount, navigate) {
       kicker: "KIU Library Administration",
       title: "Management Overview",
       actionsHtml: `
+        <a href="/management?view=suspensions" class="btn btn-outline btn-sm" data-view-nav="/management?view=suspensions">⚠ Suspend Student</a>
         <a href="/management?view=verifications" class="btn btn-gold-gloss btn-sm" data-view-nav="/management?view=verifications">Student Verifications →</a>
         <a href="/borrowing?tab=pending" class="btn btn-primary btn-sm" data-view-nav="/borrowing?tab=pending">Review Online Borrowings →</a>
       `,
@@ -54,8 +55,8 @@ export async function renderAdminManagementPage(mount, navigate) {
     suspensions: {
       activeKey: "suspensions",
       kicker: "KIU Governance & Conduct",
-      title: "Suspensions & Appeals",
-      actionsHtml: `<a href="/students" class="btn btn-outline btn-sm" data-view-nav="/students">Student Directory →</a>`,
+      title: "Portal Suspensions",
+      actionsHtml: `<a href="/students" class="btn btn-outline btn-sm" data-view-nav="/students">Registered Students →</a>`,
     },
     reports: {
       activeKey: "reports",

@@ -5450,9 +5450,11 @@ def list_violation_reports_admin(status_filter: str | None = None) -> list[dict[
             """
             SELECT vr.*, u.fullName AS studentName, u.studentId AS studentCode, u.email AS studentEmail,
                    u.department AS studentDepartment, COALESCE(u.suspension_status, 'Active') AS suspensionStatus,
-                   COALESCE(u.suspension_type, '') AS suspensionType
+                   COALESCE(u.suspension_type, '') AS suspensionType,
+                   COALESCE(rep.staff_duty, 'Library Staff') AS reporterDuty
             FROM violation_reports vr
             LEFT JOIN users u ON vr.student_id = u.id
+            LEFT JOIN users rep ON vr.reported_by_id = rep.id
             ORDER BY CASE COALESCE(vr.status, 'Pending Review') WHEN 'Pending Review' THEN 0 ELSE 1 END,
                      vr.created_at DESC, vr.id DESC
             """

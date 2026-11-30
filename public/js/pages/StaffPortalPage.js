@@ -103,7 +103,10 @@ export async function renderStaffPortalPage(mount, navigate) {
   }
 
   let topbarTitle = "My Assigned Duty & Tasks";
-  let actionsHtml = `<a href="${cfg.primaryCtaHref}" class="btn btn-gold-gloss btn-sm" data-staff-nav="${cfg.primaryCtaHref}">${escapeHtml(cfg.primaryCtaLabel)}</a>`;
+  let actionsHtml = `
+    <a href="/staff-portal?section=clearances" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal?section=clearances">⚠ Report Student Violation</a>
+    <a href="${cfg.primaryCtaHref}" class="btn btn-gold-gloss btn-sm" data-staff-nav="${cfg.primaryCtaHref}">${escapeHtml(cfg.primaryCtaLabel)}</a>
+  `;
   if (rawSection === "borrowings") {
     topbarTitle = tabParam === "pending" ? "Online Borrow Approvals" : "Circulation & Overdue Desk";
     actionsHtml = `
@@ -127,11 +130,11 @@ export async function renderStaffPortalPage(mount, navigate) {
     topbarTitle = "Reference & Contact Inquiries Inbox";
     actionsHtml = `<button type="button" class="btn btn-outline btn-sm" id="stf-inq-refresh-btn">Refresh Inquiries</button>`;
   } else if (rawSection === "directory") {
-    topbarTitle = "Student Directory & Violation Reporting";
-    actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
+    topbarTitle = "Registered Students Directory";
+    actionsHtml = `<a href="/staff-portal?section=clearances" class="btn btn-gold-gloss btn-sm" data-staff-nav="/staff-portal?section=clearances">⚠ Report Student Violation</a>`;
   } else if (rawSection === "clearances") {
-    topbarTitle = "Clearances & Violations";
-    actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
+    topbarTitle = "Violation Reports & Clearances";
+    actionsHtml = `<a href="/staff-portal?section=directory" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal?section=directory">Registered Students →</a>`;
   } else if (rawSection === "messages") {
     topbarTitle = duty === "Circulation Desk" ? "Pickup & Fine Notices" : "OPAC Support Messaging";
     actionsHtml = `<a href="/staff-portal" class="btn btn-outline btn-sm" data-staff-nav="/staff-portal">← Assigned Duty Overview</a>`;
@@ -248,7 +251,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
       { tone: "navy", quiet: Number(s.pendingOnlineBookings || 0) === 0, label: "Online Borrow Requests", value: s.pendingOnlineBookings || 0, sub: "Awaiting pickup confirmation", svg: KPI_SVGS.clock },
       { tone: "slate", quiet: Number(s.activeBorrowings || 0) === 0, label: "Active Circulation", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
       { tone: hasOverdue ? "danger" : "slate", quiet: !hasOverdue, label: `Due Alerts & Fines <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>`, value: `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`, sub: Number(s.overdueBorrowings || 0) > 0 ? "Overdue notice follow-up needed" : "All active loans within due date", svg: KPI_SVGS.alert, isHtmlLabel: true, duo: true },
-      { tone: "navy", quiet: Number(s.sentMessages || 0) === 0, label: "Student Inbox Notices", value: s.sentMessages || 0, sub: "Direct pickup & fine alerts", svg: KPI_SVGS.mail },
+      { tone: "navy", quiet: Number(s.totalStudents || 0) === 0, label: "Total Registered Students", value: Number(s.totalStudents || 0).toLocaleString("en-US"), sub: "Enrolled KIU library members", svg: KPI_SVGS.users },
     ];
     dutyCounts = [
       Number(s.pendingOnlineBookings || 0),
@@ -262,7 +265,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     kpiCards = [
       { tone: "navy", quiet: Number(s.totalCatalog || 0) === 0, label: "Total Books & Inventory", value: Number(s.totalCatalog || 0).toLocaleString("en-US"), sub: "Physical & digital resources", svg: KPI_SVGS.layers },
       { tone: "slate", quiet: Number(s.physicalBooks || 0) === 0, label: "Physical Shelf Volumes", value: s.physicalBooks || 0, sub: `${s.availablePhysical || 0} currently on shelf`, svg: KPI_SVGS.book },
-      { tone: "navy", quiet: Number(s.digitalResources || 0) === 0, label: "Digital PDF & DOCX", value: s.digitalResources || 0, sub: "Instant online downloads", svg: KPI_SVGS.layers },
+      { tone: "navy", quiet: Number(s.totalStudents || 0) === 0, label: "Total Registered Students", value: Number(s.totalStudents || 0).toLocaleString("en-US"), sub: "Enrolled KIU library members", svg: KPI_SVGS.users },
       { tone: "slate", quiet: Number(s.pendingBookRequests || 0) === 0, label: "Missing Book Requests", value: s.pendingBookRequests || 0, sub: "Student submissions queued", svg: KPI_SVGS.clock },
     ];
     dutyCounts = [
@@ -276,7 +279,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     const verifiedCount = Math.max(0, Number(s.totalStudents || 0) - Number(s.pendingVerifications || 0));
     kpiCards = [
       { tone: "navy", quiet: Number(s.pendingVerifications || 0) === 0, label: "Pending Verifications", value: s.pendingVerifications || 0, sub: "New student accounts awaiting approval", svg: KPI_SVGS.shield },
-      { tone: "slate", quiet: Number(s.totalStudents || 0) === 0, label: "Total Students", value: s.totalStudents || 0, sub: `${verifiedCount} verified · ${s.pendingVerifications || 0} pending`, svg: KPI_SVGS.users },
+      { tone: "slate", quiet: Number(s.totalStudents || 0) === 0, label: "Total Registered Students", value: Number(s.totalStudents || 0).toLocaleString("en-US"), sub: `${verifiedCount} verified · ${s.pendingVerifications || 0} pending`, svg: KPI_SVGS.users },
       { tone: "navy", quiet: Number(s.inquiriesCount || 0) === 0, label: "Contact Inquiries (/about)", value: s.inquiriesCount || 0, sub: "Campus & reference inquiries", svg: KPI_SVGS.mail },
       { tone: "slate", quiet: Number(s.sentMessages || 0) === 0, label: "OPAC Support Notices", value: s.sentMessages || 0, sub: "Delivered to Student Inbox", svg: KPI_SVGS.mail },
     ];
@@ -777,8 +780,8 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
     <div class="portal-panel-box">
       <div class="portal-panel-head">
         <div>
-          <h3>Student Directory &amp; OPAC Support (Read-Only Lookup)</h3>
-          <p>Search verified students, check active borrowings, and send OPAC orientation or scholarly support messages directly to their LMS Inbox.</p>
+          <h3>Registered Students Directory</h3>
+          <p>All registered KIU students (<strong id="stf-dir-total">...</strong> total registered). Look up members, send support messages, or report rule violations to Admin.</p>
         </div>
       </div>
 
@@ -897,9 +900,11 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
     syncDirBulkBar([]);
     tbody.innerHTML = renderSkeletonTableRows(6, 5);
     try {
-      const data = await store.listStudentsAdmin({ q: filterState.q, status: filterState.status, page: 1, limit: 30 });
+      const data = await store.listStudentsAdmin({ q: filterState.q, status: filterState.status, page: 1, limit: 150 });
       const students = data.students || [];
       if (!document.body.contains(bodyEl)) return;
+      const totalEl = bodyEl.querySelector("#stf-dir-total");
+      if (totalEl) totalEl.textContent = Number(data.total || students.length).toLocaleString("en-US");
       const hasFilters = Boolean(filterState.q || filterState.status);
       if (!students.length) {
         tbody.innerHTML = renderTableEmptyState(6, {
@@ -939,7 +944,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
               <td style="text-align:right; white-space:nowrap;">
                 <div class="admin-action-cluster">
                   <button type="button" class="btn btn-outline btn-sm" data-opac-msg="${escapeHtml(s.id)}">Send OPAC Message</button>
-                  <button type="button" class="admin-row-btn is-danger" data-stf-report="${escapeHtml(s.id)}">Report Violation to Admin</button>
+                  <button type="button" class="admin-row-btn is-danger" data-stf-report="${escapeHtml(s.id)}">Report Violation</button>
                 </div>
               </td>
             </tr>
@@ -1140,15 +1145,14 @@ function openReportViolationModal(student, shell) {
 }
 
 async function renderStaffClearancesView(bodyEl, shell, duty = "Circulation Desk") {
-  const canConfirmClearances = duty === "Circulation Desk" || duty === "Reference & Student Support";
-  let activeTab = canConfirmClearances ? "clearances" : "violations";
+  const prefillStudentId = (new URLSearchParams(window.location.search).get("student") || "").trim();
 
   async function loadAndRender() {
     bodyEl.innerHTML = `<div class="portal-panel-box">${renderSkeletonCards(3)}</div>`;
     try {
       const [clearancesRes, studentsRes, reportsRes] = await Promise.all([
-        canConfirmClearances ? store.listStaffOverdueClearances() : Promise.resolve({ appeals: [] }),
-        store.listStudentsAdmin({ page: 1, limit: 150 }),
+        store.listStaffOverdueClearances(),
+        store.listStudentsAdmin({ page: 1, limit: 200 }),
         store.listStaffViolationReports(),
       ]);
       if (!document.body.contains(bodyEl)) return;
@@ -1156,17 +1160,134 @@ async function renderStaffClearancesView(bodyEl, shell, duty = "Circulation Desk
       const appeals = clearancesRes.appeals || [];
       const students = studentsRes.students || [];
       const reports = reportsRes.reports || [];
+      let selectedStudentId = prefillStudentId || "";
 
-      const clearancesTabHtml = !canConfirmClearances
-        ? `<div class="portal-panel-box"><div class="alert alert-warning">Overdue return &amp; fee clearance verification is restricted to Circulation Desk and Reference &amp; Student Support staff. Use the <strong>Report Student Violation</strong> tab to report conduct issues to Admin.</div></div>`
-        : `
+      const renderStudentOptions = (qText = "") => {
+        const q = String(qText || "").trim().toLowerCase();
+        const filtered = !q
+          ? students
+          : students.filter((s) =>
+              `${s.fullName || ""} ${s.studentId || ""} ${s.department || ""} ${s.email || ""}`.toLowerCase().includes(q)
+            );
+        return `
+          <option value="">Select registered student (${filtered.length} shown of ${students.length})...</option>
+          ${filtered
+            .map(
+              (s) =>
+                `<option value="${escapeHtml(s.id)}" ${selectedStudentId === s.id || selectedStudentId === s.studentId ? "selected" : ""}>${escapeHtml(s.fullName)} · ${escapeHtml(s.studentId || s.id)} · ${escapeHtml(s.department || "KIU")}</option>`
+            )
+            .join("")}
+        `;
+      };
+
+      bodyEl.innerHTML = `
+        <div class="portal-overview-stack">
           <div class="portal-panel-box">
             <div class="portal-panel-head">
               <div>
-                <h3>Overdue Return Clearances</h3>
-                <p>Verify physical book return and fee payment at the desk so Administration can restore the student's portal access.</p>
+                <h3>Panel A — Report Any Registered Student</h3>
+                <p>Reports are sent directly to the Head Librarian (Admin). Only Admin can suspend a student portal.</p>
+              </div>
+              <span class="status-badge status-active">${Number(studentsRes.total || students.length).toLocaleString("en-US")} Registered Students</span>
+            </div>
+            <form id="stf-inline-vr-form" novalidate>
+              <div id="stf-inline-vr-err" class="alert alert-error auth-compact-alert" hidden></div>
+              <div class="auth-grid-2">
+                <div class="form-group">
+                  <label class="form-label" for="sivr-search">Search Registered Student *</label>
+                  <input id="sivr-search" type="search" class="form-input" placeholder="Filter by name, 2025-KIU-BSxxxx, or department..." style="margin-bottom:8px;" />
+                  <select id="sivr-student" name="studentId" class="form-select" required>
+                    ${renderStudentOptions("")}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sivr-reason">Violation Category *</label>
+                  <select id="sivr-reason" name="reason" class="form-select">
+                    <option value="Library Rule Violation">Library Rule Violation</option>
+                    <option value="Book Damage / Misuse">Book Damage / Misuse</option>
+                    <option value="Misconduct / Disturbance">Misconduct / Disturbance</option>
+                    <option value="Unauthorized Access">Unauthorized Access</option>
+                    <option value="Other Policy Breach">Other Policy Breach</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sivr-details">Detailed Reason *</label>
+                <textarea id="sivr-details" name="details" class="form-input" rows="3" required placeholder="Describe what occurred, date/time, and any affected library resources..."></textarea>
+              </div>
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary btn-sm" id="sivr-submit">Submit Report to Admin</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="portal-panel-box">
+            <div class="portal-panel-head">
+              <div>
+                <h3>Panel B — Submitted Reports &amp; Overdue Return Clearances</h3>
+                <p>Track Admin review status on submitted violation reports and confirm overdue book &amp; fee returns at the desk.</p>
               </div>
             </div>
+
+            <h4 style="margin:0 0 10px; font-size:0.94rem;">Submitted Violation Reports (${reports.length})</h4>
+            ${
+              !reports.length
+                ? renderEmptyState({
+                    icon: "shield",
+                    title: "No violation reports submitted yet",
+                    message: "Reports submitted above appear here with live Admin review statuses.",
+                  })
+                : `<div class="lms-table-wrap br-table-shell" style="margin-bottom:20px;">
+                    <table class="lms-table">
+                      <thead>
+                        <tr>
+                          <th>Student</th>
+                          <th>Violation Category &amp; Details</th>
+                          <th>Reported By</th>
+                          <th>Date</th>
+                          <th>Admin Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${reports
+                          .map((r) => {
+                            const stLabel =
+                              r.status === "Suspended"
+                                ? "Suspended by Admin"
+                                : r.status === "Dismissed"
+                                ? "Dismissed"
+                                : "Pending Admin Review";
+                            const stCls =
+                              r.status === "Suspended"
+                                ? "status-overdue"
+                                : r.status === "Dismissed"
+                                ? "status-inactive"
+                                : "status-pending-approval";
+                            return `
+                              <tr>
+                                <td>
+                                  <div class="lms-book-cell">
+                                    <strong>${escapeHtml(r.studentName || r.student_id)}</strong>
+                                    <span class="stu-id-badge">${escapeHtml(r.studentCode || r.student_id)}</span>
+                                  </div>
+                                </td>
+                                <td style="max-width:300px;">
+                                  <strong>${escapeHtml(r.reason)}</strong>
+                                  <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.details || "—")}</div>
+                                </td>
+                                <td>${escapeHtml(r.reported_by_name || "Library Staff")}</td>
+                                <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.created_at))}</td>
+                                <td><span class="status-badge ${stCls}">${escapeHtml(stLabel)}</span></td>
+                              </tr>
+                            `;
+                          })
+                          .join("")}
+                      </tbody>
+                    </table>
+                  </div>`
+            }
+
+            <h4 style="margin:8px 0 10px; font-size:0.94rem;">Overdue Return Clearances (${appeals.length})</h4>
             ${
               !appeals.length
                 ? renderEmptyState({
@@ -1231,133 +1352,16 @@ async function renderStaffClearancesView(bodyEl, shell, duty = "Circulation Desk
                   </div>`
             }
           </div>
-        `;
-
-      const violationsTabHtml = `
-        <div class="portal-overview-stack">
-          <div class="portal-panel-box">
-            <div class="portal-panel-head">
-              <div>
-                <h3>Report Student Violation to Admin</h3>
-                <p>Staff can escalate library conduct or rule violations to Administration. Only Admin can suspend student portals.</p>
-              </div>
-            </div>
-            <form id="stf-inline-vr-form" novalidate>
-              <div id="stf-inline-vr-err" class="alert alert-error auth-compact-alert" hidden></div>
-              <div class="auth-grid-2">
-                <div class="form-group">
-                  <label class="form-label" for="sivr-student">Select Student *</label>
-                  <select id="sivr-student" name="studentId" class="form-select" required>
-                    <option value="">Choose registered student...</option>
-                    ${students
-                      .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.fullName)} (${escapeHtml(s.studentId || s.id)})</option>`)
-                      .join("")}
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="sivr-reason">Violation Category *</label>
-                  <select id="sivr-reason" name="reason" class="form-select">
-                    <option value="Book Damage or Defacement">Book Damage or Defacement</option>
-                    <option value="Reading Room Misconduct">Reading Room Misconduct</option>
-                    <option value="Unauthorized Book Removal">Unauthorized Book Removal</option>
-                    <option value="Repeated Policy Non-Compliance">Repeated Policy Non-Compliance</option>
-                    <option value="Other Library Rule Violation">Other Library Rule Violation</option>
-                  </select>
-                </div>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="sivr-details">Detailed Incident Description *</label>
-                <textarea id="sivr-details" name="details" class="form-input" rows="3" required placeholder="Describe what occurred, date/time, and any affected library books..."></textarea>
-              </div>
-              <div style="display:flex; justify-content:flex-end;">
-                <button type="submit" class="btn btn-primary btn-sm" id="sivr-submit">Submit Violation Report to Admin</button>
-              </div>
-            </form>
-          </div>
-
-          <div class="portal-panel-box">
-            <div class="portal-panel-head">
-              <div>
-                <h3>Submitted Violation Reports Status</h3>
-                <p>Read-only audit log of violation reports escalated to Library Administration.</p>
-              </div>
-            </div>
-            ${
-              !reports.length
-                ? renderEmptyState({
-                    icon: "shield",
-                    title: "No violation reports submitted yet",
-                    message: "Reports submitted above appear here with live Admin review statuses.",
-                  })
-                : `<div class="lms-table-wrap br-table-shell">
-                    <table class="lms-table">
-                      <thead>
-                        <tr>
-                          <th>Student</th>
-                          <th>Violation Category &amp; Details</th>
-                          <th>Reported By</th>
-                          <th>Date</th>
-                          <th>Admin Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        ${reports
-                          .map((r) => {
-                            const stLabel = r.status === "Suspended" ? "Suspended by Admin" : r.status || "Pending Review";
-                            const stCls =
-                              r.status === "Suspended"
-                                ? "status-overdue"
-                                : r.status === "Dismissed"
-                                ? "status-inactive"
-                                : "status-pending-approval";
-                            return `
-                              <tr>
-                                <td>
-                                  <div class="lms-book-cell">
-                                    <strong>${escapeHtml(r.studentName || r.student_id)}</strong>
-                                    <span class="stu-id-badge">${escapeHtml(r.studentCode || r.student_id)}</span>
-                                  </div>
-                                </td>
-                                <td style="max-width:300px;">
-                                  <strong>${escapeHtml(r.reason)}</strong>
-                                  <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.details || "—")}</div>
-                                </td>
-                                <td>${escapeHtml(r.reported_by_name || "Library Staff")}</td>
-                                <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(r.created_at))}</td>
-                                <td><span class="status-badge ${stCls}">${escapeHtml(stLabel)}</span></td>
-                              </tr>
-                            `;
-                          })
-                          .join("")}
-                      </tbody>
-                    </table>
-                  </div>`
-            }
-          </div>
         </div>
       `;
 
-      bodyEl.innerHTML = `
-        <div class="stu-overview-workspace-head" style="margin-bottom:16px;">
-          <div class="stu-overview-tabs" role="tablist" aria-label="Clearances and Violations Tabs">
-            <button type="button" class="stu-overview-tab ${activeTab === "clearances" ? "is-active" : ""}" data-stf-cv-tab="clearances">
-              <span>Overdue Return Clearances</span>
-              <span class="stu-overview-tab-count">${appeals.length}</span>
-            </button>
-            <button type="button" class="stu-overview-tab ${activeTab === "violations" ? "is-active" : ""}" data-stf-cv-tab="violations">
-              <span>Report Student Violation</span>
-              <span class="stu-overview-tab-count">${reports.length}</span>
-            </button>
-          </div>
-        </div>
-        ${activeTab === "violations" ? violationsTabHtml : clearancesTabHtml}
-      `;
-
-      bodyEl.querySelectorAll("[data-stf-cv-tab]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          activeTab = btn.getAttribute("data-stf-cv-tab") || "clearances";
-          loadAndRender();
-        });
+      const studentSelectEl = bodyEl.querySelector("#sivr-student");
+      const studentSearchEl = bodyEl.querySelector("#sivr-search");
+      studentSearchEl?.addEventListener("input", () => {
+        if (studentSelectEl) {
+          selectedStudentId = studentSelectEl.value || selectedStudentId;
+          studentSelectEl.innerHTML = renderStudentOptions(studentSearchEl.value);
+        }
       });
 
       bodyEl.querySelectorAll("[data-stf-confirm-clr]").forEach((btn) => {
@@ -1398,7 +1402,7 @@ async function renderStaffClearancesView(bodyEl, shell, duty = "Circulation Desk
           btn.textContent = "Submitting...";
         }
         try {
-          await store.createViolationReport({ studentId, reason, details });
+          await store.createViolationReport({ studentId, category: reason, reason, details });
           showToast("Violation report submitted to Admin.");
           await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
         } catch (err) {
@@ -1408,12 +1412,12 @@ async function renderStaffClearancesView(bodyEl, shell, duty = "Circulation Desk
           }
           if (btn) {
             btn.disabled = false;
-            btn.textContent = "Submit Violation Report to Admin";
+            btn.textContent = "Submit Report to Admin";
           }
         }
       });
     } catch (err) {
-      bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load clearances & violations.")}</div></div>`;
+      bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load violation reports & clearances.")}</div></div>`;
     }
   }
 

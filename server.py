@@ -1428,10 +1428,14 @@ def api_create_violation_report() -> Response:
     if err:
         return err
     try:
+        cat_or_reason = str((body or {}).get("category") or (body or {}).get("reason") or "").strip()
+        extra_reason = str((body or {}).get("reason") or "").strip()
+        if (body or {}).get("category") and extra_reason and extra_reason != cat_or_reason:
+            cat_or_reason = f"{cat_or_reason} — {extra_reason}"
         report = db.create_violation_report(
             staff_user,
-            str((body or {}).get("studentId") or (body or {}).get("userId") or ""),
-            str((body or {}).get("reason") or ""),
+            str((body or {}).get("studentId") or (body or {}).get("student_id") or (body or {}).get("userId") or ""),
+            cat_or_reason,
             str((body or {}).get("details") or ""),
         )
         return _json_response({"report": report}, 201)
@@ -1441,7 +1445,7 @@ def api_create_violation_report() -> Response:
 
 @app.get("/api/staff/overdue-clearances")
 def api_list_staff_overdue_clearances() -> Response:
-    _, auth_err = _require_duty("Circulation Desk", "Reference & Student Support")
+    _, auth_err = _require_staff()
     if auth_err:
         return auth_err
     return _json_response({"appeals": db.list_appeals_for_staff()})
@@ -1449,7 +1453,7 @@ def api_list_staff_overdue_clearances() -> Response:
 
 @app.post("/api/staff/overdue-clearances/<appeal_id>/confirm")
 def api_confirm_staff_overdue_clearance(appeal_id: str) -> Response:
-    staff_user, auth_err = _require_duty("Circulation Desk", "Reference & Student Support")
+    staff_user, auth_err = _require_staff()
     if auth_err:
         return auth_err
     assert staff_user is not None

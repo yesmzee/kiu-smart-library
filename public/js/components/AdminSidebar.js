@@ -179,7 +179,7 @@ export function renderAdminSidebarShell(
         label: "GOVERNANCE",
         items: [
           { key: "students", label: "Student Management", path: "/students", icon: ADMIN_ICONS.students },
-          { key: "suspensions", label: "Suspensions & Appeals", path: "/management?view=suspensions", icon: ADMIN_ICONS.verifications },
+          { key: "suspensions", label: "Portal Suspensions", path: "/management?view=suspensions", icon: ADMIN_ICONS.verifications },
           { key: "reports", label: "Reports & Exports", path: "/management?view=reports", icon: ADMIN_ICONS.inquiries },
           { key: "staff", label: "Staff Duties / Announcements", path: "/management?view=staff", icon: ADMIN_ICONS.staff },
         ],
@@ -193,39 +193,31 @@ export function renderAdminSidebarShell(
     if (duty === "Circulation Desk") {
       workspaceItems.push(
         { key: "borrowings_pending", label: "Online Borrows", path: "/staff-portal?section=borrowings&tab=pending", icon: ADMIN_ICONS.borrowing },
-        { key: "borrowings_desk", label: "Issue/Return", path: "/staff-portal?section=borrowings&tab=current", icon: ADMIN_ICONS.borrowing },
-        { key: "clearances", label: "Clearances & Violations", path: "/staff-portal?section=clearances", icon: ADMIN_ICONS.verifications }
+        { key: "borrowings_desk", label: "Issue/Return", path: "/staff-portal?section=borrowings&tab=current", icon: ADMIN_ICONS.borrowing }
       );
       catalogReqItems.push(
         { key: "messages", label: "Messages & Inquiries", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
-      );
-      governanceItems.push(
-        { key: "directory", label: "Student Directory", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students }
       );
     } else if (duty === "Technical & Cataloging") {
       catalogReqItems.push(
         { key: "catalog", label: "Catalog Manager", path: "/staff-portal?section=catalog", icon: ADMIN_ICONS.catalog },
         { key: "requests", label: "Missing Book Requests", path: "/staff-portal?section=requests", icon: ADMIN_ICONS.requests }
       );
-      governanceItems.push(
-        { key: "clearances", label: "Clearances & Violations", path: "/staff-portal?section=clearances", icon: ADMIN_ICONS.verifications },
-        { key: "directory", label: "Student Directory", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students }
-      );
     } else if (duty === "Reference & Student Support") {
       workspaceItems.push(
-        { key: "verifications", label: "Student Verifications", path: "/staff-portal?section=verifications", icon: ADMIN_ICONS.verifications },
-        { key: "clearances", label: "Clearances & Violations", path: "/staff-portal?section=clearances", icon: ADMIN_ICONS.borrowing }
+        { key: "verifications", label: "Student Verifications", path: "/staff-portal?section=verifications", icon: ADMIN_ICONS.verifications }
       );
       catalogReqItems.push(
         { key: "inquiries", label: "Messages & Inquiries", path: "/staff-portal?section=inquiries", icon: ADMIN_ICONS.inquiries },
         { key: "messages", label: "OPAC Messaging", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
       );
-      governanceItems.push(
-        { key: "directory", label: "Student Management", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students }
-      );
     }
 
-    governanceItems.push({ key: "notices", label: "Announcements", path: "/staff-portal?section=notices", icon: ADMIN_ICONS.notices });
+    governanceItems.push(
+      { key: "directory", label: "Registered Students", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students },
+      { key: "clearances", label: "Report Violation", path: "/staff-portal?section=clearances", icon: ADMIN_ICONS.verifications },
+      { key: "notices", label: "Announcements", path: "/staff-portal?section=notices", icon: ADMIN_ICONS.notices }
+    );
 
     navGroups = [
       { label: "WORKSPACE", items: workspaceItems },

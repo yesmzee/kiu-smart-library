@@ -722,17 +722,21 @@ export async function renderStudentsAdminPage(mount, navigate) {
             </td>
             <td>
               ${renderStudentStatusBadge(s.displayStatus)}
-              ${s.suspension_status === "Suspended" ? `<span class="status-badge status-overdue" style="margin-left:4px;">Suspended</span>` : ""}
+              ${
+                s.suspension_status === "Suspended"
+                  ? `<span class="status-badge status-overdue" style="margin-left:4px;">${escapeHtml(s.suspension_type === "overdue" ? "Suspended · Overdue" : "Suspended · Violation")}</span>`
+                  : ""
+              }
               ${Number(s.maxOverdueDays || 0) > 5 && s.suspension_status !== "Suspended" ? `<div style="font-size:0.74rem; color:#b91c1c; font-weight:700; margin-top:3px;">Overdue &gt;5d (${Number(s.maxOverdueDays)}d)</div>` : ""}
             </td>
             <td style="text-align:right; white-space:nowrap;">
               <div class="admin-action-cluster">
-                ${
-                  Number(s.maxOverdueDays || 0) > 5 && s.suspension_status !== "Suspended"
-                    ? `<button type="button" class="admin-row-btn is-danger" data-stu-suspend="${escapeHtml(s.id)}" data-susp-type="overdue">Admin: Suspend Portal</button>`
-                    : ""
-                }
                 <button type="button" class="admin-row-btn" data-stu-view="${escapeHtml(s.id)}">View</button>
+                ${
+                  s.suspension_status === "Suspended"
+                    ? `<button type="button" class="admin-row-btn is-gold" data-stu-manage-susp="${escapeHtml(s.id)}">Manage</button>`
+                    : `<button type="button" class="admin-row-btn is-danger" data-stu-suspend="${escapeHtml(s.id)}" data-susp-type="${Number(s.maxOverdueDays || 0) > 5 ? "overdue" : "violation"}">Suspend</button>`
+                }
                 <div class="admin-more-wrap" data-stu-more-wrap="${escapeHtml(s.id)}">
                   <button
                     type="button"
@@ -1027,6 +1031,12 @@ export async function renderStudentsAdminPage(mount, navigate) {
           const s = stuMap.get(btn.getAttribute("data-stu-suspend"));
           const dType = btn.getAttribute("data-susp-type") || "violation";
           if (s) openSuspendStudentModal(s, dType);
+        });
+      });
+
+      tbody.querySelectorAll("[data-stu-manage-susp]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          navigate("/management?view=suspensions");
         });
       });
 
