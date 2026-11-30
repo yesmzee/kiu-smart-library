@@ -1069,26 +1069,6 @@ export async function renderHomePage(mount, navigate) {
       </div>
     </section>
 
-    <!-- 5. Latest Resources (4 Compact Image Cards in One Row) -->
-    <section class="band-mist section">
-      <div class="container">
-        <div class="section-header">
-          <div>
-            <span class="section-kicker">Freshly Cataloged</span>
-            <h2 class="section-title">Latest Resources</h2>
-            <p class="section-desc">Newest textbooks, lecture notes, research publications, and digital guides in our collection.</p>
-          </div>
-        </div>
-        <div class="latest-grid" id="home-latest-grid"></div>
-        <div class="latest-view-all-wrap">
-          <a href="/books" class="btn btn-pill latest-view-all-btn" data-home-nav="/books">
-            <span>View All Resources</span>
-            <span class="arrow-shift">→</span>
-          </a>
-        </div>
-      </div>
-    </section>
-
     <!-- 6. Upcoming Events (Continuous Directional Carousel on Soft Mist Band) -->
     <section class="band-soft-mist section" id="upcoming-events-section">
       <div class="container">
@@ -1812,67 +1792,6 @@ export async function renderHomePage(mount, navigate) {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           go();
-        }
-      });
-    });
-  }
-
-  // Populate Latest Resources (4 compact clickable cards: cover + Title + Author)
-  const latestGrid = mount.querySelector("#home-latest-grid");
-  if (latestGrid) {
-    latestGrid.innerHTML = recentBooks
-      .slice(0, 4)
-      .map((book) => {
-        const physical = isPhysicalBook(book);
-        const dlFormat = getDownloadFormat(book);
-        const isAvailable = String(book.status || "").trim() === "Available";
-        const badgeHtml = physical
-          ? `<span class="status-badge ${isAvailable ? "status-available" : "status-borrowed"}">${isAvailable ? "Available (In Library)" : "Borrowed"}</span>`
-          : `<span class="status-badge status-download-${dlFormat === "PDF" ? "pdf" : "docx"}">Download · ${dlFormat}</span>`;
-        const cardStateClass = physical
-          ? isAvailable
-            ? "book-card--available"
-            : "book-card--borrowed"
-          : dlFormat === "PDF"
-          ? "book-card--digital-pdf"
-          : "book-card--digital-docx";
-        const rType = book.resourceType || "Book";
-        const coverUrl = getResourceCoverImage(book);
-        return `
-          <article class="card card-interactive book-card latest-compact-card ${cardStateClass}" role="button" tabindex="0" data-view-book="${escapeHtml(book.id)}">
-            <div class="book-cover-media">
-              <img src="${coverUrl}" alt="${escapeHtml(book.title)}" class="book-cover-photo" onerror="this.style.display='none'" />
-              <div class="book-cover-scrim"></div>
-              <div class="book-cover-badges">
-                <span class="book-cover-type-pill">${escapeHtml(rType)}</span>
-                ${badgeHtml}
-              </div>
-            </div>
-            <div class="book-card-body">
-              <h3 class="book-title latest-book-title">${escapeHtml(book.title)}</h3>
-              <p class="book-author latest-book-author"><strong>Author:</strong> ${escapeHtml(book.author)}</p>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-
-    const bookMap = new Map(recentBooks.map((b) => [b.id, b]));
-    latestGrid.querySelectorAll("[data-view-book]").forEach((card) => {
-      const openDetails = () => {
-        const book = bookMap.get(card.getAttribute("data-view-book"));
-        if (!book) return;
-        if (!store.user) {
-          openStudentGateModal(`/books?q=${encodeURIComponent(book.title)}`, navigate, { onClose: syncAutoplay });
-          return;
-        }
-        openBookModal(book, navigate, { onClose: syncAutoplay });
-      };
-      card.addEventListener("click", openDetails);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openDetails();
         }
       });
     });
