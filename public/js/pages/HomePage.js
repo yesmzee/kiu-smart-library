@@ -26,7 +26,7 @@ const HERO_SLIDES = [
     buttonLink: "/books",
   },
   {
-    image: "/images/library/hero-2.jpeg",
+    image: "/images/library/Hero-2.jpeg",
     headline: "Book online, pick up at the desk",
     subtext: "Request a book from your phone and collect it once staff confirm.",
     buttonLabel: "Check Availability",
@@ -398,7 +398,7 @@ const UPCOMING_EVENTS = [
     location: "KIU Smart Library",
     organizer: "KIU Student Affairs & Circulation Desk",
     summary: "Guided campus library tour, smart catalog walkthrough, and card activation.",
-    image: "/images/library/Campus-1-for-%5Badmin-site%5D.jpeg",
+    image: "/images/library/Campus-1.jpeg",
     description:
       "Welcome orientation introducing new students to borrowing privileges, quiet study zones, e-book access, and academic integrity tools.",
   },
@@ -1125,7 +1125,7 @@ export async function renderHomePage(mount, navigate) {
         <div class="about-2col">
           <div class="about-photo-frame">
             <img
-              src="/images/library/Campus-1-for-%5Badmin-site%5D.jpeg"
+              src="/images/library/Campus-3.jpeg"
               alt="Karakoram International University Academic Library"
               onerror="this.style.display='none'"
             />

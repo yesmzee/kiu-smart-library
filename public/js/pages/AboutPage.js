@@ -186,7 +186,7 @@ export function renderAboutPage(mount, navigate) {
           <div class="about-gallery-grid">
             ${[
               {
-                src: "/images/library/Campus-1-for-%5Badmin-site%5D.jpeg",
+                src: "/images/library/Campus-1.jpeg",
                 caption: "KIU Central Library Campus Wing & Academic Complex",
               },
               {

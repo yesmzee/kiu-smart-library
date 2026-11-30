@@ -9,7 +9,7 @@ const NOTIF_FALLBACK_IMAGES = {
   "Digital Access": "/assets/resources/ebooks.jpg",
   "Academic Notice": "/assets/resources/notes.jpg",
   "Exam Alert": "/assets/resources/papers.jpg",
-  "Campus Update": "/images/library/Campus-1-for-%5Badmin-site%5D.jpeg",
+  "Campus Update": "/images/library/Campus-1.jpeg",
   Notice: "/images/library/Campus-4.jpeg",
 };
 
