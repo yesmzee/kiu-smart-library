@@ -20,9 +20,6 @@
   </script>
   <link rel="icon" type="image/png" href="/assets/kiu%20logo.png" />
   <link rel="preload" as="image" href="/assets/kiu%20logo.png" fetchpriority="high" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
@@ -38,7 +35,7 @@
         You opened <code>public/index.html</code> directly from disk (<code>file://</code>). Checking whether the local Python &amp; SQLite server is running...
       </p>
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-bottom:18px;">
-        <a href="http://127.0.0.1:8000/" id="open-local-site-btn" style="display:inline-flex; align-items:center; gap:8px; padding:11px 22px; border-radius:9px; background:#003C71; color:#FFFFFF; font-weight:700; font-size:14px; text-decoration:none;">
+        <a href="http://127.0.0.1:5000/" id="open-local-site-btn" style="display:inline-flex; align-items:center; gap:8px; padding:11px 22px; border-radius:9px; background:#003C71; color:#FFFFFF; font-weight:700; font-size:14px; text-decoration:none;">
           Open KIU Smart Library &rarr;
         </a>
         <button type="button" id="retry-local-server-btn" style="padding:11px 18px; border-radius:9px; background:#F8FAFC; color:#003C71; border:1px solid #CBD5E1; font-weight:700; font-size:14px; cursor:pointer;">
@@ -48,8 +45,8 @@
       <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:12px 16px; font-size:13px; color:#334155; text-align:left; line-height:1.6;">
         <strong>If the site does not open yet:</strong>
         <ol style="margin:6px 0 0; padding-left:18px;">
-          <li>Go back one folder to the project root and double-click <code>Start-KIU-Library.bat</code>.</li>
-          <li>Wait 1–2 seconds for the server window to start, or click <strong>Open KIU Smart Library</strong> above (<code>http://127.0.0.1:8000/</code>).</li>
+          <li>Go back one folder to the project root and double-click <code>start_library.bat</code>.</li>
+          <li>Wait 1–2 seconds for the server window to start, or click <strong>Open KIU Smart Library</strong> above (<code>http://127.0.0.1:5000/</code>).</li>
         </ol>
       </div>
     </div>
@@ -62,19 +59,19 @@
       banner.style.display = "flex";
 
       function checkAndRedirect() {
-        msg.innerHTML = "Checking if KIU Smart Library server is running at <code>http://127.0.0.1:8000/</code>...";
-        fetch("http://127.0.0.1:8000/api/stats", { mode: "cors" })
+        msg.innerHTML = "Checking if KIU Smart Library server is running at <code>http://127.0.0.1:5000/</code>...";
+        fetch("http://127.0.0.1:5000/api/stats", { mode: "cors" })
           .then(function (r) {
             if (r.ok) {
-              msg.innerHTML = "Server is active! Redirecting you to <strong>http://127.0.0.1:8000/</strong>...";
-              window.location.replace("http://127.0.0.1:8000/");
+              msg.innerHTML = "Server is active! Redirecting you to <strong>http://127.0.0.1:5000/</strong>...";
+              window.location.replace("http://127.0.0.1:5000/");
             } else {
               throw new Error("Server returned " + r.status);
             }
           })
           .catch(function () {
             msg.innerHTML =
-              "You opened <code>public/index.html</code> directly via <code>file://</code>, so the SQLite database &amp; API server needs to be started first via <code>Start-KIU-Library.bat</code>.";
+              "You opened <code>public/index.html</code> directly via <code>file://</code>, so the SQLite database &amp; API server needs to be started first via <code>start_library.bat</code>.";
           });
       }
 

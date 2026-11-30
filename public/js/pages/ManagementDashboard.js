@@ -25,10 +25,10 @@ const ANNOUNCEMENT_TAG_OPTIONS = [
 ];
 
 const ANNOUNCEMENT_IMAGE_PRESETS = [
-  { label: "Central Library Shelves", url: "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=900&q=80" },
-  { label: "New Textbook Arrivals", url: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80" },
-  { label: "Digital Research Access", url: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80" },
-  { label: "Academic Notice & Exam Prep", url: "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80" },
+  { label: "Central Library Shelves", url: "/images/library/Campus-2.jpeg" },
+  { label: "New Textbook Arrivals", url: "/assets/resources/books.jpg" },
+  { label: "Digital Research Access", url: "/assets/resources/ebooks.jpg" },
+  { label: "Academic Notice & Exam Prep", url: "/assets/resources/papers.jpg" },
 ];
 
 function bindModalClose(modalMount) {

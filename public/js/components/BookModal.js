@@ -4,13 +4,13 @@ import { getDownloadFormat, getResourceDownloadUrl, isPhysicalBook } from "../ut
 import { formatDisplayDate } from "../../demo-data.js";
 
 const NOTIF_FALLBACK_IMAGES = {
-  "New Arrival": "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
-  "Library Hours": "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=900&q=80",
-  "Digital Access": "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
-  "Academic Notice": "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
-  "Exam Alert": "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80",
-  "Campus Update": "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=900&q=80",
-  Notice: "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80",
+  "New Arrival": "/assets/resources/books.jpg",
+  "Library Hours": "/images/library/Campus-2.jpeg",
+  "Digital Access": "/assets/resources/ebooks.jpg",
+  "Academic Notice": "/assets/resources/notes.jpg",
+  "Exam Alert": "/assets/resources/papers.jpg",
+  "Campus Update": "/images/library/Campus-1-for-%5Badmin-site%5D.jpeg",
+  Notice: "/images/library/Campus-4.jpeg",
 };
 
 export function getNotificationTag(item) {

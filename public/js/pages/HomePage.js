@@ -286,8 +286,7 @@ const UPCOMING_EVENTS = [
     location: "KIU Main Library Hall",
     organizer: "KIU Central Library & Dept. of Computer Science",
     summary: "Literature synthesis, AI-assisted discovery, and ethical citation workflows.",
-    image:
-      "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/research.jpg",
     description:
       "Hands-on faculty and student workshop covering literature synthesis, AI-assisted research discovery, and ethical academic citation practices.",
   },
@@ -301,8 +300,7 @@ const UPCOMING_EVENTS = [
     location: "Central Campus Courtyard",
     organizer: "KIU Library Acquisition Committee",
     summary: "Newly arrived textbooks, regional heritage books, and faculty booths.",
-    image:
-      "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=900&q=80",
+    image: "/images/library/Campus-2.jpeg",
     description:
       "Explore newly arrived textbooks, regional Gilgit-Baltistan heritage publications, and academic reference collections with faculty book-recommendation booths.",
   },
@@ -316,8 +314,7 @@ const UPCOMING_EVENTS = [
     location: "Digital Resource Lab",
     organizer: "Office of Research, Innovation & Commercialization (ORIC) & Library",
     summary: "KIU thesis templates, Zotero/IEEE referencing, and repository archiving.",
-    image:
-      "https://images.unsplash.com/photo-1513475382585-d06e58bcb0e0?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/notes.jpg",
     description:
       "Practical training for BS, MS, and PhD candidates on KIU thesis formatting standards, Zotero/IEEE referencing, and institutional repository archiving.",
   },
@@ -331,8 +328,7 @@ const UPCOMING_EVENTS = [
     location: "CS Seminar Hall",
     organizer: "KIU ACM Student Chapter & CS Dept.",
     summary: "Modern C++20 STL, graph algorithms, and ICPC problem-solving drills.",
-    image:
-      "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
+    image: "/images/library/Campus-3.jpeg",
     description:
       "Intensive coding bootcamp covering modern C++ standard library techniques, dynamic programming, and graph algorithms for university contests.",
   },
@@ -346,8 +342,7 @@ const UPCOMING_EVENTS = [
     location: "E-Library Wing",
     organizer: "KIU Digital Library Reference Desk",
     summary: "Advanced boolean queries across IEEE Xplore, SpringerLink, and HEC portals.",
-    image:
-      "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/ebooks.jpg",
     description:
       "Learn advanced literature search strategies, remote VPN access setup, and automated citation exports from HEC National Digital Library databases.",
   },
@@ -361,8 +356,7 @@ const UPCOMING_EVENTS = [
     location: "KIU Auditorium",
     organizer: "Dept. of Languages & Cultural Studies",
     summary: "Celebrating Shina, Balti, Brushaski, and Urdu oral literary traditions.",
-    image:
-      "https://images.unsplash.com/photo-1474932430478-367dbb6832c1?auto=format&fit=crop&w=900&q=80",
+    image: "/images/library/Campus-5.jpeg",
     description:
       "Scholars, poets, and students present archival manuscripts, folklore recordings, and critical essays on the literary heritage of Gilgit-Baltistan.",
   },
@@ -376,8 +370,7 @@ const UPCOMING_EVENTS = [
     location: "AI Innovation Lab",
     organizer: "KIU AI Research Lab & Central Library",
     summary: "Hands-on Pandas, Scikit-Learn, and reproducible research notebooks.",
-    image:
-      "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
+    image: "/assets/resources/papers.jpg",
     description:
       "Practical session on scientific data cleaning, statistical visualization, and machine learning pipelines using Python and Jupyter.",
   },
@@ -391,8 +384,7 @@ const UPCOMING_EVENTS = [
     location: "Main Reading Hall",
     organizer: "Faculty of Life Sciences & KIU Press",
     summary: "Karakoram glacier hydrology, alpine biodiversity, and field research Q&A.",
-    image:
-      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=900&q=80",
+    image: "/images/library/Campus-4.jpeg",
     description:
       "KIU environmental science faculty share insights from recent Karakoram glacier expeditions and sign newly archived research monographs.",
   },
@@ -406,8 +398,7 @@ const UPCOMING_EVENTS = [
     location: "KIU Smart Library",
     organizer: "KIU Student Affairs & Circulation Desk",
     summary: "Guided campus library tour, smart catalog walkthrough, and card activation.",
-    image:
-      "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80",
+    image: "/images/library/Campus-1-for-%5Badmin-site%5D.jpeg",
     description:
       "Welcome orientation introducing new students to borrowing privileges, quiet study zones, e-book access, and academic integrity tools.",
   },
@@ -1134,7 +1125,7 @@ export async function renderHomePage(mount, navigate) {
         <div class="about-2col">
           <div class="about-photo-frame">
             <img
-              src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1000&q=80"
+              src="/images/library/Campus-1-for-%5Badmin-site%5D.jpeg"
               alt="Karakoram International University Academic Library"
               onerror="this.style.display='none'"
             />

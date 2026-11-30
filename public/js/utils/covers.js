@@ -4,40 +4,35 @@
  */
 
 const RESOURCE_TYPE_IMAGES = {
-  Notes:
-    "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=800&q=80",
-  Papers:
-    "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=800&q=80",
-  "E-Book":
-    "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80",
-  Research:
-    "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=80",
+  Notes: "/assets/resources/notes.jpg",
+  Papers: "/assets/resources/papers.jpg",
+  "E-Book": "/assets/resources/ebooks.jpg",
+  Research: "/assets/resources/research.jpg",
 };
 
 const BOOK_CATEGORY_IMAGES = {
   "Computer Science": [
-    "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=800&q=80",
-    "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=800&q=80",
+    "/assets/resources/books.jpg",
+    "/images/library/Campus-2.jpeg",
   ],
   Engineering: [
-    "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80",
+    "/images/library/Campus-3.jpeg",
   ],
   Science: [
-    "https://images.unsplash.com/photo-1507413245164-6160d8298b31?auto=format&fit=crop&w=800&q=80",
+    "/assets/resources/research.jpg",
   ],
   Literature: [
-    "https://images.unsplash.com/photo-1474932430478-367dbb6832c1?auto=format&fit=crop&w=800&q=80",
+    "/images/library/Campus-5.jpeg",
   ],
   Mathematics: [
-    "https://images.unsplash.com/photo-1509228468518-180dd4864904?auto=format&fit=crop&w=800&q=80",
+    "/assets/resources/notes.jpg",
   ],
   "Social Sciences": [
-    "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=800&q=80",
+    "/images/library/Campus-4.jpeg",
   ],
 };
 
-const DEFAULT_BOOK_IMAGE =
-  "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=800&q=80";
+const DEFAULT_BOOK_IMAGE = "/assets/resources/books.jpg";
 
 export function getResourceCoverImage(book) {
   const rType = String(book?.resourceType || "Book").trim();

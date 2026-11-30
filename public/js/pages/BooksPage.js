@@ -76,7 +76,7 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
     mount.innerHTML = `
       <section class="page-banner catalog-hero-banner">
         <img
-          src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1800&q=85"
+          src="/images/library/hero-2.jpeg"
           alt=""
           class="catalog-hero-bg"
           aria-hidden="true"
@@ -169,7 +169,7 @@ export async function renderBooksPage(mount, queryParams, navigate = null) {
   mount.innerHTML = `
     <section class="page-banner catalog-hero-banner">
       <img
-        src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1800&q=85"
+        src="/images/library/hero-2.jpeg"
         alt=""
         class="catalog-hero-bg"
         aria-hidden="true"

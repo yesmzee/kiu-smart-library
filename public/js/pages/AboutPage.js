@@ -1,8 +1,7 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 
-const ABOUT_HERO_IMAGE =
-  "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1800&q=85";
+const ABOUT_HERO_IMAGE = "/images/library/Campus-2.jpeg";
 
 export function renderAboutPage(mount, navigate) {
   const user = store.user;

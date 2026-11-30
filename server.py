@@ -1638,5 +1638,5 @@ if __name__ == "__main__":
     db.ensure_db_ready()
     db.seed_expanded_catalog_if_needed()
     host = os.environ.get("KIU_HOST", "0.0.0.0")
-    port = int(os.environ.get("KIU_PORT", "8000"))
+    port = int(os.environ.get("KIU_PORT", "5000"))
     app.run(host=host, port=port, threaded=True, use_reloader=False)
