@@ -58,6 +58,49 @@ const GLANCE_SHOWCASE_STATS = {
   overdueBooks: { start: 0, peak: 300 },
 };
 
+const HOME_CAMPUS_SPACES = [
+  {
+    src: "/images/library/Campus-1.jpeg",
+    zone: "Main Campus Wing",
+    code: "01",
+    caption: "KIU Central Library Campus Wing & Academic Complex",
+    desc: "Primary university wing housing reference collections, student desks, and faculty reading corridors.",
+    featured: true,
+  },
+  {
+    src: "/images/library/Campus-4.jpeg",
+    zone: "Service & OPAC",
+    code: "02",
+    caption: "Circulation Desk & OPAC Assistance Area",
+    desc: "Dedicated physical book pickup, return clearance, and instant catalog lookup assistance.",
+    featured: true,
+  },
+  {
+    src: "/images/library/Campus-2.jpeg",
+    zone: "Open Stacks",
+    code: "03",
+    caption: "Open-Access Academic Bookshelves & Reference Wing",
+    desc: "Subject-indexed print collections spanning all six Karakoram International University faculties.",
+    featured: false,
+  },
+  {
+    src: "/images/library/Campus-3.jpeg",
+    zone: "Quiet Study",
+    code: "04",
+    caption: "Quiet Reading Hall & Collaborative Study Tables",
+    desc: "Daylit reading tables arranged for focused exam preparation and academic group sessions.",
+    featured: false,
+  },
+  {
+    src: "/images/library/Campus-5.jpeg",
+    zone: "Research Archive",
+    code: "05",
+    caption: "Research, Journals & Periodicals Study Environment",
+    desc: "Specialized periodicals, theses, and departmental research archives for senior scholars.",
+    featured: false,
+  },
+];
+
 const STAT_CARD_CONFIG = [
   {
     key: "totalBooks",
@@ -1152,6 +1195,60 @@ export async function renderHomePage(mount, navigate) {
         </div>
       </div>
     </section>
+
+    <section class="band-mist section home-spaces-section" id="home-campus-spaces">
+      <div class="container">
+        <div class="section-header home-spaces-header">
+          <div>
+            <span class="section-kicker">Campus Spaces</span>
+            <h2 class="section-title">Inside KIU Central Library</h2>
+            <p class="section-desc">Explore our open-shelf collections, quiet study halls, circulation desk, and research spaces at Karakoram International University.</p>
+          </div>
+          <a href="/about" class="btn btn-outline btn-pill home-spaces-all-link" data-home-nav="/about">
+            <span>Full Gallery & Hours</span>
+            <span class="arrow-shift">→</span>
+          </a>
+        </div>
+
+        <div class="home-spaces-grid">
+          ${HOME_CAMPUS_SPACES.map(
+            (space) => `
+              <button
+                type="button"
+                class="home-space-card ${space.featured ? "is-featured" : ""}"
+                data-home-space-src="${escapeHtml(space.src)}"
+                data-home-space-zone="${escapeHtml(space.zone)}"
+                data-home-space-caption="${escapeHtml(space.caption)}"
+                aria-label="Inspect ${escapeHtml(space.caption)}"
+              >
+                <div class="home-space-media">
+                  <img src="${escapeHtml(space.src)}" alt="${escapeHtml(space.caption)}" loading="lazy" />
+                  <div class="home-space-scrim" aria-hidden="true"></div>
+                  <div class="home-space-badges">
+                    <span class="home-space-zone-pill">
+                      <span class="home-space-code">${escapeHtml(space.code)}</span>
+                      <span>${escapeHtml(space.zone)}</span>
+                    </span>
+                    <span class="home-space-expand-pill" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                    </span>
+                  </div>
+                </div>
+                <div class="home-space-body">
+                  <div class="home-space-kicker">${escapeHtml(space.zone)}</div>
+                  <h3 class="home-space-title">${escapeHtml(space.caption)}</h3>
+                  <p class="home-space-desc">${escapeHtml(space.desc)}</p>
+                  <div class="home-space-foot">
+                    <span class="home-space-foot-meta">KIU Central Library</span>
+                    <span class="home-space-foot-cta">Inspect Photo <span class="arrow-shift">↗</span></span>
+                  </div>
+                </div>
+              </button>
+            `
+          ).join("")}
+        </div>
+      </div>
+    </section>
   `;
 
   let glanceModel = buildGlanceDemoModel(null);
@@ -1944,4 +2041,46 @@ export async function renderHomePage(mount, navigate) {
       });
     });
   }
+
+  mount.querySelectorAll("[data-home-space-src]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const src = btn.getAttribute("data-home-space-src");
+      const zone = btn.getAttribute("data-home-space-zone") || "Campus Space";
+      const caption = btn.getAttribute("data-home-space-caption") || "";
+      const modalMount = document.getElementById("modal-mount");
+      if (!modalMount || !src) return;
+
+      const onKeyDown = (e) => {
+        if (e.key === "Escape") {
+          closeLightbox();
+        }
+      };
+
+      const closeLightbox = () => {
+        modalMount.innerHTML = "";
+        document.removeEventListener("keydown", onKeyDown);
+      };
+
+      modalMount.innerHTML = `
+        <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="home-space-lightbox-title">
+          <div class="modal-dialog about-lightbox-dialog">
+            <div class="about-lightbox-head">
+              <div>
+                <span class="about-lightbox-kicker">${escapeHtml(zone)}</span>
+                <strong id="home-space-lightbox-title">${escapeHtml(caption)}</strong>
+              </div>
+              <button type="button" class="modal-close" id="home-lightbox-close" aria-label="Close">×</button>
+            </div>
+            <img src="${escapeHtml(src)}" alt="${escapeHtml(caption)}" class="about-lightbox-img" />
+          </div>
+        </div>
+      `;
+
+      document.getElementById("home-lightbox-close")?.addEventListener("click", closeLightbox);
+      document.getElementById("modal-backdrop")?.addEventListener("click", (e) => {
+        if (e.target.id === "modal-backdrop") closeLightbox();
+      });
+      document.addEventListener("keydown", onKeyDown);
+    });
+  });
 }
