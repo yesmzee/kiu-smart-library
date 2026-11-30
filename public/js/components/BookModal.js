@@ -1,4 +1,4 @@
-import { store, showToast } from "../store.js";
+import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "./Navbar.js";
 import { getDownloadFormat, getResourceDownloadUrl, isPhysicalBook } from "../utils/covers.js";
 import { formatDisplayDate } from "../../demo-data.js";
@@ -402,6 +402,21 @@ export function openBookRequestModal({ initialTitle = "", onSubmitted } = {}) {
             />
           </div>
 
+          <div class="auth-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="req-book-cat">Category</label>
+              <select id="req-book-cat" name="category" class="form-select">
+                ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="req-book-type">Resource Type</label>
+              <select id="req-book-type" name="resourceType" class="form-select">
+                ${RESOURCE_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
           <div class="form-group">
             <label class="form-label" for="req-book-isbn">ISBN or Edition <span style="font-weight:500; color:var(--text-muted);">(Optional)</span></label>
             <input
@@ -456,6 +471,8 @@ export function openBookRequestModal({ initialTitle = "", onSubmitted } = {}) {
     const fd = new FormData(form);
     const bookTitle = String(fd.get("bookTitle") || "").trim();
     const author = String(fd.get("author") || "").trim();
+    const category = String(fd.get("category") || "").trim();
+    const resourceType = String(fd.get("resourceType") || "Book").trim();
     const isbnEdition = String(fd.get("isbnEdition") || "").trim();
     const notes = String(fd.get("notes") || "").trim();
 
@@ -470,7 +487,7 @@ export function openBookRequestModal({ initialTitle = "", onSubmitted } = {}) {
     submitBtn.disabled = true;
     submitBtn.innerHTML = `<span>Submitting...</span>`;
     try {
-      const res = await store.createBookRequest({ bookTitle, author, isbnEdition, notes });
+      const res = await store.createBookRequest({ bookTitle, author, category, resourceType, isbnEdition, notes });
       close();
       showToast("Book request submitted! Library staff will review your request.");
       onSubmitted?.(res.request);

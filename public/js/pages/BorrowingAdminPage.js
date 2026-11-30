@@ -76,12 +76,14 @@ function bindModalClose(mount) {
 }
 
 export async function renderBorrowingAdminPage(mount, navigate) {
+  const urlTab = (new URLSearchParams(window.location.search).get("tab") || "").trim().toLowerCase();
+  const activeKey = urlTab === "pending" ? "borrowings_pending" : "borrowings_desk";
   const shell = renderAdminSidebarShell(
     mount,
     {
-      activeKey: "borrowing",
+      activeKey,
       kicker: "KIU Central Library · Circulation",
-      title: "Borrowing & Circulation Desk",
+      title: urlTab === "pending" ? "Online Borrow Approvals" : "Borrowing & Circulation Desk",
       actionsHtml: `
         <button type="button" class="btn btn-gold-gloss btn-sm" id="br-issue-btn">+ Issue Book</button>
         <button type="button" class="btn btn-outline btn-sm" id="br-return-btn">↩ Return Book</button>
@@ -253,6 +255,13 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
   function syncTabUi() {
     tabBtns.forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-br-tab") === state.tab);
+    });
+    const nextSideKey = state.tab === "pending" ? "borrowings_pending" : "borrowings_desk";
+    mount.querySelectorAll("[data-admin-key]").forEach((el) => {
+      const k = el.getAttribute("data-admin-key");
+      if (k === "borrowings_pending" || k === "borrowings_desk") {
+        el.classList.toggle("is-active", k === nextSideKey);
+      }
     });
     if (overdueBanner) overdueBanner.hidden = state.tab !== "overdue";
     if (dateInput) dateInput.hidden = state.tab !== "history";

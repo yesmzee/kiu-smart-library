@@ -1,6 +1,6 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { openBookModal, openBookRequestModal } from "../components/BookModal.js";
+import { openBookModal, openBookRequestModal, openOnlineBorrowModal } from "../components/BookModal.js";
 import { renderInteractiveMessageCard, wireInteractiveMessageCards } from "../components/MessageCards.js";
 import { renderEmptyState, renderSkeletonWorkspace } from "../components/PortalUI.js";
 import { calculateOverdueFine, formatDisplayDate } from "../../demo-data.js";
@@ -38,6 +38,7 @@ const DEPARTMENTS = [
 
 const SEMESTERS = Array.from({ length: 8 }, (_, i) => `Semester ${i + 1}`);
 const SIDEBAR_COLLAPSE_KEY = "kiu_student_sidebar_collapsed";
+const QUICK_START_DISMISSED_KEY = "kiu_stu_quickstart_dismissed";
 
 function getInitials(fullName) {
   const parts = String(fullName || "KIU")
@@ -190,6 +191,8 @@ export async function renderStudentProfilePage(mount, navigate) {
   if (!document.body.contains(mount)) return;
 
   let activeTab = getInitialTabFromUrl();
+  let activeOverviewTab = "loans";
+  let quickStartCollapsed = localStorage.getItem(QUICK_START_DISMISSED_KEY) === "1";
   let mobileDrawerOpen = false;
   let initialMotionDone = false;
   const pinnedMsgIds = new Set();
@@ -202,6 +205,9 @@ export async function renderStudentProfilePage(mount, navigate) {
     }
     const pendingIds = Array.isArray(profileData?.pendingBookIds) ? profileData.pendingBookIds : [];
     store.pendingBorrowBookIds = new Set(pendingIds.filter(Boolean));
+    if (Array.isArray(profileData?.bookmarks)) {
+      store.bookmarkIds = new Set(profileData.bookmarks.map((b) => String(b.id || "")).filter(Boolean));
+    }
   };
   syncStoreBadge();
 
@@ -412,8 +418,155 @@ export async function renderStudentProfilePage(mount, navigate) {
     const msgCountVal = messages.length;
     const hasOverdueAlert = overdueCount > 0 || totalFineDue > 0;
 
+    const renderSavedActionButton = (book) => {
+      const physical = isPhysicalBook(book);
+      const dlFormat = getDownloadFormat(book);
+      const isAvailable = String(book.status || "").trim() === "Available";
+      const isPendingBorrow = physical && store.hasPendingBorrow(book.id);
+      if (!physical && dlFormat) {
+        return `<a href="${getResourceDownloadUrl(book.id)}" download class="catalog-dl-btn ${dlFormat === "PDF" ? "is-pdf" : "is-docx"}">${dlFormat} ↓</a>`;
+      }
+      if (physical) {
+        if (isPendingBorrow) {
+          return `<span class="status-badge status-pending-approval">Requested ✓</span>`;
+        }
+        if (isAvailable) {
+          return `<button type="button" class="btn btn-primary btn-sm" data-bm-borrow="${escapeHtml(book.id)}">Borrow</button>`;
+        }
+        return `<span class="status-badge status-borrowed">Borrowed</span>`;
+      }
+      return "";
+    };
+
+    const quickStartHtml = quickStartCollapsed
+      ? `
+        <div class="stu-qs-restore-bar">
+          <button type="button" class="stu-qs-restore-btn" id="stu-quickstart-restore">New to KIU Library? Show Quick Start</button>
+        </div>
+      `
+      : `
+        <div class="stu-quick-start" id="stu-quick-start">
+          <div class="stu-quick-start-head">
+            <div class="stu-quick-start-title-wrap">
+              <strong>New to KIU Library? Quick Start</strong>
+              <span>Browse physical textbooks, track circulation approvals, and keep course files handy.</span>
+            </div>
+            <button type="button" class="stu-quick-start-close" id="stu-quickstart-dismiss" aria-label="Dismiss Quick Start" title="Dismiss Quick Start">×</button>
+          </div>
+          <div class="stu-quick-start-steps">
+            <a href="/books" class="stu-qs-step" data-portal-nav="/books">
+              <span class="stu-qs-num">1</span>
+              <span>Browse &amp; Request Books</span>
+            </a>
+            <button type="button" class="stu-qs-step" data-switch-tab="borrowings">
+              <span class="stu-qs-num">2</span>
+              <span>Track Pickups &amp; Due Dates</span>
+            </button>
+            <button type="button" class="stu-qs-step" data-switch-tab="bookmarks">
+              <span class="stu-qs-num">3</span>
+              <span>Save Notes &amp; Papers</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+    const overviewTabsConfig = {
+      loans: {
+        label: "Active Loans",
+        count: activeBorrowings.length,
+        viewAllTab: "borrowings",
+        viewAllLabel: "View All Borrowings →",
+        content: renderBorrowingsTable(activeBorrowings.slice(0, 4)),
+      },
+      messages: {
+        label: "Recent Messages",
+        count: messages.length,
+        viewAllTab: "messages",
+        viewAllLabel: "Open Full Inbox →",
+        content: !messages.length
+          ? renderEmptyState({
+              icon: "mail",
+              title: "No library messages yet",
+              message: "Official booking confirmations, due reminders, and staff notices will appear here.",
+            })
+          : `<div class="kiu-msg-list">
+              ${messages
+                .slice(0, 4)
+                .map((m) => {
+                  const unread = Number(m.is_read || 0) === 0;
+                  const fine = Number(m.fine_amount || 0);
+                  return renderInteractiveMessageCard({
+                    id: m.id,
+                    category: m.category || "General",
+                    subject: m.subject,
+                    body: m.body,
+                    createdAt: m.created_at,
+                    senderName: m.sender_name || "KIU Central Library",
+                    senderRole: m.sender_role || "Staff",
+                    isUnread: unread,
+                    fineAmount: fine,
+                    pinned: pinnedMsgIds.has(m.id),
+                    actionsHtml: `${
+                      unread
+                        ? `<button type="button" class="portal-mark-read-btn" data-mark-read="${escapeHtml(m.id)}">Mark as Read ✓</button>`
+                        : ""
+                    }<button type="button" class="btn btn-outline btn-sm" data-open-msg-tab="1">View in Inbox</button>`,
+                  });
+                })
+                .join("")}
+            </div>`,
+      },
+      saved: {
+        label: "Saved Resources",
+        count: bookmarks.length,
+        viewAllTab: "bookmarks",
+        viewAllLabel: "View All Saved →",
+        content: !bookmarks.length
+          ? renderEmptyState({
+              icon: "bookmark",
+              title: "No saved resources yet",
+              message: "Bookmark textbooks, notes, past papers, research, or e-books from Browse Catalog to keep them here.",
+            })
+          : `<div class="stu-saved-compact-list">
+              ${bookmarks
+                .slice(0, 4)
+                .map((book) => {
+                  const physical = isPhysicalBook(book);
+                  const dlFormat = getDownloadFormat(book);
+                  const isAvailable = String(book.status || "").trim() === "Available";
+                  const rType = book.resourceType || "Book";
+                  const statusBadge = physical
+                    ? `<span class="status-badge ${isAvailable ? "status-available" : "status-borrowed"}">${isAvailable ? "Available" : "Borrowed"}</span>`
+                    : `<span class="status-badge status-download-${dlFormat === "PDF" ? "pdf" : "docx"}">${dlFormat || "Digital"}</span>`;
+                  return `
+                    <div class="stu-saved-compact-row">
+                      <div class="stu-saved-compact-main">
+                        <div class="stu-saved-compact-pills">
+                          <span class="stu-format-pill">${escapeHtml(rType)}</span>
+                          <span class="category-tag">${escapeHtml(book.category)}</span>
+                          ${statusBadge}
+                        </div>
+                        <strong class="stu-saved-compact-title">${escapeHtml(book.title)}</strong>
+                        <span class="stu-saved-compact-author">${escapeHtml(book.author)}</span>
+                      </div>
+                      <div class="stu-saved-compact-actions">
+                        ${renderSavedActionButton(book)}
+                        <button type="button" class="btn btn-outline btn-sm" data-bm-details="${escapeHtml(book.id)}">Details</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-remove-bm="${escapeHtml(book.id)}">Remove</button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>`,
+      },
+    };
+    const currentOverviewPanel = overviewTabsConfig[activeOverviewTab] || overviewTabsConfig.loans;
+
     const overviewHtml = `
-      <div class="portal-kpi-grid">
+      ${quickStartHtml}
+
+      <div class="portal-kpi-grid portal-kpi-grid--calm">
         <div class="portal-kpi-card portal-kpi-card--navy portal-kpi--exec ${activeCountVal === 0 ? "is-kpi-quiet" : ""}">
           <div class="portal-kpi-watermark" aria-hidden="true">${ICONS.borrowings}</div>
           <div class="portal-kpi-label">Active Borrowed Books</div>
@@ -443,60 +596,30 @@ export async function renderStudentProfilePage(mount, navigate) {
         </div>
       </div>
 
-      <div class="portal-overview-stack">
-        <div class="portal-panel-box portal-panel-box--full">
-          <div class="portal-panel-head">
-            <div>
-              <h3>Recent Borrowings &amp; Online Requests</h3>
-              <p>Full-width circulation status: track shelf confirmations, active loans, due dates, and fines cleanly.</p>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" data-switch-tab="borrowings">View All Borrowings →</button>
+      <div class="portal-panel-box portal-panel-box--full stu-overview-workspace">
+        <div class="stu-overview-workspace-head">
+          <div class="stu-overview-tabs" role="tablist" aria-label="Student Overview Workspace">
+            ${Object.entries(overviewTabsConfig)
+              .map(
+                ([key, tab]) => `
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="${activeOverviewTab === key ? "true" : "false"}"
+                  class="stu-overview-tab ${activeOverviewTab === key ? "is-active" : ""}"
+                  data-overview-tab="${key}"
+                >
+                  <span>${escapeHtml(tab.label)}</span>
+                  <span class="stu-overview-tab-count">${tab.count}</span>
+                </button>
+              `
+              )
+              .join("")}
           </div>
-          ${renderBorrowingsTable(activeBorrowings.slice(0, 5))}
+          <button type="button" class="btn btn-outline btn-sm" data-switch-tab="${currentOverviewPanel.viewAllTab}">${escapeHtml(currentOverviewPanel.viewAllLabel)}</button>
         </div>
-
-        <div class="portal-panel-box portal-panel-box--full">
-          <div class="portal-panel-head">
-            <div>
-              <h3>Recent Library Messages</h3>
-              <p>Official notifications, booking confirmations, and due-date notices from KIU Circulation Staff.</p>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" data-switch-tab="messages">Open Full Inbox →</button>
-          </div>
-          ${
-            !messages.length
-              ? renderEmptyState({
-                  icon: "mail",
-                  title: "No library messages yet",
-                  message: "Official booking confirmations, due reminders, and staff notices will appear here.",
-                })
-              : `<div class="kiu-msg-list">
-                  ${messages
-                    .slice(0, 4)
-                    .map((m) => {
-                      const unread = Number(m.is_read || 0) === 0;
-                      const fine = Number(m.fine_amount || 0);
-                      return renderInteractiveMessageCard({
-                        id: m.id,
-                        category: m.category || "General",
-                        subject: m.subject,
-                        body: m.body,
-                        createdAt: m.created_at,
-                        senderName: m.sender_name || "KIU Central Library",
-                        senderRole: m.sender_role || "Staff",
-                        isUnread: unread,
-                        fineAmount: fine,
-                        pinned: pinnedMsgIds.has(m.id),
-                        actionsHtml: `${
-                          unread
-                            ? `<button type="button" class="portal-mark-read-btn" data-mark-read="${escapeHtml(m.id)}">Mark as Read ✓</button>`
-                            : ""
-                        }<button type="button" class="btn btn-outline btn-sm" data-open-msg-tab="1">View in Inbox</button>`,
-                      });
-                    })
-                    .join("")}
-                </div>`
-          }
+        <div class="stu-overview-tab-panel" role="tabpanel">
+          ${currentOverviewPanel.content}
         </div>
       </div>
     `;
@@ -624,17 +747,18 @@ export async function renderStudentProfilePage(mount, navigate) {
       <div class="portal-panel-box">
         <div class="portal-panel-head">
           <div>
-            <h3>Saved / Bookmarked Resources</h3>
-            <p>Quick access to textbooks, e-books, notes, and research papers you saved.</p>
+            <h3>Saved Resources</h3>
+            <p>Synced across Browse Catalog, Notes, Papers, Research, and E-Books (${bookmarks.length} saved).</p>
           </div>
+          <a href="/books" class="btn btn-outline btn-sm" data-portal-nav="/books">Browse Catalog →</a>
         </div>
         ${
           !bookmarks.length
             ? `
               <div class="lms-empty-state">
                 <div class="lms-empty-icon" aria-hidden="true">${ICONS.bookmarks}</div>
-                <h3>No saved bookmarks yet</h3>
-                <p>Bookmark textbooks and digital notes while browsing the catalog to save them here.</p>
+                <h3>No saved resources yet</h3>
+                <p>Bookmark textbooks, notes, past papers, research, or e-books while browsing the catalog to keep them here.</p>
               </div>
             `
             : `
@@ -652,7 +776,7 @@ export async function renderStudentProfilePage(mount, navigate) {
                       <article class="card lms-bookmark-card">
                         <div class="catalog-cover-wrap" style="height:140px;">
                           ${renderResourceVectorCover(book)}
-                          <span class="catalog-format-pill">${escapeHtml(physical ? "Book" : `${rType} · ${dlFormat}`)}</span>
+                          <span class="catalog-format-pill">${escapeHtml(rType)}</span>
                         </div>
                         <div class="book-card-body">
                           <div class="book-meta-top">
@@ -665,11 +789,7 @@ export async function renderStudentProfilePage(mount, navigate) {
                         <div class="book-card-footer">
                           <button type="button" class="btn btn-outline btn-sm lms-remove-bm-btn" data-remove-bm="${escapeHtml(book.id)}">Remove</button>
                           <div style="display:flex; gap:10px; align-items:center;">
-                            ${
-                              !physical && dlFormat
-                                ? `<a href="${getResourceDownloadUrl(book.id)}" download class="catalog-dl-btn ${dlFormat === "PDF" ? "is-pdf" : "is-docx"}">${dlFormat} ↓</a>`
-                                : ""
-                            }
+                            ${renderSavedActionButton(book)}
                             <button type="button" class="cta-link" style="background:none; border:none; cursor:pointer; padding:0;" data-bm-details="${escapeHtml(book.id)}">
                               <span>Details</span>
                               <span class="arrow-shift">→</span>
@@ -826,15 +946,31 @@ export async function renderStudentProfilePage(mount, navigate) {
 
     const pendingRequestsCount = bookRequests.filter((r) => !["Done", "Fulfilled", "Declined"].includes(r.status)).length;
     const actionBorrowCount = pendingOnlineList.length + overdueCount;
-    const navItems = [
-      { id: "overview", label: "Overview", icon: ICONS.overview, count: 0 },
-      { id: "borrowings", label: "My Borrowings & Bookings", icon: ICONS.borrowings, count: actionBorrowCount, highlight: actionBorrowCount > 0 },
-      { id: "messages", label: "Library Messages", icon: ICONS.messages, count: stats.unreadMessagesCount, highlight: stats.unreadMessagesCount > 0 },
-      { id: "requests", label: "My Book Requests", icon: ICONS.requests, count: pendingRequestsCount, highlight: pendingRequestsCount > 0 },
-      { id: "bookmarks", label: "Saved Resources", icon: ICONS.bookmarks, count: 0 },
-      { id: "history", label: "Borrowing History", icon: ICONS.history, count: 0 },
-      { id: "settings", label: "Account & Settings", icon: ICONS.settings, count: 0 },
+    const navGroups = [
+      {
+        label: "DASHBOARD",
+        items: [
+          { id: "overview", label: "Overview", icon: ICONS.overview, count: 0 },
+          { id: "borrowings", label: "My Borrowings & Bookings", icon: ICONS.borrowings, count: actionBorrowCount, highlight: actionBorrowCount > 0 },
+          { id: "messages", label: "Library Messages", icon: ICONS.messages, count: stats.unreadMessagesCount, highlight: stats.unreadMessagesCount > 0 },
+        ],
+      },
+      {
+        label: "MY LIBRARY",
+        items: [
+          { id: "bookmarks", label: "Saved Resources", icon: ICONS.bookmarks, count: bookmarks.length },
+          { id: "requests", label: "My Book Requests", icon: ICONS.requests, count: pendingRequestsCount, highlight: pendingRequestsCount > 0 },
+          { id: "history", label: "Borrowing History", icon: ICONS.history, count: 0 },
+        ],
+      },
+      {
+        label: "ACCOUNT",
+        items: [
+          { id: "settings", label: "Account & Settings", icon: ICONS.settings, count: 0 },
+        ],
+      },
     ];
+    const navItems = navGroups.flatMap((g) => g.items);
 
     const tabContentMap = {
       overview: overviewHtml,
@@ -869,19 +1005,28 @@ export async function renderStudentProfilePage(mount, navigate) {
             </div>
 
             <nav class="portal-nav-list" id="student-sidebar-nav">
-              ${navItems
+              ${navGroups
                 .map(
-                  (item) => `
-                  <button
-                    type="button"
-                    class="portal-nav-item ${activeTab === item.id ? "is-active" : ""}"
-                    data-lms-tab="${item.id}"
-                    title="${escapeHtml(item.label)}"
-                  >
-                    <span class="portal-nav-icon">${item.icon}</span>
-                    <span class="portal-nav-label">${escapeHtml(item.label)}</span>
-                    <span class="portal-nav-badge ${item.highlight ? "is-unread" : ""}" data-stu-badge="${item.id}" ${item.count > 0 ? "" : "hidden"}>${item.count}</span>
-                  </button>
+                  (group) => `
+                  <div class="portal-nav-group">
+                    <div class="portal-nav-group-label">${escapeHtml(group.label)}</div>
+                    ${group.items
+                      .map(
+                        (item) => `
+                        <button
+                          type="button"
+                          class="portal-nav-item ${activeTab === item.id ? "is-active" : ""}"
+                          data-lms-tab="${item.id}"
+                          title="${escapeHtml(item.label)}"
+                        >
+                          <span class="portal-nav-icon">${item.icon}</span>
+                          <span class="portal-nav-label">${escapeHtml(item.label)}</span>
+                          <span class="portal-nav-badge ${item.highlight ? "is-unread" : ""}" data-stu-badge="${item.id}" ${item.count > 0 ? "" : "hidden"}>${item.count}</span>
+                        </button>
+                      `
+                      )
+                      .join("")}
+                  </div>
                 `
                 )
                 .join("")}
@@ -1046,7 +1191,7 @@ export async function renderStudentProfilePage(mount, navigate) {
           markAllBtn.outerHTML = `<span class="status-badge status-available">All Read</span>`;
         }
       }
-      const msgNavBadge = mount.querySelector('[data-portal-tab="messages"] .portal-nav-badge');
+      const msgNavBadge = mount.querySelector('[data-stu-badge="messages"]');
       if (msgNavBadge) {
         if (remainingUnread > 0) {
           msgNavBadge.textContent = String(remainingUnread);
@@ -1093,7 +1238,42 @@ export async function renderStudentProfilePage(mount, navigate) {
       });
     });
 
+    bodyEl.querySelectorAll("[data-overview-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextOv = btn.getAttribute("data-overview-tab");
+        if (!nextOv || nextOv === activeOverviewTab) return;
+        activeOverviewTab = nextOv;
+        renderPortal();
+      });
+    });
+
+    bodyEl.querySelector("#stu-quickstart-dismiss")?.addEventListener("click", () => {
+      quickStartCollapsed = true;
+      localStorage.setItem(QUICK_START_DISMISSED_KEY, "1");
+      renderPortal();
+    });
+
+    bodyEl.querySelector("#stu-quickstart-restore")?.addEventListener("click", () => {
+      quickStartCollapsed = false;
+      localStorage.setItem(QUICK_START_DISMISSED_KEY, "0");
+      renderPortal();
+    });
+
     const bmMap = new Map(bookmarks.map((b) => [b.id, b]));
+    bodyEl.querySelectorAll("[data-bm-borrow]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const book = bmMap.get(btn.getAttribute("data-bm-borrow"));
+        if (!book) return;
+        openOnlineBorrowModal(book, navigate, {
+          onSuccess: async () => {
+            profileData = await store.getStudentProfile();
+            syncStoreBadge();
+            renderPortal();
+          },
+        });
+      });
+    });
+
     bodyEl.querySelectorAll("[data-bm-details]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const book = bmMap.get(btn.getAttribute("data-bm-details"));

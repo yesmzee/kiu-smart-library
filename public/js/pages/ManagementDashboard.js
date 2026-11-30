@@ -1,6 +1,7 @@
 import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 import { TRASH_ICON, openConfirmDeleteModal } from "../components/AdminSidebar.js";
+import { openAddEditResourceModal } from "../components/ResourceModal.js";
 import { renderEmptyState, renderSkeletonTableRows, renderSkeletonWorkspace, renderTableEmptyState } from "../components/PortalUI.js";
 import { formatDisplayDate } from "../../demo-data.js";
 import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
@@ -447,6 +448,16 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     if (qReqs) qReqs.textContent = String(s.pendingBookRequests || 0);
     if (qOverdue) qOverdue.textContent = String(s.overdueBorrowings || 0);
     if (qUnread) qUnread.textContent = String(s.unreadMessages || 0);
+    const totalNeeds =
+      Number(s.pendingOnlineBookings || 0) +
+      Number(s.pendingVerifications || 0) +
+      Number(s.pendingBookRequests || 0) +
+      Number(s.overdueBorrowings || 0);
+    const needsBadge = bodyEl.querySelector("#mgmt-needs-total-badge");
+    if (needsBadge) {
+      needsBadge.textContent = totalNeeds > 0 ? `${totalNeeds} pending` : "All caught up";
+      needsBadge.classList.toggle("is-active", totalNeeds > 0);
+    }
     shell.refreshCounts();
   }
 
@@ -472,609 +483,41 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           updateAnalyticsPanelsInPlace(fresh);
         }
       } catch {
-        // Ignore transient network ticks cleanly
       }
     }, 15000);
   }
 
   function openResourceModal(existingBook = null) {
-    const modalMount = document.getElementById("modal-mount");
-    if (!modalMount) return;
-    const isEdit = Boolean(existingBook);
-
-    modalMount.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mgmt-book-modal-title">
-        <div class="modal-dialog br-modal-dialog" style="max-width:600px;">
-          <div class="br-modal-gold-strip" aria-hidden="true"></div>
-          <div class="br-modal-navy-head">
-            <div>
-              <span class="br-modal-kicker">KIU Catalog Administration</span>
-              <h2 id="mgmt-book-modal-title">${isEdit ? `Edit Resource (${escapeHtml(existingBook.id)})` : "Add Book or Digital Resource"}</h2>
-            </div>
-            <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
-          </div>
-          <form id="mgmt-book-form" style="padding:22px 24px;" novalidate>
-            <div id="mgmt-book-err" class="alert alert-error auth-compact-alert" hidden></div>
-            <div class="form-group">
-              <label class="form-label" for="mb-title">Title *</label>
-              <input id="mb-title" name="title" type="text" class="form-input" value="${escapeHtml(existingBook?.title || "")}" placeholder="Enter resource title" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="mb-author">Author(s) *</label>
-              <input id="mb-author" name="author" type="text" class="form-input" value="${escapeHtml(existingBook?.author || "")}" placeholder="e.g., Thomas H. Cormen" required />
-            </div>
-            <div class="auth-grid-2">
-              <div class="form-group">
-                <label class="form-label" for="mb-cat">Academic Category *</label>
-                <select id="mb-cat" name="category" class="form-select">
-                  ${CATEGORIES.map(
-                    (c) => `<option value="${escapeHtml(c)}" ${existingBook?.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`
-                  ).join("")}
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="mb-type">Resource Type *</label>
-                <select id="mb-type" name="resourceType" class="form-select">
-                  ${RESOURCE_TYPES.map(
-                    (t) => `<option value="${escapeHtml(t)}" ${existingBook?.resourceType === t ? "selected" : ""}>${escapeHtml(t)}</option>`
-                  ).join("")}
-                </select>
-              </div>
-            </div>
-            <div class="auth-grid-2">
-              <div class="form-group" id="mb-isbn-group" ${(existingBook?.resourceType || "Book") !== "Book" ? "hidden" : ""}>
-                <label class="form-label" for="mb-isbn">ISBN</label>
-                <input id="mb-isbn" name="isbn" type="text" class="form-input" value="${escapeHtml((existingBook?.resourceType || "Book") === "Book" ? existingBook?.isbn || "" : "")}" placeholder="Auto-generated if left blank" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="mb-status">Availability Status</label>
-                <select id="mb-status" name="status" class="form-select">
-                  <option value="Available" ${(existingBook?.status || "Available") === "Available" ? "selected" : ""}>Available</option>
-                  <option value="Borrowed" ${existingBook?.status === "Borrowed" ? "selected" : ""}>Borrowed</option>
-                </select>
-              </div>
-            </div>
-            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
-              <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-              <button type="submit" class="btn btn-primary" id="mb-save-btn">${isEdit ? "Save Changes" : "+ Add to Catalog"}</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    `;
-
-    const close = bindModalClose(modalMount);
-    const form = modalMount.querySelector("#mgmt-book-form");
-    const errEl = modalMount.querySelector("#mgmt-book-err");
-    const saveBtn = modalMount.querySelector("#mb-save-btn");
-    const typeSelectEl = modalMount.querySelector("#mb-type");
-    const isbnGroupEl = modalMount.querySelector("#mb-isbn-group");
-    const isbnInputEl = modalMount.querySelector("#mb-isbn");
-
-    const syncIsbnVisibility = () => {
-      const isBook = (typeSelectEl?.value || "Book") === "Book";
-      if (isbnGroupEl) isbnGroupEl.hidden = !isBook;
-      if (!isBook && isbnInputEl) isbnInputEl.value = "";
-    };
-    typeSelectEl?.addEventListener("change", syncIsbnVisibility);
-    syncIsbnVisibility();
-
-    form?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      errEl.hidden = true;
-      const resourceType = form.resourceType.value;
-      const payload = {
-        title: form.title.value.trim(),
-        author: form.author.value.trim(),
-        category: form.category.value,
-        resourceType,
-        isbn: resourceType === "Book" ? form.isbn.value.trim() : "",
-        status: form.status.value,
-      };
-      if (!payload.title || !payload.author) {
-        errEl.textContent = "Title and author are required.";
-        errEl.hidden = false;
-        return;
-      }
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
-      try {
-        if (isEdit) {
-          await store.updateBookAdmin(existingBook.id, payload);
-          showToast(`Updated "${payload.title}" in catalog.`);
-        } else {
-          await store.createBookAdmin(payload);
-          showToast(`Added "${payload.title}" to KIU Library catalog.`);
-        }
-        close();
-        await refreshAnalyticsFull();
-      } catch (err) {
-        errEl.textContent = err.message || "Could not save catalog resource.";
-        errEl.hidden = false;
-        saveBtn.disabled = false;
-        saveBtn.textContent = isEdit ? "Save Changes" : "+ Add to Catalog";
-      }
+    openAddEditResourceModal({
+      existingBook,
+      kicker: "KIU Catalog Administration",
+      onSaved: () => refreshAnalyticsFull(),
     });
   }
 
-  function openDeleteResourceModal(book) {
-    const modalMount = document.getElementById("modal-mount");
-    if (!modalMount) return;
-    modalMount.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true">
-        <div class="modal-dialog gate-modal-dialog" style="max-width:460px;">
-          <div class="modal-header" style="margin-bottom:10px;">
-            <h2 style="font-size:1.22rem;">Delete Catalog Resource?</h2>
-            <button type="button" class="modal-close" id="modal-close-btn">×</button>
-          </div>
-          <div id="mgmt-del-err" class="alert alert-error auth-compact-alert" hidden></div>
-          <p style="color:var(--text-muted); font-size:0.9rem; line-height:1.6; margin:0 0 18px;">
-            Are you sure you want to remove <strong>${escapeHtml(book.title)}</strong> (<code>${escapeHtml(book.id)}</code>)? Currently borrowed items cannot be deleted.
-          </p>
-          <div style="display:flex; justify-content:flex-end; gap:10px;">
-            <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-            <button type="button" class="btn admin-btn-danger" id="mgmt-confirm-del-btn">Delete Resource</button>
-          </div>
-        </div>
-      </div>
-    `;
-    const close = bindModalClose(modalMount);
-    const errEl = modalMount.querySelector("#mgmt-del-err");
-    const delBtn = modalMount.querySelector("#mgmt-confirm-del-btn");
-
-    delBtn?.addEventListener("click", async () => {
-      errEl.hidden = true;
-      delBtn.disabled = true;
-      delBtn.textContent = "Deleting...";
-      try {
-        await store.deleteBookAdmin(book.id);
-        close();
-        showToast(`Deleted "${book.title}" from catalog.`);
-        await refreshAnalyticsFull();
-      } catch (err) {
-        errEl.textContent = err.message || "Could not delete resource.";
-        errEl.hidden = false;
-        delBtn.disabled = false;
-        delBtn.textContent = "Delete Resource";
-      }
-    });
-  }
-
-  function openPublishAnnouncementModal() {
-    const modalMount = document.getElementById("modal-mount");
-    if (!modalMount) return;
-    modalMount.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mgmt-ann-title">
-        <div class="modal-dialog br-modal-dialog" style="max-width:580px;">
-          <div class="br-modal-gold-strip" aria-hidden="true"></div>
-          <div class="br-modal-navy-head">
-            <div>
-              <span class="br-modal-kicker">Homepage Live Announcement</span>
-              <h2 id="mgmt-ann-title">Publish KIU Library Announcement</h2>
-            </div>
-            <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
-          </div>
-          <form id="mgmt-ann-form" style="padding:22px 24px;" novalidate>
-            <div id="mgmt-ann-err" class="alert alert-error auth-compact-alert" hidden></div>
-            <div class="form-group">
-              <label class="form-label" for="ma-title">Announcement Title *</label>
-              <input id="ma-title" name="title" type="text" class="form-input" placeholder="e.g., Extended Exam Study Hours This Week" required />
-            </div>
-            <div class="auth-grid-2">
-              <div class="form-group">
-                <label class="form-label" for="ma-tag">Category Tag *</label>
-                <select id="ma-tag" name="tag" class="form-select">
-                  ${ANNOUNCEMENT_TAG_OPTIONS.map(
-                    (o) => `<option value="${escapeHtml(o.tag)}" data-ntf-type="${o.type}">${escapeHtml(o.tag)}</option>`
-                  ).join("")}
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="ma-preset">Image Preset</label>
-                <select id="ma-preset" class="form-select">
-                  ${ANNOUNCEMENT_IMAGE_PRESETS.map(
-                    (p) => `<option value="${escapeHtml(p.url)}">${escapeHtml(p.label)}</option>`
-                  ).join("")}
-                </select>
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="ma-image">Banner Image URL</label>
-              <input id="ma-image" name="image" type="url" class="form-input" value="${escapeHtml(ANNOUNCEMENT_IMAGE_PRESETS[0].url)}" />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="ma-body">Announcement Body *</label>
-              <textarea id="ma-body" name="message" rows="3" class="form-input" style="resize:vertical;" placeholder="Enter full details shown in the Homepage Announcements carousel..." required></textarea>
-            </div>
-            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
-              <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-              <button type="submit" class="btn btn-primary" id="ma-publish-btn">Publish to Homepage</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    `;
-    const close = bindModalClose(modalMount);
-    const form = modalMount.querySelector("#mgmt-ann-form");
-    const errEl = modalMount.querySelector("#mgmt-ann-err");
-    const publishBtn = modalMount.querySelector("#ma-publish-btn");
-    const presetEl = modalMount.querySelector("#ma-preset");
-    const imgInput = modalMount.querySelector("#ma-image");
-    const tagSelect = modalMount.querySelector("#ma-tag");
-
-    presetEl?.addEventListener("change", () => {
-      if (imgInput) imgInput.value = presetEl.value;
-    });
-
-    form?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      errEl.hidden = true;
-      const title = form.title.value.trim();
-      const message = form.message.value.trim();
-      const tag = tagSelect.value;
-      const selectedOpt = tagSelect.options[tagSelect.selectedIndex];
-      const type = selectedOpt?.getAttribute("data-ntf-type") || "info";
-      const image = form.image.value.trim();
-
-      if (!title || !message) {
-        errEl.textContent = "Announcement title and message are required.";
-        errEl.hidden = false;
-        return;
-      }
-      publishBtn.disabled = true;
-      publishBtn.textContent = "Publishing...";
-      try {
-        await store.createNotificationAdmin({ title, message, tag, type, image });
-        close();
-        showToast("Announcement published and synced with the Homepage carousel!");
-        state.activeTab = "announcements";
-        await refreshAnalyticsFull();
-      } catch (err) {
-        errEl.textContent = err.message || "Could not publish announcement.";
-        errEl.hidden = false;
-        publishBtn.disabled = false;
-        publishBtn.textContent = "Publish to Homepage";
-      }
-    });
-  }
+  const catalogState = {
+    catQ: "",
+    catCategory: "",
+    catType: "",
+    catStatus: "",
+    catSort: "recent",
+    catPage: 1,
+  };
 
   async function renderWorkspaceTabBody(tabBody) {
     if (!tabBody) return;
     if (state.activeTab === "catalog") {
-      tabBody.innerHTML = `
-        <div class="mgmt-cat-filters">
-          <input type="search" id="mg-cat-q" class="form-input" value="${escapeHtml(state.catQ)}" placeholder="Search title, author, or ISBN..." />
-          <select id="mg-cat-sel" class="form-select">
-            <option value="">All Categories</option>
-            ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${state.catCategory === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
-          </select>
-          <select id="mg-type-sel" class="form-select">
-            <option value="">All Types</option>
-            ${RESOURCE_TYPES.map((t) => `<option value="${escapeHtml(t)}" ${state.catType === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
-          </select>
-          <select id="mg-status-sel" class="form-select" aria-label="Filter by Status">
-            <option value="">All Statuses</option>
-            <option value="Available" ${state.catStatus === "Available" ? "selected" : ""}>Available</option>
-            <option value="Borrowed" ${state.catStatus === "Borrowed" ? "selected" : ""}>Borrowed</option>
-            <option value="Digital" ${state.catStatus === "Digital" ? "selected" : ""}>Digital</option>
-          </select>
-          <select id="mg-sort-sel" class="form-select" aria-label="Sort Catalog">
-            <option value="recent" ${state.catSort === "recent" ? "selected" : ""}>Newest</option>
-            <option value="title_asc" ${state.catSort === "title_asc" ? "selected" : ""}>Title A–Z</option>
-            <option value="title_desc" ${state.catSort === "title_desc" ? "selected" : ""}>Title Z–A</option>
-            <option value="category" ${state.catSort === "category" ? "selected" : ""}>Category</option>
-            <option value="status" ${state.catSort === "status" ? "selected" : ""}>Status</option>
-          </select>
-          <div class="mgmt-cat-actions-end">
-            <button type="button" class="btn btn-outline btn-sm" id="mg-cat-clear-btn">Clear filters</button>
-            <button type="button" class="btn btn-primary btn-sm" id="mg-cat-add-btn">+ Add Book / Resource</button>
-          </div>
-        </div>
-        <div id="mg-cat-count" class="br-count-text" style="margin:10px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
-        <div class="lms-table-wrap br-table-shell">
-          <table class="lms-table mgmt-catalog-table-compact">
-            <thead>
-              <tr>
-                <th>ID &amp; Title</th>
-                <th>Author</th>
-                <th>Category</th>
-                <th>Type</th>
-                <th>ISBN</th>
-                <th>Status</th>
-                <th style="text-align:right;">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="mg-cat-tbody">${renderSkeletonTableRows(7, 6)}</tbody>
-          </table>
-        </div>
-        <nav id="mg-cat-pagination" class="catalog-pagination" aria-label="Catalog pagination"></nav>
-      `;
-
-      const resetCatFilters = () => {
-        state.catQ = "";
-        state.catCategory = "";
-        state.catType = "";
-        state.catStatus = "";
-        state.catSort = "recent";
-        state.catPage = 1;
-        const qEl = tabBody.querySelector("#mg-cat-q");
-        const cEl = tabBody.querySelector("#mg-cat-sel");
-        const tEl = tabBody.querySelector("#mg-type-sel");
-        const sEl = tabBody.querySelector("#mg-status-sel");
-        const sortEl = tabBody.querySelector("#mg-sort-sel");
-        if (qEl) qEl.value = "";
-        if (cEl) cEl.value = "";
-        if (tEl) tEl.value = "";
-        if (sEl) sEl.value = "";
-        if (sortEl) sortEl.value = "recent";
-        loadCatalogRows();
-      };
-
-      const loadCatalogRows = async () => {
-        const tbodyEl = tabBody.querySelector("#mg-cat-tbody");
-        if (tbodyEl) tbodyEl.innerHTML = renderSkeletonTableRows(7, 6);
-        const res = await store.listBooksPaginated({
-          q: state.catQ,
-          category: state.catCategory,
-          type: state.catType,
-          status: state.catStatus,
-          sort: state.catSort,
-          page: state.catPage,
-          limit: 10,
-        });
-        const books = res.books || [];
-        const tbody = tabBody.querySelector("#mg-cat-tbody");
-        const countEl = tabBody.querySelector("#mg-cat-count");
-        const pagEl = tabBody.querySelector("#mg-cat-pagination");
-        if (!tbody || !document.body.contains(tabBody)) return;
-
-        const hasCatFilters = Boolean(
-          state.catQ || state.catCategory || state.catType || state.catStatus || state.catSort !== "recent"
-        );
-        countEl.textContent = `Showing ${books.length} of ${Number(res.total || 0).toLocaleString("en-US")} catalog items (Page ${res.page} of ${res.totalPages})`;
-        if (!books.length) {
-          tbody.innerHTML = renderTableEmptyState(7, {
-            icon: "book",
-            title: hasCatFilters ? "No matching resources found" : "Catalog is empty",
-            message: hasCatFilters
-              ? "Try clearing your search or filter selections to browse all catalog entries."
-              : "Click + Add Book / Resource to add physical books or digital materials.",
-            showClear: hasCatFilters,
-          });
-          tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetCatFilters);
-        } else {
-          tbody.innerHTML = books
-            .map((b) => {
-              const isBook = (b.resourceType || "Book") === "Book";
-              const statusBadge = isBook
-                ? `<span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span>`
-                : `<span class="status-badge status-active">Digital</span>`;
-              return `
-              <tr>
-                <td>
-                  <div class="lms-book-cell">
-                    <strong>${escapeHtml(b.title)}</strong>
-                    <code>${escapeHtml(b.id)}</code>
-                  </div>
-                </td>
-                <td>${escapeHtml(b.author)}</td>
-                <td>${escapeHtml(b.category)}</td>
-                <td><span class="status-badge status-active">${escapeHtml(b.resourceType || "Book")}</span></td>
-                <td class="mgmt-isbn-cell">${isBook && b.isbn ? `<code class="mgmt-isbn-code">${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
-                <td>${statusBadge}</td>
-                <td style="text-align:right; white-space:nowrap;">
-                  <div class="admin-action-cluster">
-                    <button type="button" class="admin-row-btn" data-mg-edit="${escapeHtml(b.id)}">Edit</button>
-                    <button type="button" class="admin-row-btn is-danger" data-mg-del="${escapeHtml(b.id)}" aria-label="Delete ${escapeHtml(b.title)}" title="Delete Resource">${TRASH_ICON}</button>
-                  </div>
-                </td>
-              </tr>
-            `;
-            })
-            .join("");
-
-          const bMap = new Map(books.map((b) => [b.id, b]));
-          tbody.querySelectorAll("[data-mg-edit]").forEach((btn) => {
-            btn.addEventListener("click", () => openResourceModal(bMap.get(btn.getAttribute("data-mg-edit"))));
-          });
-          tbody.querySelectorAll("[data-mg-del]").forEach((btn) => {
-            btn.addEventListener("click", () => openDeleteResourceModal(bMap.get(btn.getAttribute("data-mg-del"))));
-          });
-        }
-
-        if (pagEl) {
-          if (res.totalPages <= 1) {
-            pagEl.innerHTML = "";
-          } else {
-            pagEl.innerHTML = `
-              <button type="button" class="page-btn page-btn--nav" data-mg-page="${res.page - 1}" ${res.page <= 1 ? "disabled" : ""}>← Previous</button>
-              <span style="font-size:0.86rem; color:var(--text-muted); padding:0 10px;">Page ${res.page} / ${res.totalPages}</span>
-              <button type="button" class="page-btn page-btn--nav" data-mg-page="${res.page + 1}" ${res.page >= res.totalPages ? "disabled" : ""}>Next →</button>
-            `;
-            pagEl.querySelectorAll("[data-mg-page]").forEach((pbtn) => {
-              pbtn.addEventListener("click", () => {
-                if (pbtn.disabled) return;
-                state.catPage = Number(pbtn.getAttribute("data-mg-page")) || 1;
-                loadCatalogRows();
-              });
-            });
-          }
-        }
-      };
-
-      let deb = null;
-      tabBody.querySelector("#mg-cat-q")?.addEventListener("input", (e) => {
-        state.catQ = e.target.value;
-        state.catPage = 1;
-        clearTimeout(deb);
-        deb = setTimeout(loadCatalogRows, 180);
+      await renderCatalogManagerPanel(tabBody, {
+        kicker: "KIU Catalog Administration",
+        initialState: catalogState,
+        onMutate: () => refreshAnalyticsFull(),
       });
-      tabBody.querySelector("#mg-cat-sel")?.addEventListener("change", (e) => {
-        state.catCategory = e.target.value;
-        state.catPage = 1;
-        loadCatalogRows();
-      });
-      tabBody.querySelector("#mg-type-sel")?.addEventListener("change", (e) => {
-        state.catType = e.target.value;
-        state.catPage = 1;
-        loadCatalogRows();
-      });
-      tabBody.querySelector("#mg-status-sel")?.addEventListener("change", (e) => {
-        state.catStatus = e.target.value;
-        state.catPage = 1;
-        loadCatalogRows();
-      });
-      tabBody.querySelector("#mg-sort-sel")?.addEventListener("change", (e) => {
-        state.catSort = e.target.value || "recent";
-        state.catPage = 1;
-        loadCatalogRows();
-      });
-      tabBody.querySelector("#mg-cat-clear-btn")?.addEventListener("click", resetCatFilters);
-      tabBody.querySelector("#mg-cat-add-btn")?.addEventListener("click", () => openResourceModal(null));
-      await loadCatalogRows();
     } else if (state.activeTab === "announcements") {
-      tabBody.innerHTML = `<div class="lms-table-wrap br-table-shell"><table class="lms-table"><tbody>${renderSkeletonTableRows(4, 4)}</tbody></table></div>`;
-      const notifs = await store.listNotifications();
-      if (!document.body.contains(tabBody)) return;
-
-      tabBody.innerHTML = `
-        <div class="portal-panel-head">
-          <div>
-            <h3>KIU Library Announcements Manager</h3>
-            <p>Items published here appear immediately in the Homepage Deep Navy Announcements &amp; Notifications carousel.</p>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="mg-pub-ann-btn">+ Publish Announcement</button>
-        </div>
-        <div class="lms-table-wrap br-table-shell">
-          <table class="lms-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Category Tag</th>
-                <th>Title &amp; Message</th>
-                <th style="text-align:right;">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                !notifs.length
-                  ? renderTableEmptyState(4, {
-                      icon: "bell",
-                      title: "No announcements published",
-                      message: "Click + Publish Announcement to notify students across campus portals.",
-                    })
-                  : notifs
-                      .map(
-                        (n) => `
-                        <tr>
-                          <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(n.createdAt))}</td>
-                          <td><span class="status-badge status-active">${escapeHtml(n.tag || n.type || "Notice")}</span></td>
-                          <td>
-                            <strong>${escapeHtml(n.title)}</strong>
-                            <div style="font-size:0.83rem; color:var(--text-muted); margin-top:3px;">${escapeHtml(n.message)}</div>
-                          </td>
-                          <td style="text-align:right;">
-                            <button type="button" class="admin-row-btn is-danger" data-ann-del="${escapeHtml(n.id)}" aria-label="Delete Announcement" title="Delete Announcement">${TRASH_ICON}</button>
-                          </td>
-                        </tr>
-                      `
-                      )
-                      .join("")
-              }
-            </tbody>
-          </table>
-        </div>
-      `;
-
-      tabBody.querySelector("#mg-pub-ann-btn")?.addEventListener("click", openPublishAnnouncementModal);
-      tabBody.querySelectorAll("[data-ann-del]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const nid = btn.getAttribute("data-ann-del");
-          const item = notifs.find((x) => x.id === nid);
-          openConfirmDeleteModal({
-            title: "Delete Announcement?",
-            message: `Remove announcement <strong>${escapeHtml(item?.title || nid)}</strong> from Homepage &amp; database?`,
-            confirmLabel: "Delete Announcement",
-            onConfirm: async () => {
-              await store.deleteNotificationAdmin(nid);
-              showToast("Announcement deleted from Homepage & database.");
-              await refreshAnalyticsFull();
-            },
-          });
-        });
+      await renderAnnouncementsPanel(tabBody, {
+        onMutate: () => refreshAnalyticsFull(),
       });
     } else if (state.activeTab === "reports") {
-      const s = analytics.summary || {};
-      const reportCards = [
-        {
-          type: "inventory",
-          title: "Full Inventory Report",
-          metric: `${Number(s.totalCatalog || 0).toLocaleString("en-US")} Catalog Items`,
-          desc: "Complete CSV list of Physical Books, E-Books, Notes, Papers, ISBNs, and live availability statuses.",
-        },
-        {
-          type: "borrowings",
-          title: "Circulation & Borrowings Report",
-          metric: `${s.activeBorrowings || 0} Active · ${s.pendingOnlineBookings || 0} Pending`,
-          desc: "Full borrowing audit trail including student IDs, issue dates, due dates, returns, and online requests.",
-        },
-        {
-          type: "overdue_fines",
-          title: "Overdue & Fines Report (PKR)",
-          metric: `${s.overdueBorrowings || 0} Overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`,
-          desc: "Detailed overdue roster calculating exact days overdue and accrued penalties at Rs. 50/day.",
-        },
-        {
-          type: "students",
-          title: "Registered Students Directory",
-          metric: `${s.totalStudents || 0} Students (${s.activeStudents || 0} Active)`,
-          desc: "Official KIU directory export with 2025-KIU-BS0000 IDs, academic programs, semesters, and loan counts.",
-        },
-      ];
-
-      tabBody.innerHTML = `
-        <div class="portal-panel-head">
-          <div>
-            <h3>One-Click Database Reports &amp; Executive Printout</h3>
-            <p>Download instant spreadsheet-ready CSV exports or print a clean executive snapshot.</p>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" id="mg-print-btn">🖨 Print Executive Summary</button>
-        </div>
-
-        <div class="mgmt-reports-grid">
-          ${reportCards
-            .map(
-              (rc) => `
-              <article class="mgmt-report-card">
-                <div class="mgmt-report-metric">${escapeHtml(rc.metric)}</div>
-                <h4>${escapeHtml(rc.title)}</h4>
-                <p>${escapeHtml(rc.desc)}</p>
-                <button type="button" class="btn btn-primary btn-sm mgmt-csv-btn" data-csv-export="${rc.type}">Download CSV ↓</button>
-              </article>
-            `
-            )
-            .join("")}
-        </div>
-      `;
-
-      tabBody.querySelector("#mg-print-btn")?.addEventListener("click", () => window.print());
-      tabBody.querySelectorAll("[data-csv-export]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const rType = btn.getAttribute("data-csv-export");
-          const prev = btn.textContent;
-          btn.disabled = true;
-          btn.textContent = "Generating CSV...";
-          try {
-            const fname = await store.downloadReportCsv(rType);
-            showToast(`Downloaded ${fname}`);
-          } catch (err) {
-            showToast(err.message || "Could not export CSV report.");
-          } finally {
-            btn.disabled = false;
-            btn.textContent = prev;
-          }
-        });
-      });
+      await renderReportsPanel(tabBody, analytics.summary || {});
     } else {
       const feed = analytics.recentActivity || [];
       tabBody.innerHTML = `
@@ -1113,16 +556,21 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     const catBreakdown = analytics.categoryBreakdown || [];
     const pendingTotal = Number(s.pendingOnlineBookings || 0) + Number(s.pendingBookRequests || 0);
     const hasOverdue = Number(s.overdueBorrowings || 0) > 0 || Number(s.totalOverdueFines || 0) > 0;
+    const totalNeeds =
+      Number(s.pendingOnlineBookings || 0) +
+      Number(s.pendingVerifications || 0) +
+      Number(s.pendingBookRequests || 0) +
+      Number(s.overdueBorrowings || 0);
 
     bodyEl.innerHTML = `
       <div class="mgmt-executive-shell">
-        <section class="mgmt-hero-banner">
+        <section class="mgmt-hero-banner mgmt-hero-banner--calm">
           <div>
             <span class="section-kicker catalog-hero-kicker">KIU SMART LIBRARY · EXECUTIVE COMMAND</span>
             <h2 class="mgmt-hero-title">Library Management Dashboard</h2>
             <p class="mgmt-hero-sub">
               <span>
-                Real-time analytics, catalog administration, announcements, and reports for KIU Smart Library.
+                Real-time circulation queues, catalog administration, announcements, and reports.
               </span>
             </p>
           </div>
@@ -1133,7 +581,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           </div>
         </section>
 
-        <div class="mgmt-kpi-grid">
+        <div class="mgmt-kpi-grid mgmt-kpi-grid--calm">
           <div class="mgmt-kpi-card mgmt-kpi--navy ${Number(s.totalCatalog || 0) === 0 ? "is-kpi-quiet" : ""}" id="mgmt-kpi-catalog-card">
             <div class="mgmt-kpi-label">Catalog Inventory</div>
             <div class="mgmt-kpi-value" id="mgmt-kpi-val-catalog">${Number(s.totalCatalog || 0).toLocaleString("en-US")}</div>
@@ -1143,7 +591,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           <button type="button" class="mgmt-kpi-card mgmt-kpi--slate mgmt-kpi-btn ${pendingTotal === 0 ? "is-kpi-quiet" : ""}" id="mgmt-kpi-approvals">
             <div class="mgmt-kpi-label">Pending Approvals</div>
             <div class="mgmt-kpi-value" id="mgmt-kpi-val-pending">${pendingTotal}</div>
-            <div class="mgmt-kpi-sub">${s.pendingOnlineBookings || 0} Online Bookings · ${s.pendingBookRequests || 0} Book Requests →</div>
+            <div class="mgmt-kpi-sub">${s.pendingOnlineBookings || 0} Online · ${s.pendingBookRequests || 0} Requests →</div>
           </button>
 
           <div class="mgmt-kpi-card mgmt-kpi--navy ${Number(s.activeBorrowings || 0) === 0 ? "is-kpi-quiet" : ""}" id="mgmt-kpi-active-card">
@@ -1162,70 +610,76 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           </div>
         </div>
 
-        <div class="mgmt-analytics-stack">
+        <section class="portal-panel-box needs-action-strip" aria-label="Needs Action Today">
+          <div class="needs-action-head">
+            <div class="needs-action-title-row">
+              <h3>Needs Action Today</h3>
+              <span class="needs-action-badge ${totalNeeds > 0 ? "is-active" : ""}" id="mgmt-needs-total-badge">${totalNeeds > 0 ? `${totalNeeds} pending` : "All caught up"}</span>
+            </div>
+            <span class="needs-action-sub">Prioritized operational queues requiring review or confirmation</span>
+          </div>
+          <div class="needs-action-grid">
+            <button type="button" class="mgmt-queue-tile is-gold" data-mgmt-jump="/borrowing?tab=pending">
+              <span class="mgmt-q-tile-top">
+                <span class="mgmt-q-label">Online Borrows</span>
+                <span class="mgmt-q-arrow">→</span>
+              </span>
+              <strong class="mgmt-q-num" id="mgmt-q-online">${s.pendingOnlineBookings || 0}</strong>
+              <small>Awaiting pickup confirmation</small>
+            </button>
+
+            <button type="button" class="mgmt-queue-tile is-teal" data-mgmt-jump="/management?view=verifications">
+              <span class="mgmt-q-tile-top">
+                <span class="mgmt-q-label">Student Verifications</span>
+                <span class="mgmt-q-arrow">→</span>
+              </span>
+              <strong class="mgmt-q-num" id="mgmt-q-verify">${s.pendingVerifications || 0}</strong>
+              <small>Pending account approvals</small>
+            </button>
+
+            <button type="button" class="mgmt-queue-tile is-navy" data-mgmt-jump="/management?view=requests">
+              <span class="mgmt-q-tile-top">
+                <span class="mgmt-q-label">Missing Book Requests</span>
+                <span class="mgmt-q-arrow">→</span>
+              </span>
+              <strong class="mgmt-q-num" id="mgmt-q-reqs">${s.pendingBookRequests || 0}</strong>
+              <small>Student acquisitions queue</small>
+            </button>
+
+            <button type="button" class="mgmt-queue-tile is-crimson" data-mgmt-jump="/borrowing?tab=overdue">
+              <span class="mgmt-q-tile-top">
+                <span class="mgmt-q-label">Overdue Alerts</span>
+                <span class="mgmt-q-arrow">→</span>
+              </span>
+              <strong class="mgmt-q-num" id="mgmt-q-overdue">${s.overdueBorrowings || 0}</strong>
+              <small>Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")} accrued fines</small>
+            </button>
+
+            <button type="button" class="mgmt-queue-tile is-slate" data-mgmt-jump="/management?view=messages">
+              <span class="mgmt-q-tile-top">
+                <span class="mgmt-q-label">Unread Notices</span>
+                <span class="mgmt-q-arrow">→</span>
+              </span>
+              <strong class="mgmt-q-num" id="mgmt-q-unread">${s.unreadMessages || 0}</strong>
+              <small>Messages &amp; inquiries</small>
+            </button>
+          </div>
+        </section>
+
+        <div class="mgmt-analytics-stack mgmt-analytics-stack--calm">
           <div class="portal-panel-box mgmt-analytics-card">
             <div class="mgmt-analytics-headbar">
               <div>
                 <h3>Circulation &amp; Resource Breakdown</h3>
-                <p>Interactive inventory breakdown &amp; staff circulation queues</p>
+                <p>Interactive inventory breakdown across physical and digital holdings</p>
               </div>
               <div class="mgmt-live-status">
                 <span class="demo-data-badge">Demo data</span>
               </div>
             </div>
 
-            <div class="mgmt-breakdown-full-grid">
+            <div class="mgmt-breakdown-single">
               <div id="mgmt-donut-mount">${renderDonutSectionHtml(s)}</div>
-
-              <div class="mgmt-queue-panel">
-                <div class="mgmt-queue-panel-title">Staff Action Queue</div>
-                <div class="mgmt-queue-2x2">
-                  <button type="button" class="mgmt-queue-tile is-gold" data-mgmt-jump="/borrowing?tab=pending">
-                    <span class="mgmt-q-tile-top">
-                      <span class="mgmt-q-label">Online Borrow Requests</span>
-                      <span class="mgmt-q-arrow">→</span>
-                    </span>
-                    <strong class="mgmt-q-num" id="mgmt-q-online">${s.pendingOnlineBookings || 0}</strong>
-                    <small>Awaiting shelf pickup confirmation</small>
-                  </button>
-
-                  <button type="button" class="mgmt-queue-tile is-teal" data-mgmt-jump="/management?view=verifications">
-                    <span class="mgmt-q-tile-top">
-                      <span class="mgmt-q-label">Pending Student Verifications</span>
-                      <span class="mgmt-q-arrow">→</span>
-                    </span>
-                    <strong class="mgmt-q-num" id="mgmt-q-verify">${s.pendingVerifications || 0}</strong>
-                    <small>Unverified student accounts</small>
-                  </button>
-
-                  <button type="button" class="mgmt-queue-tile is-navy" data-mgmt-jump="/management?view=requests">
-                    <span class="mgmt-q-tile-top">
-                      <span class="mgmt-q-label">Pending Book Requests</span>
-                      <span class="mgmt-q-arrow">→</span>
-                    </span>
-                    <strong class="mgmt-q-num" id="mgmt-q-reqs">${s.pendingBookRequests || 0}</strong>
-                    <small>Student acquisition submissions</small>
-                  </button>
-
-                  <button type="button" class="mgmt-queue-tile is-crimson" data-mgmt-jump="/borrowing?tab=overdue">
-                    <span class="mgmt-q-tile-top">
-                      <span class="mgmt-q-label">Overdue Alerts</span>
-                      <span class="mgmt-q-arrow">→</span>
-                    </span>
-                    <strong class="mgmt-q-num" id="mgmt-q-overdue">${s.overdueBorrowings || 0}</strong>
-                    <small>Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")} accrued fines</small>
-                  </button>
-
-                  <button type="button" class="mgmt-queue-tile is-slate mgmt-queue-tile--wide" data-mgmt-jump="/management?view=messages">
-                    <span class="mgmt-q-tile-top">
-                      <span class="mgmt-q-label">Unread Student Inbox Notices</span>
-                      <span class="mgmt-q-arrow">→</span>
-                    </span>
-                    <strong class="mgmt-q-num" id="mgmt-q-unread">${s.unreadMessages || 0}</strong>
-                    <small>Open Messages &amp; Alerts Center</small>
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -1262,7 +716,15 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
     `;
 
     bodyEl.querySelector("#mgmt-hero-add-book")?.addEventListener("click", () => openResourceModal(null));
-    bodyEl.querySelector("#mgmt-hero-add-notif")?.addEventListener("click", openPublishAnnouncementModal);
+  const targetAnnBtn = bodyEl.querySelector("#mgmt-hero-add-notif");
+  targetAnnBtn?.addEventListener("click", () =>
+    openPublishAnnouncementModal({
+      onPublished: async () => {
+        state.activeTab = "announcements";
+        await refreshAnalyticsFull();
+      },
+    })
+  );
     bodyEl.querySelector("#mgmt-hero-export-btn")?.addEventListener("click", async () => {
       state.activeTab = "reports";
       renderFullDashboard();
@@ -1314,4 +776,616 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
 
   renderFullDashboard();
   startLiveAnalyticsPolling();
+}
+
+export function openPublishAnnouncementModal({ onPublished = null } = {}) {
+  const modalMount = document.getElementById("modal-mount");
+  if (!modalMount) return;
+  modalMount.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mgmt-ann-title">
+      <div class="modal-dialog br-modal-dialog" style="max-width:580px;">
+        <div class="br-modal-gold-strip" aria-hidden="true"></div>
+        <div class="br-modal-navy-head">
+          <div>
+            <span class="br-modal-kicker">Homepage Live Announcement</span>
+            <h2 id="mgmt-ann-title">Publish KIU Library Announcement</h2>
+          </div>
+          <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+        </div>
+        <form id="mgmt-ann-form" style="padding:22px 24px;" novalidate>
+          <div id="mgmt-ann-err" class="alert alert-error auth-compact-alert" hidden></div>
+          <div class="form-group">
+            <label class="form-label" for="ma-title">Announcement Title *</label>
+            <input id="ma-title" name="title" type="text" class="form-input" placeholder="e.g., Extended Exam Study Hours This Week" required />
+          </div>
+          <div class="auth-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="ma-tag">Category Tag *</label>
+              <select id="ma-tag" name="tag" class="form-select">
+                ${ANNOUNCEMENT_TAG_OPTIONS.map(
+                  (o) => `<option value="${escapeHtml(o.tag)}" data-ntf-type="${o.type}">${escapeHtml(o.tag)}</option>`
+                ).join("")}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ma-preset">Image Preset</label>
+              <select id="ma-preset" class="form-select">
+                ${ANNOUNCEMENT_IMAGE_PRESETS.map(
+                  (p) => `<option value="${escapeHtml(p.url)}">${escapeHtml(p.label)}</option>`
+                ).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ma-image">Banner Image URL</label>
+            <input id="ma-image" name="image" type="url" class="form-input" value="${escapeHtml(ANNOUNCEMENT_IMAGE_PRESETS[0].url)}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ma-body">Announcement Body *</label>
+            <textarea id="ma-body" name="message" rows="3" class="form-input" style="resize:vertical;" placeholder="Enter full details shown in the Homepage Announcements carousel..." required></textarea>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+            <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="ma-publish-btn">Publish to Homepage</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+  const close = bindModalClose(modalMount);
+  const form = modalMount.querySelector("#mgmt-ann-form");
+  const errEl = modalMount.querySelector("#mgmt-ann-err");
+  const publishBtn = modalMount.querySelector("#ma-publish-btn");
+  const presetEl = modalMount.querySelector("#ma-preset");
+  const imgInput = modalMount.querySelector("#ma-image");
+  const tagSelect = modalMount.querySelector("#ma-tag");
+
+  presetEl?.addEventListener("change", () => {
+    if (imgInput) imgInput.value = presetEl.value;
+  });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errEl.hidden = true;
+    const title = form.title.value.trim();
+    const message = form.message.value.trim();
+    const tag = tagSelect.value;
+    const selectedOpt = tagSelect.options[tagSelect.selectedIndex];
+    const type = selectedOpt?.getAttribute("data-ntf-type") || "info";
+    const image = form.image.value.trim();
+
+    if (!title || !message) {
+      errEl.textContent = "Announcement title and message are required.";
+      errEl.hidden = false;
+      return;
+    }
+    publishBtn.disabled = true;
+    publishBtn.textContent = "Publishing...";
+    try {
+      await store.createNotificationAdmin({ title, message, tag, type, image });
+      close();
+      showToast("Announcement published and synced with the Homepage carousel!");
+      await onPublished?.();
+    } catch (err) {
+      errEl.textContent = err.message || "Could not publish announcement.";
+      errEl.hidden = false;
+      publishBtn.disabled = false;
+      publishBtn.textContent = "Publish to Homepage";
+    }
+  });
+}
+
+export async function renderCatalogManagerPanel(
+  containerEl,
+  {
+    onMutate = null,
+    kicker = "KIU Catalog Administration",
+    showHeader = false,
+    headerTitle = "Catalog Inventory Manager",
+    headerSub = "Add physical textbooks or digital resources (PDF/DOCX), fulfill student requests, and maintain classifications.",
+    initialState = null,
+  } = {}
+) {
+  if (!containerEl) return;
+  const catState = initialState || {
+    catQ: "",
+    catCategory: "",
+    catType: "",
+    catStatus: "",
+    catSort: "recent",
+    catPage: 1,
+  };
+
+  containerEl.innerHTML = `
+    ${
+      showHeader
+        ? `<div class="portal-panel-head">
+            <div>
+              <h3>${escapeHtml(headerTitle)}</h3>
+              <p>${escapeHtml(headerSub)}</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="mg-cat-add-head-btn">+ Add Resource</button>
+          </div>`
+        : ""
+    }
+    <div class="mgmt-cat-filters">
+      <input type="search" id="mg-cat-q" class="form-input" value="${escapeHtml(catState.catQ)}" placeholder="Search title, author, or ISBN..." />
+      <select id="mg-cat-sel" class="form-select">
+        <option value="">All Categories</option>
+        ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${catState.catCategory === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+      </select>
+      <select id="mg-type-sel" class="form-select">
+        <option value="">All Types</option>
+        ${RESOURCE_TYPES.map((t) => `<option value="${escapeHtml(t)}" ${catState.catType === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
+      </select>
+      <select id="mg-status-sel" class="form-select" aria-label="Filter by Status">
+        <option value="">All Statuses</option>
+        <option value="Available" ${catState.catStatus === "Available" ? "selected" : ""}>Available</option>
+        <option value="Borrowed" ${catState.catStatus === "Borrowed" ? "selected" : ""}>Borrowed</option>
+        <option value="Digital" ${catState.catStatus === "Digital" ? "selected" : ""}>Digital</option>
+      </select>
+      <select id="mg-sort-sel" class="form-select" aria-label="Sort Catalog">
+        <option value="recent" ${catState.catSort === "recent" ? "selected" : ""}>Newest</option>
+        <option value="title_asc" ${catState.catSort === "title_asc" ? "selected" : ""}>Title A–Z</option>
+        <option value="title_desc" ${catState.catSort === "title_desc" ? "selected" : ""}>Title Z–A</option>
+        <option value="category" ${catState.catSort === "category" ? "selected" : ""}>Category</option>
+        <option value="status" ${catState.catSort === "status" ? "selected" : ""}>Status</option>
+      </select>
+      <div class="mgmt-cat-actions-end">
+        <button type="button" class="btn btn-outline btn-sm" id="mg-cat-clear-btn">Clear filters</button>
+        ${showHeader ? "" : `<button type="button" class="btn btn-primary btn-sm" id="mg-cat-add-btn">+ Add Resource</button>`}
+      </div>
+    </div>
+    <div id="mg-cat-count" class="br-count-text" style="margin:10px 0;"><span class="kiu-skeleton kiu-skeleton-line" style="width:210px; height:14px;"></span></div>
+    <div class="lms-table-wrap br-table-shell">
+      <table class="lms-table mgmt-catalog-table-compact">
+        <thead>
+          <tr>
+            <th>ID &amp; Title</th>
+            <th>Author</th>
+            <th>Category</th>
+            <th>Type</th>
+            <th>ISBN</th>
+            <th>Status</th>
+            <th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="mg-cat-tbody">${renderSkeletonTableRows(7, 6)}</tbody>
+      </table>
+    </div>
+    <nav id="mg-cat-pagination" class="catalog-pagination" aria-label="Catalog pagination"></nav>
+  `;
+
+  const resetCatFilters = () => {
+    catState.catQ = "";
+    catState.catCategory = "";
+    catState.catType = "";
+    catState.catStatus = "";
+    catState.catSort = "recent";
+    catState.catPage = 1;
+    const qEl = containerEl.querySelector("#mg-cat-q");
+    const cEl = containerEl.querySelector("#mg-cat-sel");
+    const tEl = containerEl.querySelector("#mg-type-sel");
+    const sEl = containerEl.querySelector("#mg-status-sel");
+    const sortEl = containerEl.querySelector("#mg-sort-sel");
+    if (qEl) qEl.value = "";
+    if (cEl) cEl.value = "";
+    if (tEl) tEl.value = "";
+    if (sEl) sEl.value = "";
+    if (sortEl) sortEl.value = "recent";
+    loadCatalogRows();
+  };
+
+  const openModalFor = (book = null) => {
+    openAddEditResourceModal({
+      existingBook: book,
+      kicker,
+      onSaved: async () => {
+        await loadCatalogRows();
+        await onMutate?.();
+      },
+    });
+  };
+
+  const loadCatalogRows = async () => {
+    const tbodyEl = containerEl.querySelector("#mg-cat-tbody");
+    if (tbodyEl) tbodyEl.innerHTML = renderSkeletonTableRows(7, 6);
+    const res = await store.listBooksPaginated({
+      q: catState.catQ,
+      category: catState.catCategory,
+      type: catState.catType,
+      status: catState.catStatus,
+      sort: catState.catSort,
+      page: catState.catPage,
+      limit: 10,
+    });
+    const books = res.books || [];
+    const tbody = containerEl.querySelector("#mg-cat-tbody");
+    const countEl = containerEl.querySelector("#mg-cat-count");
+    const pagEl = containerEl.querySelector("#mg-cat-pagination");
+    if (!tbody || !document.body.contains(containerEl)) return;
+
+    const hasCatFilters = Boolean(
+      catState.catQ || catState.catCategory || catState.catType || catState.catStatus || catState.catSort !== "recent"
+    );
+    countEl.textContent = `Showing ${books.length} of ${Number(res.total || 0).toLocaleString("en-US")} catalog items (Page ${res.page} of ${res.totalPages})`;
+    if (!books.length) {
+      tbody.innerHTML = renderTableEmptyState(7, {
+        icon: "book",
+        title: hasCatFilters ? "No matching resources found" : "Catalog is empty",
+        message: hasCatFilters
+          ? "Try clearing your search or filter selections to browse all catalog entries."
+          : "Click + Add Resource to add physical books or digital materials.",
+        showClear: hasCatFilters,
+      });
+      tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetCatFilters);
+    } else {
+      tbody.innerHTML = books
+        .map((b) => {
+          const isBook = (b.resourceType || "Book") === "Book";
+          const statusBadge = isBook
+            ? `<span class="status-badge ${b.status === "Available" ? "status-available" : "status-borrowed"}">${escapeHtml(b.status)}</span>`
+            : `<span class="status-badge status-active">Digital</span>`;
+          return `
+          <tr>
+            <td>
+              <div class="lms-book-cell">
+                <strong>${escapeHtml(b.title)}</strong>
+                <code>${escapeHtml(b.id)}</code>
+              </div>
+            </td>
+            <td>${escapeHtml(b.author)}</td>
+            <td>${escapeHtml(b.category)}</td>
+            <td><span class="status-badge status-active">${escapeHtml(b.resourceType || "Book")}</span></td>
+            <td class="mgmt-isbn-cell">${isBook && b.isbn ? `<code class="mgmt-isbn-code">${escapeHtml(b.isbn)}</code>` : `<span style="color:var(--text-muted);">—</span>`}</td>
+            <td>${statusBadge}</td>
+            <td style="text-align:right; white-space:nowrap;">
+              <div class="admin-action-cluster">
+                <button type="button" class="admin-row-btn" data-mg-edit="${escapeHtml(b.id)}">Edit</button>
+                <button type="button" class="admin-row-btn is-danger" data-mg-del="${escapeHtml(b.id)}" aria-label="Delete ${escapeHtml(b.title)}" title="Delete Resource">${TRASH_ICON}</button>
+              </div>
+            </td>
+          </tr>
+        `;
+        })
+        .join("");
+
+      const bMap = new Map(books.map((b) => [b.id, b]));
+      tbody.querySelectorAll("[data-mg-edit]").forEach((btn) => {
+        btn.addEventListener("click", () => openModalFor(bMap.get(btn.getAttribute("data-mg-edit"))));
+      });
+      tbody.querySelectorAll("[data-mg-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const book = bMap.get(btn.getAttribute("data-mg-del"));
+          if (!book) return;
+          openConfirmDeleteModal({
+            title: "Delete Catalog Resource?",
+            message: `Remove <strong>${escapeHtml(book.title)}</strong> (<code>${escapeHtml(book.id)}</code>) from catalog?`,
+            confirmLabel: "Delete Resource",
+            onConfirm: async () => {
+              await store.deleteBookAdmin(book.id);
+              showToast(`Deleted "${book.title}" from catalog.`);
+              await loadCatalogRows();
+              await onMutate?.();
+            },
+          });
+        });
+      });
+    }
+
+    if (pagEl) {
+      if (res.totalPages <= 1) {
+        pagEl.innerHTML = "";
+      } else {
+        pagEl.innerHTML = `
+          <button type="button" class="page-btn page-btn--nav" data-mg-page="${res.page - 1}" ${res.page <= 1 ? "disabled" : ""}>← Previous</button>
+          <span style="font-size:0.86rem; color:var(--text-muted); padding:0 10px;">Page ${res.page} / ${res.totalPages}</span>
+          <button type="button" class="page-btn page-btn--nav" data-mg-page="${res.page + 1}" ${res.page >= res.totalPages ? "disabled" : ""}>Next →</button>
+        `;
+        pagEl.querySelectorAll("[data-mg-page]").forEach((pbtn) => {
+          pbtn.addEventListener("click", () => {
+            if (pbtn.disabled) return;
+            catState.catPage = Number(pbtn.getAttribute("data-mg-page")) || 1;
+            loadCatalogRows();
+          });
+        });
+      }
+    }
+  };
+
+  let deb = null;
+  containerEl.querySelector("#mg-cat-q")?.addEventListener("input", (e) => {
+    catState.catQ = e.target.value;
+    catState.catPage = 1;
+    clearTimeout(deb);
+    deb = setTimeout(loadCatalogRows, 180);
+  });
+  containerEl.querySelector("#mg-cat-sel")?.addEventListener("change", (e) => {
+    catState.catCategory = e.target.value;
+    catState.catPage = 1;
+    loadCatalogRows();
+  });
+  containerEl.querySelector("#mg-type-sel")?.addEventListener("change", (e) => {
+    catState.catType = e.target.value;
+    catState.catPage = 1;
+    loadCatalogRows();
+  });
+  containerEl.querySelector("#mg-status-sel")?.addEventListener("change", (e) => {
+    catState.catStatus = e.target.value;
+    catState.catPage = 1;
+    loadCatalogRows();
+  });
+  containerEl.querySelector("#mg-sort-sel")?.addEventListener("change", (e) => {
+    catState.catSort = e.target.value || "recent";
+    catState.catPage = 1;
+    loadCatalogRows();
+  });
+  containerEl.querySelector("#mg-cat-clear-btn")?.addEventListener("click", resetCatFilters);
+  containerEl.querySelector("#mg-cat-add-btn")?.addEventListener("click", () => openModalFor(null));
+  containerEl.querySelector("#mg-cat-add-head-btn")?.addEventListener("click", () => openModalFor(null));
+  await loadCatalogRows();
+  return { openModalFor, reload: loadCatalogRows };
+}
+
+export async function renderAnnouncementsPanel(containerEl, { onMutate = null } = {}) {
+  if (!containerEl) return;
+  containerEl.innerHTML = `<div class="lms-table-wrap br-table-shell"><table class="lms-table"><tbody>${renderSkeletonTableRows(4, 4)}</tbody></table></div>`;
+  const notifs = await store.listNotifications();
+  if (!document.body.contains(containerEl)) return;
+
+  containerEl.innerHTML = `
+    <div class="portal-panel-head">
+      <div>
+        <h3>KIU Library Announcements Manager</h3>
+        <p>Items published here appear immediately in the Homepage Deep Navy Announcements &amp; Notifications carousel.</p>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="mg-pub-ann-btn">+ Publish Announcement</button>
+    </div>
+    <div class="lms-table-wrap br-table-shell">
+      <table class="lms-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Category Tag</th>
+            <th>Title &amp; Message</th>
+            <th style="text-align:right;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            !notifs.length
+              ? renderTableEmptyState(4, {
+                  icon: "bell",
+                  title: "No announcements published",
+                  message: "Click + Publish Announcement to notify students across campus portals.",
+                })
+              : notifs
+                  .map(
+                    (n) => `
+                    <tr>
+                      <td class="kiu-date-cell">${escapeHtml(formatDisplayDate(n.createdAt))}</td>
+                      <td><span class="status-badge status-active">${escapeHtml(n.tag || n.type || "Notice")}</span></td>
+                      <td>
+                        <strong>${escapeHtml(n.title)}</strong>
+                        <div style="font-size:0.83rem; color:var(--text-muted); margin-top:3px;">${escapeHtml(n.message)}</div>
+                      </td>
+                      <td style="text-align:right;">
+                        <button type="button" class="admin-row-btn is-danger" data-ann-del="${escapeHtml(n.id)}" aria-label="Delete Announcement" title="Delete Announcement">${TRASH_ICON}</button>
+                      </td>
+                    </tr>
+                  `
+                  )
+                  .join("")
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  containerEl.querySelector("#mg-pub-ann-btn")?.addEventListener("click", () =>
+    openPublishAnnouncementModal({
+      onPublished: async () => {
+        await renderAnnouncementsPanel(containerEl, { onMutate });
+        await onMutate?.();
+      },
+    })
+  );
+  containerEl.querySelectorAll("[data-ann-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nid = btn.getAttribute("data-ann-del");
+      const item = notifs.find((x) => x.id === nid);
+      openConfirmDeleteModal({
+        title: "Delete Announcement?",
+        message: `Remove announcement <strong>${escapeHtml(item?.title || nid)}</strong> from Homepage &amp; database?`,
+        confirmLabel: "Delete Announcement",
+        onConfirm: async () => {
+          await store.deleteNotificationAdmin(nid);
+          showToast("Announcement deleted from Homepage & database.");
+          await renderAnnouncementsPanel(containerEl, { onMutate });
+          await onMutate?.();
+        },
+      });
+    });
+  });
+}
+
+export async function renderReportsPanel(containerEl, summary = {}) {
+  if (!containerEl) return;
+  const s = store.getSharedMetrics(summary);
+  const reportCards = [
+    {
+      type: "inventory",
+      title: "Full Inventory Report",
+      metric: `${Number(s.totalCatalog || 0).toLocaleString("en-US")} Catalog Items`,
+      desc: "Complete CSV list of Physical Books, E-Books, Notes, Papers, ISBNs, and live availability statuses.",
+    },
+    {
+      type: "borrowings",
+      title: "Circulation & Borrowings Report",
+      metric: `${s.activeBorrowings || 0} Active · ${s.pendingOnlineBookings || 0} Pending`,
+      desc: "Full borrowing audit trail including student IDs, issue dates, due dates, returns, and online requests.",
+    },
+    {
+      type: "overdue_fines",
+      title: "Overdue & Fines Report (PKR)",
+      metric: `${s.overdueBorrowings || 0} Overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`,
+      desc: "Detailed overdue roster calculating exact days overdue and accrued penalties at Rs. 50/day.",
+    },
+    {
+      type: "students",
+      title: "Registered Students Directory",
+      metric: `${s.totalStudents || 0} Students (${s.activeStudents || 0} Active)`,
+      desc: "Official KIU directory export with 2025-KIU-BS0000 IDs, academic programs, semesters, and loan counts.",
+    },
+  ];
+
+  containerEl.innerHTML = `
+    <div class="portal-panel-head">
+      <div>
+        <h3>One-Click Database Reports &amp; Executive Printout</h3>
+        <p>Download instant spreadsheet-ready CSV exports or print a clean executive snapshot.</p>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="mg-print-btn">🖨 Print Executive Summary</button>
+    </div>
+
+    <div class="mgmt-reports-grid">
+      ${reportCards
+        .map(
+          (rc) => `
+          <article class="mgmt-report-card">
+            <div class="mgmt-report-metric">${escapeHtml(rc.metric)}</div>
+            <h4>${escapeHtml(rc.title)}</h4>
+            <p>${escapeHtml(rc.desc)}</p>
+            <button type="button" class="btn btn-primary btn-sm mgmt-csv-btn" data-csv-export="${rc.type}">Download CSV ↓</button>
+          </article>
+        `
+        )
+        .join("")}
+    </div>
+  `;
+
+  containerEl.querySelector("#mg-print-btn")?.addEventListener("click", () => window.print());
+  containerEl.querySelectorAll("[data-csv-export]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const rType = btn.getAttribute("data-csv-export");
+      const prev = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Generating CSV...";
+      try {
+        const fname = await store.downloadReportCsv(rType);
+        showToast(`Downloaded ${fname}`);
+      } catch (err) {
+        showToast(err.message || "Could not export CSV report.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
+    });
+  });
+}
+
+export async function renderAdminCatalogView(mount, bodyEl, shell) {
+  bodyEl.innerHTML = `<div class="portal-panel-box" id="adm-cat-panel-mount"></div>`;
+  const panelMount = bodyEl.querySelector("#adm-cat-panel-mount");
+  const ctrl = await renderCatalogManagerPanel(panelMount, {
+    showHeader: true,
+    kicker: "KIU Catalog Administration",
+    onMutate: () => shell?.refreshCounts?.(),
+  });
+  mount.querySelector("#adm-cat-add-top")?.addEventListener("click", () => ctrl?.openModalFor(null));
+}
+
+export async function renderAdminReportsView(bodyEl, shell, navigate) {
+  bodyEl.innerHTML = renderSkeletonWorkspace();
+  try {
+    const [analytics, inactiveRes] = await Promise.all([
+      store.getManagementAnalytics(),
+      store.listStudentsAdmin({ status: "Inactive", page: 1, limit: 20 }),
+    ]);
+    if (!document.body.contains(bodyEl)) return;
+    const inactiveStudents = inactiveRes.students || [];
+    bodyEl.innerHTML = `
+      <div class="portal-overview-stack">
+        <div class="portal-panel-box" id="adm-reports-mount"></div>
+        <div class="portal-panel-box">
+          <div class="portal-panel-head">
+            <div>
+              <h3>Suspended &amp; Inactive Student Accounts</h3>
+              <p>Accounts currently marked Inactive or suspended from borrowing privileges.</p>
+            </div>
+            <a href="/students" class="btn btn-outline btn-sm" data-rep-nav="/students">Manage Students →</a>
+          </div>
+          ${
+            !inactiveStudents.length
+              ? renderEmptyState({
+                  icon: "shield",
+                  title: "No suspended student accounts",
+                  message: "All registered student accounts are currently in good standing.",
+                })
+              : `<div class="lms-table-wrap br-table-shell">
+                  <table class="lms-table">
+                    <thead>
+                      <tr>
+                        <th>Student ID</th>
+                        <th>Full Name</th>
+                        <th>Program &amp; Department</th>
+                        <th>Status</th>
+                        <th style="text-align:right;">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${inactiveStudents
+                        .map(
+                          (stu) => `
+                          <tr>
+                            <td><code class="stu-id-badge">${escapeHtml(stu.studentId || stu.id)}</code></td>
+                            <td>
+                              <div class="lms-book-cell">
+                                <strong>${escapeHtml(stu.fullName)}</strong>
+                                <span>${escapeHtml(stu.email)}</span>
+                              </div>
+                            </td>
+                            <td>${escapeHtml(stu.program || "—")} · ${escapeHtml(stu.department || "—")}</td>
+                            <td><span class="status-badge status-inactive">${escapeHtml(stu.status || "Inactive")}</span></td>
+                            <td style="text-align:right;">
+                              <button type="button" class="admin-row-btn is-teal" data-rep-reactivate="${escapeHtml(stu.id)}">Reactivate</button>
+                            </td>
+                          </tr>
+                        `
+                        )
+                        .join("")}
+                    </tbody>
+                  </table>
+                </div>`
+          }
+        </div>
+      </div>
+    `;
+    const repMount = bodyEl.querySelector("#adm-reports-mount");
+    await renderReportsPanel(repMount, analytics.summary || {});
+    bodyEl.querySelectorAll("[data-rep-nav]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        navigate(el.getAttribute("data-rep-nav"));
+      });
+    });
+    bodyEl.querySelectorAll("[data-rep-reactivate]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const uid = btn.getAttribute("data-rep-reactivate");
+        btn.disabled = true;
+        btn.textContent = "Updating...";
+        try {
+          await store.updateUser(uid, { status: "Active" });
+          showToast("Student account reactivated.");
+          await Promise.all([renderAdminReportsView(bodyEl, shell, navigate), shell?.refreshCounts?.()]);
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Reactivate";
+          showToast(err.message || "Could not reactivate student.");
+        }
+      });
+    });
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="portal-panel-box"><div class="alert alert-error">${escapeHtml(err.message || "Could not load reports.")}</div></div>`;
+  }
 }

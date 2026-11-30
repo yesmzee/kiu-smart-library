@@ -550,14 +550,19 @@ def api_get_book(book_id: str) -> Response:
 @app.post("/api/books")
 @app.post("/api/admin/books")
 def api_create_book() -> Response:
-    _, auth_err = _require_duty("Technical & Cataloging")
+    staff_user, auth_err = _require_duty("Technical & Cataloging")
     if auth_err:
         return auth_err
     body, err = _json_body()
     if err:
         return err
     try:
-        return _json_response({"book": db.create_book(body or {})}, 201)
+        created = db.create_book(body or {}, actor_user=staff_user)
+        fulfilled_req = created.pop("fulfilledRequest", None)
+        resp_payload: dict[str, Any] = {"book": created}
+        if fulfilled_req:
+            resp_payload["fulfilledRequest"] = fulfilled_req
+        return _json_response(resp_payload, 201)
     except (ValueError, sqlite3.IntegrityError, *db.DbIntegrityError) as exc:
         return _json_response({"error": str(exc)}, 400)
 

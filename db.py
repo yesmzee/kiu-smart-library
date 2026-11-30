@@ -1554,9 +1554,11 @@ def _init_postgres_db(conn: Any) -> None:
             studentId TEXT DEFAULT '',
             bookTitle TEXT NOT NULL,
             author TEXT NOT NULL,
+            category TEXT DEFAULT '',
+            resourceType TEXT DEFAULT 'Book',
             isbnEdition TEXT DEFAULT '',
             notes TEXT DEFAULT '',
-            status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Declined')),
+            status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Fulfilled', 'Declined')),
             createdAt TEXT NOT NULL
         )
         """,
@@ -1611,9 +1613,13 @@ def _init_postgres_db(conn: Any) -> None:
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_read INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS created_at TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE book_requests ADD COLUMN IF NOT EXISTS studentId TEXT DEFAULT ''",
+        "ALTER TABLE book_requests ADD COLUMN IF NOT EXISTS category TEXT DEFAULT ''",
+        "ALTER TABLE book_requests ADD COLUMN IF NOT EXISTS resourceType TEXT DEFAULT 'Book'",
         "ALTER TABLE book_requests ADD COLUMN IF NOT EXISTS isbnEdition TEXT DEFAULT ''",
         "ALTER TABLE book_requests ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT ''",
         "ALTER TABLE book_requests ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'Received'",
+        "ALTER TABLE book_requests DROP CONSTRAINT IF EXISTS book_requests_status_check",
+        "ALTER TABLE book_requests ADD CONSTRAINT book_requests_status_check CHECK (status IN ('Received', 'Under Processing', 'Done', 'Fulfilled', 'Declined'))",
         "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS tag TEXT NOT NULL DEFAULT 'Notice'",
         "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS image TEXT NOT NULL DEFAULT ''",
         "CREATE INDEX IF NOT EXISTS idx_books_cat_type ON books(category, resourceType)",
@@ -1818,9 +1824,11 @@ def init_db() -> None:
                 studentId TEXT DEFAULT '',
                 bookTitle TEXT NOT NULL,
                 author TEXT NOT NULL,
+                category TEXT DEFAULT '',
+                resourceType TEXT DEFAULT 'Book',
                 isbnEdition TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Declined')),
+                status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Fulfilled', 'Declined')),
                 createdAt TEXT NOT NULL,
                 FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
             );
@@ -1900,14 +1908,16 @@ def init_db() -> None:
             if "renew_count" not in br_cols:
                 conn.execute("ALTER TABLE borrowings ADD COLUMN renew_count INTEGER NOT NULL DEFAULT 0")
 
-        # Safe migration for book_requests table (Received / Under Processing / Done / Declined)
         req_sql_row = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='book_requests'"
         ).fetchone()
-        if req_sql_row and "'Received'" not in (req_sql_row["sql"] or ""):
+        req_cols = {r["name"] for r in conn.execute("PRAGMA table_info(book_requests)").fetchall()}
+        if req_sql_row and ("'Received'" not in (req_sql_row["sql"] or "") or "'Fulfilled'" not in (req_sql_row["sql"] or "")):
+            cat_expr = "COALESCE(category, '')" if "category" in req_cols else "''"
+            type_expr = "COALESCE(resourceType, 'Book')" if "resourceType" in req_cols else "'Book'"
             conn.execute("PRAGMA foreign_keys = OFF;")
             conn.executescript(
-                """
+                f"""
                 CREATE TABLE book_requests_new (
                     id TEXT PRIMARY KEY,
                     userId TEXT NOT NULL,
@@ -1915,18 +1925,23 @@ def init_db() -> None:
                     studentId TEXT DEFAULT '',
                     bookTitle TEXT NOT NULL,
                     author TEXT NOT NULL,
+                    category TEXT DEFAULT '',
+                    resourceType TEXT DEFAULT 'Book',
                     isbnEdition TEXT DEFAULT '',
                     notes TEXT DEFAULT '',
-                    status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Declined')),
+                    status TEXT NOT NULL DEFAULT 'Received' CHECK(status IN ('Received', 'Under Processing', 'Done', 'Fulfilled', 'Declined')),
                     createdAt TEXT NOT NULL,
                     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
                 );
-                INSERT INTO book_requests_new (id, userId, studentName, studentId, bookTitle, author, isbnEdition, notes, status, createdAt)
-                SELECT id, userId, studentName, studentId, bookTitle, author, isbnEdition, notes,
+                INSERT INTO book_requests_new (id, userId, studentName, studentId, bookTitle, author, category, resourceType, isbnEdition, notes, status, createdAt)
+                SELECT id, userId, studentName, studentId, bookTitle, author, {cat_expr}, {type_expr}, isbnEdition, notes,
                     CASE status
                         WHEN 'Pending' THEN 'Received'
                         WHEN 'Approved' THEN 'Under Processing'
-                        WHEN 'Fulfilled' THEN 'Done'
+                        WHEN 'Fulfilled' THEN 'Fulfilled'
+                        WHEN 'Done' THEN 'Done'
+                        WHEN 'Declined' THEN 'Declined'
+                        WHEN 'Under Processing' THEN 'Under Processing'
                         ELSE 'Received'
                     END,
                     createdAt
@@ -1937,6 +1952,11 @@ def init_db() -> None:
                 """
             )
             conn.execute("PRAGMA foreign_keys = ON;")
+        else:
+            if "category" not in req_cols:
+                conn.execute("ALTER TABLE book_requests ADD COLUMN category TEXT DEFAULT ''")
+            if "resourceType" not in req_cols:
+                conn.execute("ALTER TABLE book_requests ADD COLUMN resourceType TEXT DEFAULT 'Book'")
 
         # Safe migrations for users & sessions tables preserving existing data
         users_sql_row = conn.execute(
@@ -2957,13 +2977,14 @@ def get_book(book_id: str) -> dict[str, Any] | None:
         return dict(row) if row else None
 
 
-def create_book(payload: dict[str, Any]) -> dict[str, Any]:
+def create_book(payload: dict[str, Any], actor_user: dict[str, Any] | None = None) -> dict[str, Any]:
     title = str(payload.get("title", "")).strip()
     author = str(payload.get("author", "")).strip()
     category = str(payload.get("category", "")).strip()
     resource_type = str(payload.get("resourceType") or "Book").strip()
     raw_isbn = str(payload.get("isbn", "")).strip()
     isbn = raw_isbn if resource_type == "Book" else ""
+    request_id = str(payload.get("requestId") or payload.get("request_id") or "").strip()
     if not title or not author or category not in CATEGORIES:
         raise ValueError("Valid title, author, and category are required")
     if resource_type not in RESOURCE_TYPES:
@@ -2979,7 +3000,46 @@ def create_book(payload: dict[str, Any]) -> dict[str, Any]:
             "INSERT INTO books (id, title, author, isbn, category, resourceType, status, addedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (new_id, title, author, isbn, category, resource_type, status, added_at),
         )
-        return dict(conn.execute("SELECT * FROM books WHERE id = ?", (new_id,)).fetchone())
+        book_row = conn.execute("SELECT * FROM books WHERE id = ?", (new_id,)).fetchone()
+        result = dict(book_row)
+        if request_id:
+            resolved_req_id = _resolve_record_id(conn, "book_requests", request_id, "REQ-")
+            if resolved_req_id:
+                req_row = conn.execute("SELECT * FROM book_requests WHERE id = ?", (resolved_req_id,)).fetchone()
+                if req_row:
+                    conn.execute("UPDATE book_requests SET status = 'Fulfilled' WHERE id = ?", (resolved_req_id,))
+                    student_user_id = _rget(req_row, "userId")
+                    if not student_user_id and _rget(req_row, "studentId"):
+                        stu_row = conn.execute(
+                            "SELECT id FROM users WHERE LOWER(TRIM(studentId)) = LOWER(TRIM(?)) AND role = 'student'",
+                            (_rget(req_row, "studentId"),),
+                        ).fetchone()
+                        if stu_row:
+                            student_user_id = stu_row["id"]
+                    if student_user_id:
+                        sender_name = (actor_user or {}).get("fullName") or "KIU Cataloging & Acquisitions"
+                        sender_role = str((actor_user or {}).get("role") or "staff").title()
+                        student_name = _rget(req_row, "studentName") or _rget(req_row, "studentId") or "Student"
+                        msg_subject = f"Requested Resource Available: {title}"
+                        msg_body = (
+                            f"Good news, {student_name}! Your requested {resource_type} \"{title}\" by {author} "
+                            f"(Request {resolved_req_id}) has been cataloged ({new_id} · {category}) and is now available in the KIU Smart Library catalog."
+                        )
+                        _insert_student_message(
+                            conn,
+                            student_user_id,
+                            _rget(req_row, "studentId") or "",
+                            sender_name,
+                            sender_role,
+                            "Book Request",
+                            msg_subject,
+                            msg_body,
+                            0.0,
+                        )
+                    updated_req = conn.execute("SELECT * FROM book_requests WHERE id = ?", (resolved_req_id,)).fetchone()
+                    if updated_req:
+                        result["fulfilledRequest"] = dict(updated_req)
+        return result
 
 
 def update_book(book_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -3392,6 +3452,10 @@ def update_student_profile(user_id: str, payload: dict[str, Any]) -> dict[str, A
 def create_book_request(user: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     book_title = str(payload.get("bookTitle") or payload.get("book_title") or "").strip()
     author = str(payload.get("author") or "").strip()
+    raw_category = str(payload.get("category") or "").strip()
+    category = raw_category if raw_category in CATEGORIES else ""
+    raw_type = str(payload.get("resourceType") or payload.get("resource_type") or "Book").strip()
+    resource_type = raw_type if raw_type in RESOURCE_TYPES else "Book"
     isbn_edition = str(payload.get("isbnEdition") or payload.get("isbn_edition") or "").strip()
     notes = str(payload.get("notes") or "").strip()
     if not book_title or not author:
@@ -3407,11 +3471,11 @@ def create_book_request(user: dict[str, Any], payload: dict[str, Any]) -> dict[s
         conn.execute(
             """
             INSERT INTO book_requests (
-                id, userId, studentName, studentId, bookTitle, author, isbnEdition, notes, status, createdAt
+                id, userId, studentName, studentId, bookTitle, author, category, resourceType, isbnEdition, notes, status, createdAt
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Received', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Received', ?)
             """,
-            (req_id, user_id, student_name, student_id, book_title, author, isbn_edition, notes, created_at),
+            (req_id, user_id, student_name, student_id, book_title, author, category, resource_type, isbn_edition, notes, created_at),
         )
         row = conn.execute("SELECT * FROM book_requests WHERE id = ?", (req_id,)).fetchone()
         return dict(row)
@@ -4356,7 +4420,7 @@ def update_book_request_status(
     admin_user: dict[str, Any] | None = None,
     note: str = "",
 ) -> dict[str, Any] | None:
-    valid_statuses = ("Received", "Under Processing", "Done", "Declined")
+    valid_statuses = ("Received", "Under Processing", "Done", "Fulfilled", "Declined")
     status_clean = str(new_status or "").strip()
     if status_clean not in valid_statuses:
         raise ValueError(f"Status must be one of: {', '.join(valid_statuses)}")
@@ -4378,6 +4442,7 @@ def update_book_request_status(
             "Received": "Your book request has been logged by KIU Central Library Acquisitions.",
             "Under Processing": "Your book request is currently under acquisition / cataloging review.",
             "Done": "Good news! Your requested title has been acquired and added to KIU Smart Library.",
+            "Fulfilled": "Good news! Your requested resource has been added to KIU Smart Library and is now available in the catalog.",
             "Declined": "Your requested title could not be procured in the current acquisition cycle.",
         }
         body = (

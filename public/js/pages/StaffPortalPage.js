@@ -1,6 +1,7 @@
 import { CATEGORIES, RESOURCE_TYPES, store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
 import { TRASH_ICON, openBulkMessageModal, openConfirmDeleteModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { openAddEditResourceModal } from "../components/ResourceModal.js";
 import { renderInteractiveMessageCard, wireInteractiveMessageCards } from "../components/MessageCards.js";
 import { renderStudentVerificationsView } from "../components/VerificationQueue.js";
 import { renderEmptyState, renderSkeletonCards, renderSkeletonTableRows, renderSkeletonWorkspace, renderTableEmptyState } from "../components/PortalUI.js";
@@ -295,7 +296,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
         </div>
       </section>
 
-      <div class="portal-kpi-grid">
+      <div class="portal-kpi-grid portal-kpi-grid--calm">
         ${kpiCards
           .map(
             (card) => `
@@ -361,125 +362,15 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
 async function renderStaffCatalogManager(mount, bodyEl, shell) {
   const state = { q: "", category: "", type: "", status: "", sort: "recent", page: 1 };
 
-  function openBookFormModal(existingBook = null) {
-    const modalMount = document.getElementById("modal-mount");
-    if (!modalMount) return;
-    const isEdit = Boolean(existingBook);
-
-    modalMount.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stf-book-modal-title">
-        <div class="modal-dialog br-modal-dialog" style="max-width:600px;">
-          <div class="br-modal-gold-strip" aria-hidden="true"></div>
-          <div class="br-modal-navy-head">
-            <div>
-              <span class="br-modal-kicker">Technical &amp; Cataloging Section</span>
-              <h2 id="stf-book-modal-title">${isEdit ? `Edit Catalog Resource (${escapeHtml(existingBook.id)})` : "Add New Catalog Resource"}</h2>
-            </div>
-            <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
-          </div>
-          <form id="stf-book-form" style="padding:22px 24px;" novalidate>
-            <div id="stf-book-err" class="alert alert-error auth-compact-alert" hidden></div>
-            <div class="form-group">
-              <label class="form-label" for="sb-title">Title *</label>
-              <input id="sb-title" name="title" type="text" class="form-input" value="${escapeHtml(existingBook?.title || "")}" placeholder="Enter resource title" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="sb-author">Author(s) *</label>
-              <input id="sb-author" name="author" type="text" class="form-input" value="${escapeHtml(existingBook?.author || "")}" placeholder="e.g., Thomas H. Cormen" required />
-            </div>
-            <div class="auth-grid-2">
-              <div class="form-group">
-                <label class="form-label" for="sb-cat">Academic Category *</label>
-                <select id="sb-cat" name="category" class="form-select">
-                  ${CATEGORIES.map(
-                    (c) => `<option value="${escapeHtml(c)}" ${existingBook?.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`
-                  ).join("")}
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="sb-type">Resource Type *</label>
-                <select id="sb-type" name="resourceType" class="form-select">
-                  ${RESOURCE_TYPES.map(
-                    (t) => `<option value="${escapeHtml(t)}" ${existingBook?.resourceType === t ? "selected" : ""}>${escapeHtml(t)}</option>`
-                  ).join("")}
-                </select>
-              </div>
-            </div>
-            <div class="auth-grid-2">
-              <div class="form-group" id="sb-isbn-group" ${(existingBook?.resourceType || "Book") !== "Book" ? "hidden" : ""}>
-                <label class="form-label" for="sb-isbn">ISBN</label>
-                <input id="sb-isbn" name="isbn" type="text" class="form-input" value="${escapeHtml((existingBook?.resourceType || "Book") === "Book" ? existingBook?.isbn || "" : "")}" placeholder="Auto-generated if left blank" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="sb-status">Availability Status</label>
-                <select id="sb-status" name="status" class="form-select">
-                  <option value="Available" ${(existingBook?.status || "Available") === "Available" ? "selected" : ""}>Available</option>
-                  <option value="Borrowed" ${existingBook?.status === "Borrowed" ? "selected" : ""}>Borrowed</option>
-                </select>
-              </div>
-            </div>
-            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
-              <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-              <button type="submit" class="btn btn-primary" id="sb-save-btn">${isEdit ? "Save Classification" : "+ Add to Catalog"}</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    `;
-
-    const close = bindModalClose(modalMount);
-    const form = modalMount.querySelector("#stf-book-form");
-    const errEl = modalMount.querySelector("#stf-book-err");
-    const saveBtn = modalMount.querySelector("#sb-save-btn");
-    const typeSelectEl = modalMount.querySelector("#sb-type");
-    const isbnGroupEl = modalMount.querySelector("#sb-isbn-group");
-    const isbnInputEl = modalMount.querySelector("#sb-isbn");
-
-    const syncIsbnVisibility = () => {
-      const isBook = (typeSelectEl?.value || "Book") === "Book";
-      if (isbnGroupEl) isbnGroupEl.hidden = !isBook;
-      if (!isBook && isbnInputEl) isbnInputEl.value = "";
-    };
-    typeSelectEl?.addEventListener("change", syncIsbnVisibility);
-    syncIsbnVisibility();
-
-    form?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      errEl.hidden = true;
-      const resourceType = form.resourceType.value;
-      const payload = {
-        title: form.title.value.trim(),
-        author: form.author.value.trim(),
-        category: form.category.value,
-        resourceType,
-        isbn: resourceType === "Book" ? form.isbn.value.trim() : "",
-        status: form.status.value,
-      };
-      if (!payload.title || !payload.author) {
-        errEl.textContent = "Title and author are required.";
-        errEl.hidden = false;
-        return;
-      }
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
-      try {
-        if (isEdit) {
-          await store.updateBookAdmin(existingBook.id, payload);
-          showToast(`Updated "${payload.title}" classification.`);
-        } else {
-          await store.createBookAdmin(payload);
-          showToast(`Cataloged "${payload.title}" cleanly.`);
-        }
-        close();
+  const openCatalogModal = (existingBook = null) => {
+    openAddEditResourceModal({
+      existingBook,
+      kicker: "Technical & Cataloging Section",
+      onSaved: async () => {
         await Promise.all([loadCatalogRows(), shell.refreshCounts()]);
-      } catch (err) {
-        errEl.textContent = err.message || "Could not save resource.";
-        errEl.hidden = false;
-        saveBtn.disabled = false;
-        saveBtn.textContent = isEdit ? "Save Classification" : "+ Add to Catalog";
-      }
+      },
     });
-  }
+  };
 
   bodyEl.innerHTML = `
     <div class="portal-panel-box">
@@ -621,7 +512,7 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
       tbody.querySelectorAll("[data-stf-edit]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const found = books.find((x) => x.id === btn.getAttribute("data-stf-edit"));
-          if (found) openBookFormModal(found);
+          if (found) openCatalogModal(found);
         });
       });
 
@@ -688,8 +579,8 @@ async function renderStaffCatalogManager(mount, bodyEl, shell) {
   });
   bodyEl.querySelector("#stf-cat-reset")?.addEventListener("click", resetCatalogFilters);
 
-  bodyEl.querySelector("#stf-cat-add-btn")?.addEventListener("click", () => openBookFormModal(null));
-  mount.querySelector("#stf-cat-add-top")?.addEventListener("click", () => openBookFormModal(null));
+  bodyEl.querySelector("#stf-cat-add-btn")?.addEventListener("click", () => openCatalogModal(null));
+  mount.querySelector("#stf-cat-add-top")?.addEventListener("click", () => openCatalogModal(null));
 
   await loadCatalogRows();
 }

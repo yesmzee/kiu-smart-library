@@ -155,41 +155,73 @@ export function renderAdminSidebarShell(
   const initials = getInitials(user.fullName);
   let isCollapsed = localStorage.getItem(ADMIN_SIDEBAR_COLLAPSE_KEY) === "1";
 
-  let navItems = [];
+  let navGroups = [];
   if (isAdmin) {
-    navItems = [
-      { key: "overview", label: "Management Overview", path: "/management", icon: ADMIN_ICONS.overview },
-      { key: "verifications", label: "Student Verifications", path: "/management?view=verifications", icon: ADMIN_ICONS.verifications },
-      { key: "borrowing", label: "Borrowing & Online Bookings", path: "/borrowing", icon: ADMIN_ICONS.borrowing },
-      { key: "students", label: "Student Management", path: "/students", icon: ADMIN_ICONS.students },
-      { key: "requests", label: "Book Requests Queue", path: "/management?view=requests", icon: ADMIN_ICONS.requests },
-      { key: "messages", label: "Messages & Alerts Center", path: "/management?view=messages", icon: ADMIN_ICONS.messages },
-      { key: "staff", label: "Staff Duty Manager", path: "/management?view=staff", icon: ADMIN_ICONS.staff },
+    navGroups = [
+      {
+        label: "WORKSPACE",
+        items: [
+          { key: "overview", label: "Overview", path: "/management", icon: ADMIN_ICONS.overview },
+          { key: "borrowings_pending", label: "Online Borrows", path: "/borrowing?tab=pending", icon: ADMIN_ICONS.borrowing },
+          { key: "verifications", label: "Student Verifications", path: "/management?view=verifications", icon: ADMIN_ICONS.verifications },
+          { key: "borrowings_desk", label: "Issue/Return", path: "/borrowing?tab=current", icon: ADMIN_ICONS.borrowing },
+        ],
+      },
+      {
+        label: "CATALOG & REQUESTS",
+        items: [
+          { key: "catalog", label: "Catalog Manager", path: "/management?view=catalog", icon: ADMIN_ICONS.catalog },
+          { key: "requests", label: "Missing Book Requests", path: "/management?view=requests", icon: ADMIN_ICONS.requests },
+          { key: "messages", label: "Messages & Inquiries", path: "/management?view=messages", icon: ADMIN_ICONS.messages },
+        ],
+      },
+      {
+        label: "GOVERNANCE",
+        items: [
+          { key: "students", label: "Student Management", path: "/students", icon: ADMIN_ICONS.students },
+          { key: "reports", label: "Reports & Suspensions", path: "/management?view=reports", icon: ADMIN_ICONS.inquiries },
+          { key: "staff", label: "Staff Duties / Announcements", path: "/management?view=staff", icon: ADMIN_ICONS.staff },
+        ],
+      },
     ];
   } else {
-    navItems = [
-      { key: "overview", label: "My Assigned Duty & Tasks", path: "/staff-portal", icon: ADMIN_ICONS.overview },
-    ];
+    const workspaceItems = [{ key: "overview", label: "Overview", path: "/staff-portal", icon: ADMIN_ICONS.overview }];
+    const catalogReqItems = [];
+    const governanceItems = [];
+
     if (duty === "Circulation Desk") {
-      navItems.push(
-        { key: "borrowings_pending", label: "Online Borrow Approvals", path: "/staff-portal?section=borrowings&tab=pending", icon: ADMIN_ICONS.borrowing },
-        { key: "borrowings_desk", label: "Issue, Return & Overdue Desk", path: "/staff-portal?section=borrowings&tab=current", icon: ADMIN_ICONS.borrowing },
-        { key: "messages", label: "Pickup & Fine Notices", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
+      workspaceItems.push(
+        { key: "borrowings_pending", label: "Online Borrows", path: "/staff-portal?section=borrowings&tab=pending", icon: ADMIN_ICONS.borrowing },
+        { key: "borrowings_desk", label: "Issue/Return", path: "/staff-portal?section=borrowings&tab=current", icon: ADMIN_ICONS.borrowing }
+      );
+      catalogReqItems.push(
+        { key: "messages", label: "Messages & Inquiries", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
       );
     } else if (duty === "Technical & Cataloging") {
-      navItems.push(
-        { key: "catalog", label: "Catalog Manager (CRUD)", path: "/staff-portal?section=catalog", icon: ADMIN_ICONS.catalog },
+      catalogReqItems.push(
+        { key: "catalog", label: "Catalog Manager", path: "/staff-portal?section=catalog", icon: ADMIN_ICONS.catalog },
         { key: "requests", label: "Missing Book Requests", path: "/staff-portal?section=requests", icon: ADMIN_ICONS.requests }
       );
     } else if (duty === "Reference & Student Support") {
-      navItems.push(
-        { key: "verifications", label: "Student Verifications", path: "/staff-portal?section=verifications", icon: ADMIN_ICONS.verifications },
-        { key: "inquiries", label: "Reference & Contact Inquiries", path: "/staff-portal?section=inquiries", icon: ADMIN_ICONS.inquiries },
-        { key: "directory", label: "Student Directory & OPAC", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students },
-        { key: "messages", label: "OPAC Support Messaging", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
+      workspaceItems.push(
+        { key: "verifications", label: "Student Verifications", path: "/staff-portal?section=verifications", icon: ADMIN_ICONS.verifications }
+      );
+      catalogReqItems.push(
+        { key: "inquiries", label: "Messages & Inquiries", path: "/staff-portal?section=inquiries", icon: ADMIN_ICONS.inquiries },
+        { key: "messages", label: "OPAC Messaging", path: "/staff-portal?section=messages", icon: ADMIN_ICONS.messages }
+      );
+      governanceItems.push(
+        { key: "directory", label: "Student Management", path: "/staff-portal?section=directory", icon: ADMIN_ICONS.students }
       );
     }
-    navItems.push({ key: "notices", label: "Library Notices", path: "/staff-portal?section=notices", icon: ADMIN_ICONS.notices });
+
+    governanceItems.push({ key: "notices", label: "Announcements", path: "/staff-portal?section=notices", icon: ADMIN_ICONS.notices });
+
+    navGroups = [
+      { label: "WORKSPACE", items: workspaceItems },
+      { label: "CATALOG & REQUESTS", items: catalogReqItems },
+      { label: "GOVERNANCE", items: governanceItems },
+    ].filter((g) => g.items.length > 0);
   }
 
   const existingShell = mount.querySelector("#admin-portal-shell");
@@ -287,20 +319,29 @@ export function renderAdminSidebarShell(
         </div>
 
         <nav class="portal-nav-list">
-          ${navItems
+          ${navGroups
             .map(
-              (item) => `
-              <a
-                href="${item.path}"
-                class="portal-nav-item ${activeKey === item.key ? "is-active" : ""}"
-                data-admin-nav="${item.path}"
-                data-admin-key="${item.key}"
-                title="${escapeHtml(item.label)}"
-              >
-                <span class="portal-nav-icon">${item.icon}</span>
-                <span class="portal-nav-label">${escapeHtml(item.label)}</span>
-                <span class="portal-nav-badge" data-admin-count="${item.key}" hidden>0</span>
-              </a>
+              (group) => `
+              <div class="portal-nav-group">
+                <div class="portal-nav-group-label">${escapeHtml(group.label)}</div>
+                ${group.items
+                  .map(
+                    (item) => `
+                    <a
+                      href="${item.path}"
+                      class="portal-nav-item ${activeKey === item.key ? "is-active" : ""}"
+                      data-admin-nav="${item.path}"
+                      data-admin-key="${item.key}"
+                      title="${escapeHtml(item.label)}"
+                    >
+                      <span class="portal-nav-icon">${item.icon}</span>
+                      <span class="portal-nav-label">${escapeHtml(item.label)}</span>
+                      <span class="portal-nav-badge" data-admin-count="${item.key}" hidden>0</span>
+                    </a>
+                  `
+                  )
+                  .join("")}
+              </div>
             `
             )
             .join("")}
