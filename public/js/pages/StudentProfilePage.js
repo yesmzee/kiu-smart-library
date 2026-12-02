@@ -562,7 +562,7 @@ export async function renderStudentProfilePage(mount, navigate) {
             <tr>
               <th>Resource</th>
               <th>Borrowed / Pickup</th>
-              <th>Due Date &amp; Loan Window</th>
+              <th>Due Date &amp; Return Window</th>
               <th>Status</th>
               <th style="text-align:right;">Actions</th>
             </tr>
@@ -582,10 +582,10 @@ export async function renderStudentProfilePage(mount, navigate) {
                 const renewedOnce = Number(item.renew_count || 0) >= 1;
                 const renewDisabled = isOverdue || renewedOnce;
                 const renewTitle = isOverdue
-                  ? "Overdue loans cannot be renewed"
+                  ? "Overdue books cannot be renewed"
                   : renewedOnce
-                  ? "Maximum 1 renewal per loan reached"
-                  : "Renew loan (+7 days)";
+                  ? "Maximum 1 renewal per borrowing reached"
+                  : "Renew borrowing (+7 days)";
                 return `
                 <tr>
                   <td>
@@ -711,7 +711,7 @@ export async function renderStudentProfilePage(mount, navigate) {
 
     const overviewTabsConfig = {
       loans: {
-        label: "Active Loans",
+        label: "Active Borrowings",
         count: activeBorrowings.length,
         viewAllTab: "borrowings",
         viewAllLabel: "View All Borrowings →",
@@ -831,7 +831,7 @@ export async function renderStudentProfilePage(mount, navigate) {
             <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>
           </div>
           <div class="portal-kpi-value portal-kpi-value--duo">${overdueCount} overdue · Rs. ${totalFineDue.toLocaleString("en-US")}</div>
-          <div class="portal-kpi-sub">${overdueCount > 0 ? `${stats.dueSoonOrOverdue} loan(s) require attention` : `${stats.dueSoonOrOverdue} due soon · All returns on time`}</div>
+          <div class="portal-kpi-sub">${overdueCount > 0 ? `${stats.dueSoonOrOverdue} borrowing(s) require attention` : `${stats.dueSoonOrOverdue} due soon · All returns on time`}</div>
         </div>
       </div>
 
@@ -1566,7 +1566,7 @@ export async function renderStudentProfilePage(mount, navigate) {
         } catch (err) {
           btn.disabled = false;
           btn.textContent = "Renew +7d";
-          showToast(err.message || "Could not renew loan.");
+          showToast(err.message || "Could not renew borrowing.");
         }
       });
     });

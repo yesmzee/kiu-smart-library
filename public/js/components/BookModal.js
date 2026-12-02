@@ -311,7 +311,7 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="ob-requested-days">Loan Duration (Days)</label>
+            <label class="form-label" for="ob-requested-days">Borrowing Duration (Days)</label>
             <div class="ob-duration-chips" id="ob-duration-chips">
               <button type="button" class="ob-dur-chip" data-duration-chip="3">3 days</button>
               <button type="button" class="ob-dur-chip" data-duration-chip="5">5 days</button>
@@ -321,19 +321,19 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
             </div>
             <div class="ob-days-input-row">
               <input id="ob-requested-days" name="requestedDays" type="number" class="form-input" min="1" max="30" value="7" required style="max-width:120px;" />
-              <span class="ob-fee-pill" id="ob-fee-pill">Standard Loan · No extra fee</span>
+              <span class="ob-fee-pill" id="ob-fee-pill">Standard Borrowing · No extra fee</span>
             </div>
           </div>
 
           <div class="online-borrow-notice" id="ob-policy-box">
             <div>Overdue fine of <strong>Rs. 50/day</strong> applies immediately after your selected <strong id="ob-days-echo">7</strong>-day return period.</div>
             <div id="ob-extended-policy-line" hidden style="margin-top:6px;">
-              Extended loans require a valid reason, extra fee payment, and approval by <strong>Circulation Staff or Admin</strong>.
+              Extended borrowings require a valid reason, extra fee payment, and approval by <strong>Circulation Staff or Admin</strong>.
             </div>
           </div>
 
           <div class="form-group" id="ob-ext-reason-group" hidden>
-            <label class="form-label" for="ob-ext-reason">Reason for Extended Loan (&gt; 7 days) *</label>
+            <label class="form-label" for="ob-ext-reason">Reason for Extended Borrowing (&gt; 7 days) *</label>
             <textarea id="ob-ext-reason" name="extendedReason" class="form-input" rows="2" maxlength="300" placeholder="Explain why you need more than 7 days (e.g., thesis chapter, lab project)..."></textarea>
           </div>
 
@@ -372,8 +372,8 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
     const extraFee = isExtended ? Math.max(10, (days - 7) * 10) : 0;
     if (feePill) {
       feePill.textContent = isExtended
-        ? `Extended Loan · Extra Fee: Rs. ${extraFee.toLocaleString("en-US")} (Rs. 10/extra day)`
-        : "Standard Loan · No extra fee";
+        ? `Extended Borrowing · Extra Fee: Rs. ${extraFee.toLocaleString("en-US")} (Rs. 10/extra day)`
+        : "Standard Borrowing · No extra fee";
       feePill.classList.toggle("is-extended", isExtended);
     }
     if (extPolicyLine) extPolicyLine.hidden = !isExtended;
@@ -407,7 +407,7 @@ export function openOnlineBorrowModal(book, navigate, { onSuccess, onClose } = {
     const extendedReason = String(extReasonInput?.value || "").trim();
 
     if (requestedDays > 7 && !extendedReason) {
-      errEl.textContent = "Please provide a valid reason for an extended loan exceeding 7 days.";
+      errEl.textContent = "Please provide a valid reason for an extended borrowing exceeding 7 days.";
       errEl.hidden = false;
       extReasonInput?.focus();
       return;

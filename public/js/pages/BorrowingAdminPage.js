@@ -973,7 +973,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
       } else if (state.tab === "overdue") {
         thead.innerHTML = `
           <tr>
-            <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="br-select-all" aria-label="Select all overdue loans" /></th>
+            <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="br-select-all" aria-label="Select all overdue borrowings" /></th>
             <th>Borrowing ID</th>
             <th>Student</th>
             <th>Book</th>
@@ -1025,7 +1025,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
               ? "New online student bookings from /books will appear here for staff confirmation."
               : state.tab === "overdue"
               ? "All borrowed textbooks are currently within their return window."
-              : "Active loans, returns, and online bookings will appear here.",
+              : "Active borrowings, returns, and online bookings will appear here.",
           showClear: hasActiveFilters,
         });
         tbody.querySelector("[data-clear-filters]")?.addEventListener("click", resetFilters);
@@ -1272,7 +1272,7 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
           if (!modalMount) return;
           const overDays = Math.max(1, Number(rec.daysOverdue || 1));
           const fineVal = overDays * 50;
-          const defaultReason = `Overdue loan (${overDays} days overdue, Rs. ${fineVal} fine) for "${rec.bookTitle || rec.bookId}".`;
+          const defaultReason = `Overdue borrowing (${overDays} days overdue, Rs. ${fineVal} fine) for "${rec.bookTitle || rec.bookId}".`;
           modalMount.innerHTML = `
             <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="br-susp-title">
               <div class="modal-dialog br-modal-dialog" style="max-width:500px;">

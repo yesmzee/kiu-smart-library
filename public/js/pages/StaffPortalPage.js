@@ -31,7 +31,7 @@ const DUTY_META = {
     responsibilities: [
       { title: "Online Borrow Approvals", desc: "Approve or decline student reservation requests and dispatch Ready-for-Pickup notices.", href: "/staff-portal?section=borrowings&tab=pending" },
       { title: "Issue & Return Desk", desc: "Check out physical volumes to students and process shelf returns cleanly.", href: "/staff-portal?section=borrowings&tab=current" },
-      { title: "Overdue Fine Alerts (Rs. 50/day)", desc: "Track overdue loans, compute accrued fines, and send direct Inbox alerts.", href: "/staff-portal?section=borrowings&tab=overdue" },
+      { title: "Overdue Fine Alerts (Rs. 50/day)", desc: "Track overdue books, compute accrued fines, and send direct Inbox alerts.", href: "/staff-portal?section=borrowings&tab=overdue" },
       { title: "Pickup & Fine Notices", desc: "Send official circulation messages directly to verified student LMS inboxes.", href: "/staff-portal?section=messages" },
       { title: "Overdue Clearances", desc: "Confirm returned books and paid fees for suspended students or report violations.", href: "/staff-portal?section=clearances" },
     ],
@@ -250,7 +250,7 @@ async function renderStaffOverview(bodyEl, user, duty, cfg, shell, navigate) {
     kpiCards = [
       { tone: "navy", quiet: Number(s.pendingOnlineBookings || 0) === 0, label: "Online Borrow Requests", value: s.pendingOnlineBookings || 0, sub: "Awaiting pickup confirmation", svg: KPI_SVGS.clock },
       { tone: "slate", quiet: Number(s.activeBorrowings || 0) === 0, label: "Active Circulation", value: s.activeBorrowings || 0, sub: "Checked out across campus", svg: KPI_SVGS.book },
-      { tone: hasOverdue ? "danger" : "slate", quiet: !hasOverdue, label: `Due Alerts & Fines <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>`, value: `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`, sub: Number(s.overdueBorrowings || 0) > 0 ? "Overdue notice follow-up needed" : "All active loans within due date", svg: KPI_SVGS.alert, isHtmlLabel: true, duo: true },
+      { tone: hasOverdue ? "danger" : "slate", quiet: !hasOverdue, label: `Due Alerts & Fines <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>`, value: `${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}`, sub: Number(s.overdueBorrowings || 0) > 0 ? "Overdue notice follow-up needed" : "All active borrowings within due date", svg: KPI_SVGS.alert, isHtmlLabel: true, duo: true },
       { tone: "navy", quiet: Number(s.totalStudents || 0) === 0, label: "Total Registered Students", value: Number(s.totalStudents || 0).toLocaleString("en-US"), sub: "Enrolled KIU library members", svg: KPI_SVGS.users },
     ];
     dutyCounts = [
@@ -807,7 +807,7 @@ async function renderReferenceDirectoryView(bodyEl, shell) {
               <th>Student ID &amp; Name</th>
               <th>Program &amp; Department</th>
               <th>Verification</th>
-              <th>Active Loans</th>
+              <th>Active Borrowings</th>
               <th style="text-align:right;">OPAC Support</th>
             </tr>
           </thead>

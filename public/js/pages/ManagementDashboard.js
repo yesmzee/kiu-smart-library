@@ -597,7 +597,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
           <div class="mgmt-kpi-card mgmt-kpi--navy ${Number(s.totalStudents || 0) === 0 ? "is-kpi-quiet" : ""}" id="mgmt-kpi-active-card">
             <div class="mgmt-kpi-label">Total Registered Students</div>
             <div class="mgmt-kpi-value" id="mgmt-kpi-val-active">${Number(s.totalStudents || 0).toLocaleString("en-US")}</div>
-            <div class="mgmt-kpi-sub">${s.activeBorrowings || 0} active circulation loans</div>
+            <div class="mgmt-kpi-sub">${s.activeBorrowings || 0} active borrowings</div>
           </div>
 
           <div class="mgmt-kpi-card ${hasOverdue ? "mgmt-kpi--crimson" : "mgmt-kpi--slate is-kpi-quiet"}" id="mgmt-kpi-overdue-card">
@@ -606,7 +606,7 @@ export async function renderManagementDashboardView(mount, bodyEl, shell, naviga
               <button type="button" class="kpi-info-tip" title="Fine policy: Rs. 50 per day overdue after the due date." aria-label="Fine policy: Rs. 50 per day overdue">ⓘ</button>
             </div>
             <div class="mgmt-kpi-value portal-kpi-value--duo" id="mgmt-kpi-val-overdue">${s.overdueBorrowings || 0} overdue · Rs. ${Number(s.totalOverdueFines || 0).toLocaleString("en-US")}</div>
-            <div class="mgmt-kpi-sub">${Number(s.overdueBorrowings || 0) > 0 ? "Overdue circulation follow-up needed" : "All active loans within due window"}</div>
+            <div class="mgmt-kpi-sub">${Number(s.overdueBorrowings || 0) > 0 ? "Overdue circulation follow-up needed" : "All active borrowings within due window"}</div>
           </div>
         </div>
 
@@ -1244,7 +1244,7 @@ export async function renderReportsPanel(containerEl, summary = {}) {
       type: "students",
       title: "Registered Students Directory",
       metric: `${s.totalStudents || 0} Students (${s.activeStudents || 0} Active)`,
-      desc: "Official KIU directory export with 2025-KIU-BS0000 IDs, academic programs, semesters, and loan counts.",
+      desc: "Official KIU directory export with 2025-KIU-BS0000 IDs, academic programs, semesters, and borrowing counts.",
     },
   ];
 
@@ -1522,7 +1522,7 @@ export async function renderAdminReportsView(bodyEl, shell, navigate) {
           <div class="portal-panel-head">
             <div>
               <h3>Staff Violation Reports &amp; Overdue &gt;5d Alerts</h3>
-              <p>Review policy violation reports escalated by Library Staff and overdue loans exceeding 5 days.</p>
+              <p>Review policy violation reports escalated by Library Staff and overdue books exceeding 5 days.</p>
             </div>
             <a href="/students" class="btn btn-outline btn-sm" data-rep-nav="/students">Manage Students →</a>
           </div>
@@ -1530,7 +1530,7 @@ export async function renderAdminReportsView(bodyEl, shell, navigate) {
             overdueHoldCandidates.length
               ? `
                 <div style="margin-bottom:14px;">
-                  <strong style="display:block; margin-bottom:8px; font-size:0.88rem;">Overdue Loans Exceeding 5 Days</strong>
+                  <strong style="display:block; margin-bottom:8px; font-size:0.88rem;">Overdue Books Exceeding 5 Days</strong>
                   <div class="lms-table-wrap br-table-shell">
                     <table class="lms-table">
                       <thead>
@@ -1730,7 +1730,7 @@ export async function renderAdminReportsView(bodyEl, shell, navigate) {
           studentName: stu.fullName,
           studentCode: stu.studentId,
           defaultType: "overdue",
-          defaultReason: `Overdue loan and fees exceeding 5 days (${Number(stu.maxOverdueDays || 0)} days overdue).`,
+          defaultReason: `Overdue book and fees exceeding 5 days (${Number(stu.maxOverdueDays || 0)} days overdue).`,
         });
       });
     });
@@ -1809,7 +1809,7 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
     bodyEl.innerHTML = renderSkeletonWorkspace();
     try {
       const [studentsRes, violationsRes, appealsRes] = await Promise.all([
-        store.listStudentsAdmin({ page: 1, limit: 150 }),
+        store.listStudentsAdmin({ page: 1, limit: 1000 }),
         store.listViolationReportsAdmin(),
         store.listAppealsAdmin(),
       ]);
@@ -2139,7 +2139,7 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
           <div class="portal-panel-head">
             <div>
               <h3>Overdue Eligible (&gt; 5 Days) &amp; Direct Suspension</h3>
-              <p>Suspend accounts with overdue loans exceeding 5 days or select any student directly with a valid reason.</p>
+              <p>Suspend accounts with overdue books exceeding 5 days or select any student directly with a valid reason.</p>
             </div>
           </div>
           ${
@@ -2147,7 +2147,7 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
               ? renderEmptyState({
                   icon: "shield",
                   title: "No students exceeding 5 overdue days",
-                  message: "Students whose active overdue loans exceed 5 days appear here automatically.",
+                  message: "Students whose active overdue books exceed 5 days appear here automatically.",
                 })
               : `<div class="lms-table-wrap br-table-shell" style="margin-bottom:20px;">
                   <table class="lms-table">
@@ -2211,6 +2211,81 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
         </div>
       `;
 
+      const totalRegisteredStudents = Number(studentsRes.total || allStudents.length);
+      const stuAllMap = new Map(allStudents.map((s) => [s.id, s]));
+
+      const filterAllSuspensionStudents = (qText = "", mode = "all") => {
+        const q = String(qText || "").trim().toLowerCase();
+        return allStudents.filter((s) => {
+          const isSusp = s.suspension_status === "Suspended";
+          if (mode === "active" && isSusp) return false;
+          if (mode === "suspended" && !isSusp) return false;
+          if (!q) return true;
+          return `${s.fullName || ""} ${s.studentId || ""} ${s.department || ""} ${s.program || ""} ${s.email || ""}`
+            .toLowerCase()
+            .includes(q);
+        });
+      };
+
+      const renderAllStudentsSuspensionRows = (rows) => {
+        if (!rows.length) {
+          return renderTableEmptyState(5, {
+            icon: "users",
+            title: "No registered students matched",
+            message: "Adjust your search or status filter to locate a student record.",
+          });
+        }
+        return rows
+          .map((s) => {
+            const stuInitials = String(s.fullName || "ST")
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((p) => p[0] || "")
+              .join("")
+              .toUpperCase() || "ST";
+            const isSusp = s.suspension_status === "Suspended";
+            return `
+              <tr class="stu-directory-row ${isSusp ? "is-suspended-row" : ""}">
+                <td><span class="stu-id-badge">${escapeHtml(s.studentId || s.id)}</span></td>
+                <td>
+                  <div class="stu-person-cell">
+                    <span class="stu-row-avatar" aria-hidden="true">${escapeHtml(stuInitials)}</span>
+                    <div class="lms-book-cell">
+                      <strong>${escapeHtml(s.fullName)}</strong>
+                      <span>${escapeHtml(s.email || "—")}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="stu-track-cell">
+                    <strong>${escapeHtml(s.program || "—")}</strong>
+                    <span>${escapeHtml(s.department || "KIU")}</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="stu-status-stack">
+                    ${
+                      isSusp
+                        ? `<span class="status-badge status-overdue">${escapeHtml(s.suspension_type === "overdue" ? "Suspended · Overdue" : "Suspended · Violation")}</span>`
+                        : `<span class="status-badge ${s.status === "Active" ? "status-available" : "status-inactive"}">${escapeHtml(s.status || "Active")}</span>`
+                    }
+                    ${Number(s.maxOverdueDays || 0) > 5 && !isSusp ? `<div class="stu-overdue-note">${Number(s.maxOverdueDays)}d overdue</div>` : ""}
+                  </div>
+                </td>
+                <td style="text-align:right; white-space:nowrap;">
+                  ${
+                    isSusp
+                      ? `<button type="button" class="admin-row-btn is-teal" data-sp-restore="${escapeHtml(s.id)}">Restore Access</button>`
+                      : `<button type="button" class="admin-row-btn is-danger" data-sp-all-suspend="${escapeHtml(s.id)}">Suspend Student</button>`
+                  }
+                </td>
+              </tr>
+            `;
+          })
+          .join("");
+      };
+
       const renderDirectOptions = (qText = "") => {
         const q = String(qText || "").trim().toLowerCase();
         const filtered = !q
@@ -2265,6 +2340,52 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
                 <button type="submit" class="btn btn-primary btn-sm" id="ads-submit">Suspend Student Portal</button>
               </div>
             </form>
+          </div>
+
+          <div class="portal-panel-box" id="adm-all-students-suspend-card">
+            <div class="portal-panel-head">
+              <div>
+                <div class="sp-all-stu-title-row">
+                  <h3>All Registered Students Directory</h3>
+                  <span class="sp-total-students-pill" id="adm-sp-total-badge">Total Students: ${totalRegisteredStudents.toLocaleString("en-US")}</span>
+                </div>
+                <p>Complete roster of registered students. Suspend any account directly or restore portal access.</p>
+              </div>
+              <span class="status-badge status-active">${nonSuspendedStudents.length} Active · ${suspendedStudents.length} Suspended</span>
+            </div>
+
+            <div class="sp-all-stu-toolbar">
+              <input
+                type="search"
+                id="adm-sp-all-search"
+                class="form-input"
+                placeholder="Search student name, 2025-KIU-BSxxxx, department, or email..."
+                aria-label="Filter all registered students"
+              />
+              <select id="adm-sp-all-filter" class="form-select" aria-label="Filter by portal status">
+                <option value="all">All Registered (${allStudents.length})</option>
+                <option value="active">Active Portals (${nonSuspendedStudents.length})</option>
+                <option value="suspended">Suspended Portals (${suspendedStudents.length})</option>
+              </select>
+              <span class="sp-all-stu-count" id="adm-sp-all-shown">Showing ${allStudents.length} of ${totalRegisteredStudents}</span>
+            </div>
+
+            <div class="lms-table-wrap br-table-shell stu-directory-shell">
+              <table class="lms-table stu-directory-table">
+                <thead>
+                  <tr>
+                    <th>Student ID</th>
+                    <th>Student</th>
+                    <th>Program &amp; Department</th>
+                    <th>Portal Status</th>
+                    <th style="text-align:right;">Direct Action</th>
+                  </tr>
+                </thead>
+                <tbody id="adm-sp-all-tbody">
+                  ${renderAllStudentsSuspensionRows(allStudents)}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div class="portal-panel-box" id="adm-incoming-violations-card">
@@ -2474,7 +2595,7 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
                   <div class="portal-panel-head">
                     <div>
                       <h3>Overdue &gt; 5 Days Alert Queue (${overdueHoldCandidates.length})</h3>
-                      <p>Students with active overdue loans exceeding 5 days.</p>
+                      <p>Students with active overdue books exceeding 5 days.</p>
                     </div>
                   </div>
                   <div class="lms-table-wrap br-table-shell">
@@ -2521,6 +2642,58 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
         if (dsSelect) dsSelect.innerHTML = renderDirectOptions(dsSearch.value);
       });
 
+      const wireAllStudentsActions = (scopeEl) => {
+        scopeEl?.querySelectorAll("[data-sp-all-suspend]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const stu = stuAllMap.get(btn.getAttribute("data-sp-all-suspend"));
+            if (!stu) return;
+            const isOverdue = Number(stu.maxOverdueDays || 0) > 5;
+            openSuspendModal({
+              studentId: stu.id,
+              studentName: stu.fullName,
+              studentCode: stu.studentId,
+              defaultType: isOverdue ? "overdue" : "violation",
+              defaultReason: isOverdue
+                ? `Overdue book and fees exceeding 5 days (${Number(stu.maxOverdueDays || 0)} days overdue).`
+                : "",
+            });
+          });
+        });
+
+        scopeEl?.querySelectorAll("[data-sp-restore]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              await store.reactivateStudentAdmin(btn.getAttribute("data-sp-restore"), "");
+              showToast("Student portal access restored.");
+              await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);
+            } catch (err) {
+              btn.disabled = false;
+              showToast(err.message || "Cannot restore student portal.");
+            }
+          });
+        });
+      };
+
+      const allStuSearchEl = bodyEl.querySelector("#adm-sp-all-search");
+      const allStuFilterEl = bodyEl.querySelector("#adm-sp-all-filter");
+      const allStuTbodyEl = bodyEl.querySelector("#adm-sp-all-tbody");
+      const allStuShownEl = bodyEl.querySelector("#adm-sp-all-shown");
+
+      const refreshAllStuDirectory = () => {
+        if (!allStuTbodyEl) return;
+        const filtered = filterAllSuspensionStudents(allStuSearchEl?.value || "", allStuFilterEl?.value || "all");
+        allStuTbodyEl.innerHTML = renderAllStudentsSuspensionRows(filtered);
+        if (allStuShownEl) {
+          allStuShownEl.textContent = `Showing ${filtered.length} of ${totalRegisteredStudents}`;
+        }
+        wireAllStudentsActions(allStuTbodyEl);
+      };
+
+      allStuSearchEl?.addEventListener("input", refreshAllStuDirectory);
+      allStuFilterEl?.addEventListener("change", refreshAllStuDirectory);
+      wireAllStudentsActions(allStuTbodyEl);
+
       bodyEl.querySelectorAll("[data-sp-nav]").forEach((el) => {
         el.addEventListener("click", (e) => {
           e.preventDefault();
@@ -2561,7 +2734,7 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
         });
       });
 
-      bodyEl.querySelectorAll("[data-sp-restore]").forEach((btn) => {
+      bodyEl.querySelectorAll("#adm-suspended-appeals-card [data-sp-restore]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           btn.disabled = true;
           try {
@@ -2615,7 +2788,7 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
             studentName: stu.fullName,
             studentCode: stu.studentId,
             defaultType: "overdue",
-            defaultReason: `Overdue loan and fees exceeding 5 days (${Number(stu.maxOverdueDays || 0)} days overdue).`,
+            defaultReason: `Overdue book and fees exceeding 5 days (${Number(stu.maxOverdueDays || 0)} days overdue).`,
           });
         });
       });

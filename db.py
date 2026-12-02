@@ -1097,8 +1097,8 @@ SEED_NOTIFICATIONS = [
     ),
     (
         "NTF-108",
-        "Digital E-Book Portal Upgrade & Inter-Library Loan",
-        "The upgraded Digital E-Book Portal supports offline PDF study packets, and Inter-Library Loan requests with partner Pakistani universities remain open.",
+        "Digital E-Book Portal Upgrade & Inter-Library Sharing",
+        "The upgraded Digital E-Book Portal supports offline PDF study packets, and Inter-Library Sharing requests with partner Pakistani universities remain open.",
         "warning",
         "Digital Access",
         "2026-11-15",
@@ -2491,6 +2491,50 @@ def init_db() -> None:
 
         conn.execute("UPDATE notifications SET tag = 'Library Hours' WHERE type = 'info' AND (tag IS NULL OR tag = '')")
         conn.execute("UPDATE notifications SET tag = 'New Arrival' WHERE type = 'update' AND (tag IS NULL OR tag = '')")
+        conn.execute(
+            "UPDATE notifications SET message = REPLACE(message, 'Inter-Library Loan', 'Inter-Library Sharing') WHERE message LIKE ?",
+            ("%Inter-Library Loan%",),
+        )
+        conn.execute(
+            "UPDATE notifications SET title = REPLACE(title, 'Inter-Library Loan', 'Inter-Library Sharing') WHERE title LIKE ?",
+            ("%Inter-Library Loan%",),
+        )
+        conn.execute(
+            "UPDATE users SET suspension_reason = REPLACE(suspension_reason, 'Overdue loan', 'Overdue book') WHERE suspension_reason LIKE ?",
+            ("%Overdue loan%",),
+        )
+        conn.execute(
+            """
+            UPDATE messages
+            SET body = REPLACE(
+                REPLACE(
+                    REPLACE(
+                        REPLACE(
+                            REPLACE(body, '(Loan ID:', '(Borrowing ID:'),
+                            'Loan Duration:',
+                            'Borrowing Duration:'
+                        ),
+                        'Overdue loan',
+                        'Overdue book'
+                    ),
+                    'Extended Loan Fee',
+                    'Extended Borrowing Fee'
+                ),
+                'Extended Loan',
+                'Extended Borrowing'
+            )
+            WHERE body LIKE ? OR body LIKE ?
+            """,
+            ("%Loan%", "%loan%"),
+        )
+        conn.execute(
+            """
+            UPDATE messages
+            SET subject = REPLACE(REPLACE(subject, 'Extended Loan', 'Extended Borrowing'), 'Loan', 'Borrowing')
+            WHERE subject LIKE ?
+            """,
+            ("%Loan%",),
+        )
 
 
 # --- Stats ---
@@ -3460,10 +3504,10 @@ def _sync_overdue_notifications(conn: Any, student_id: str | None = None) -> Non
             continue
         book_title = _rget(r, "bookTitle") or _rget(r, "bookId")
         due_fmt = _fmt_dd_mmm_yyyy(_rget(r, "dueDate"))
-        extra_line = f" | Extended Loan Extra Fee: Rs. {extra_fee:,}" if extra_fee > 0 else ""
+        extra_line = f" | Extended Borrowing Extra Fee: Rs. {extra_fee:,}" if extra_fee > 0 else ""
         body = (
             f"Dear {_rget(r, 'studentName') or _rget(r, 'studentId')}, your borrowed book \"{book_title}\" "
-            f"(Loan ID: {r['id']}) passed its return due date of {due_fmt}.\n\n"
+            f"(Borrowing ID: {r['id']}) passed its return due date of {due_fmt}.\n\n"
             f"Overdue Duration: {days_over} day(s) | Overdue Fine (Rs. 50/day): Rs. {int(fine_val):,}{extra_line} | "
             f"Total Payable: Rs. {int(total_due):,}.\n\n"
             f"Please return the book and clear fees at the Circulation Desk immediately. "
@@ -4162,7 +4206,7 @@ def renew_student_borrowing(borrowing_id: str, user: dict[str, Any]) -> dict[str
         if is_over or st == "Overdue":
             raise ValueError("Overdue books cannot be renewed. Please return the book to KIU Central Library.")
         if int(existing["renew_count"] or 0) >= 1:
-            raise ValueError("Maximum 1 renewal per loan has already been used")
+            raise ValueError("Maximum 1 renewal per borrowing has already been used")
         today_d = datetime.now(timezone.utc).date()
         try:
             cur_d = datetime.strptime(str(existing["dueDate"])[:10], "%Y-%m-%d").date()
@@ -4390,12 +4434,12 @@ def request_online_borrowing(user: dict[str, Any], payload: dict[str, Any]) -> d
     try:
         requested_days = int(raw_days if raw_days not in (None, "") else 7)
     except (TypeError, ValueError):
-        raise ValueError("Loan duration must be a whole number of days between 1 and 30.")
+        raise ValueError("Borrowing duration must be a whole number of days between 1 and 30.")
     if requested_days < 1 or requested_days > 30:
-        raise ValueError("Loan duration must be between 1 and 30 days.")
+        raise ValueError("Borrowing duration must be between 1 and 30 days.")
     extended_reason = str(payload.get("extendedReason") or payload.get("extended_reason") or "").strip()
     if requested_days > 7 and not extended_reason:
-        raise ValueError("A valid reason is required for extended loans exceeding 7 days.")
+        raise ValueError("A valid reason is required for extended borrowings exceeding 7 days.")
     extra_fee = max(10, (requested_days - 7) * 10) if requested_days > 7 else 0
     if not book_id:
         raise ValueError("Book ID is required")
@@ -4482,7 +4526,7 @@ def approve_borrowing_request(borrowing_id: str, admin_user: dict[str, Any] | No
             actor_role = str((admin_user or {}).get("role") or "").strip()
             actor_duty = str((admin_user or {}).get("staff_duty") or "").strip()
             if actor_role != "admin" and not (actor_role == "staff" and actor_duty == "Circulation Desk"):
-                raise ValueError("Extended loans (> 7 days) require approval by Circulation Desk Staff or Admin.")
+                raise ValueError("Extended borrowings (> 7 days) require approval by Circulation Desk Staff or Admin.")
 
         due_str = (today_d + timedelta(days=requested_days)).strftime("%Y-%m-%d")
 
@@ -4509,13 +4553,13 @@ def approve_borrowing_request(borrowing_id: str, admin_user: dict[str, Any] | No
             if stu_row:
                 student_user_id = stu_row["id"]
         if student_user_id:
-            fee_note = f" | Extended Loan Fee: Rs. {extra_fee:,}" if extra_fee > 0 else ""
+            fee_note = f" | Extended Borrowing Fee: Rs. {extra_fee:,}" if extra_fee > 0 else ""
             subject = f"Borrowing Confirmed — Ready for Pickup: {book_title}"
             body = (
                 f"Good news, {_rget(row, 'studentName') or _rget(row, 'studentId')}! Your online borrowing request ({bid}) for "
                 f"\"{book_title}\" has been confirmed by {sender_name}.\n\n"
                 f"Please collect the physical book from the KIU Central Library circulation desk. "
-                f"Loan Duration: {requested_days} days{fee_note} | Issue Date: {_fmt_dd_mmm_yyyy(today_str)} | Return Due Date: {_fmt_dd_mmm_yyyy(due_str)}."
+                f"Borrowing Duration: {requested_days} days{fee_note} | Issue Date: {_fmt_dd_mmm_yyyy(today_str)} | Return Due Date: {_fmt_dd_mmm_yyyy(due_str)}."
             )
             _insert_student_message(
                 conn,
