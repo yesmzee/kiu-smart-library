@@ -347,7 +347,7 @@ const UPCOMING_EVENTS = [
     location: "KIU Main Library Hall",
     organizer: "KIU Central Library & Dept. of Computer Science",
     summary: "Literature synthesis, AI-assisted discovery, and ethical citation workflows.",
-    image: "/assets/resources/research.jpg",
+    image: "/assets/events/evt-ai-workshop.jpg",
     description:
       "Hands-on faculty and student workshop covering literature synthesis, AI-assisted research discovery, and ethical academic citation practices.",
   },
@@ -361,7 +361,7 @@ const UPCOMING_EVENTS = [
     location: "Central Campus Courtyard",
     organizer: "KIU Library Acquisition Committee",
     summary: "Newly arrived textbooks, regional heritage books, and faculty booths.",
-    image: "/images/library/Campus-2.jpeg",
+    image: "/assets/events/evt-winter-bookfair.jpg",
     description:
       "Explore newly arrived textbooks, regional Gilgit-Baltistan heritage publications, and academic reference collections with faculty book-recommendation booths.",
   },
@@ -375,7 +375,7 @@ const UPCOMING_EVENTS = [
     location: "Digital Resource Lab",
     organizer: "Office of Research, Innovation & Commercialization (ORIC) & Library",
     summary: "KIU thesis templates, Zotero/IEEE referencing, and repository archiving.",
-    image: "/assets/resources/notes.jpg",
+    image: "/assets/events/evt-thesis-seminar.jpg",
     description:
       "Practical training for BS, MS, and PhD candidates on KIU thesis formatting standards, Zotero/IEEE referencing, and institutional repository archiving.",
   },
@@ -389,7 +389,7 @@ const UPCOMING_EVENTS = [
     location: "CS Seminar Hall",
     organizer: "KIU ACM Student Chapter & CS Dept.",
     summary: "Modern C++20 STL, graph algorithms, and ICPC problem-solving drills.",
-    image: "/images/library/Campus-3.jpeg",
+    image: "/assets/events/evt-cpp-bootcamp.jpg",
     description:
       "Intensive coding bootcamp covering modern C++ standard library techniques, dynamic programming, and graph algorithms for university contests.",
   },
@@ -403,7 +403,7 @@ const UPCOMING_EVENTS = [
     location: "E-Library Wing",
     organizer: "KIU Digital Library Reference Desk",
     summary: "Advanced boolean queries across IEEE Xplore, SpringerLink, and HEC portals.",
-    image: "/assets/resources/ebooks.jpg",
+    image: "/assets/events/evt-digital-masterclass.jpg",
     description:
       "Learn advanced literature search strategies, remote VPN access setup, and automated citation exports from HEC National Digital Library databases.",
   },
@@ -417,7 +417,7 @@ const UPCOMING_EVENTS = [
     location: "KIU Auditorium",
     organizer: "Dept. of Languages & Cultural Studies",
     summary: "Celebrating Shina, Balti, Brushaski, and Urdu oral literary traditions.",
-    image: "/images/library/Campus-5.jpeg",
+    image: "/assets/events/evt-heritage-symposium.jpg",
     description:
       "Scholars, poets, and students present archival manuscripts, folklore recordings, and critical essays on the literary heritage of Gilgit-Baltistan.",
   },
@@ -431,7 +431,7 @@ const UPCOMING_EVENTS = [
     location: "AI Innovation Lab",
     organizer: "KIU AI Research Lab & Central Library",
     summary: "Hands-on Pandas, Scikit-Learn, and reproducible research notebooks.",
-    image: "/assets/resources/papers.jpg",
+    image: "/assets/events/evt-python-datascience.jpg",
     description:
       "Practical session on scientific data cleaning, statistical visualization, and machine learning pipelines using Python and Jupyter.",
   },
@@ -445,7 +445,7 @@ const UPCOMING_EVENTS = [
     location: "Main Reading Hall",
     organizer: "Faculty of Life Sciences & KIU Press",
     summary: "Karakoram glacier hydrology, alpine biodiversity, and field research Q&A.",
-    image: "/images/library/Campus-4.jpeg?v=2",
+    image: "/assets/events/evt-mountain-ecology.jpg",
     description:
       "KIU environmental science faculty share insights from recent Karakoram glacier expeditions and sign newly archived research monographs.",
   },
@@ -459,7 +459,7 @@ const UPCOMING_EVENTS = [
     location: "KIU Smart Library",
     organizer: "KIU Student Affairs & Circulation Desk",
     summary: "Guided campus library tour, smart catalog walkthrough, and card activation.",
-    image: "/images/library/Campus-1.jpeg",
+    image: "/assets/events/evt-freshmen-orientation.jpg",
     description:
       "Welcome orientation introducing new students to borrowing privileges, quiet study zones, e-book access, and academic integrity tools.",
   },
@@ -1732,7 +1732,7 @@ export async function renderHomePage(mount, navigate) {
   const updateEventTrack = (animate = true) => {
     if (!eventsTrackEl) return;
     eventsTrackEl.style.transition = animate
-      ? "transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1)"
+      ? "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)"
       : "none";
     eventsTrackEl.style.transform = `translateX(calc(-${eventIdx} * ((100% + 22px) / var(--ev-cols))))`;
     const activeDot = ((eventIdx % eventCount) + eventCount) % eventCount;
@@ -1762,7 +1762,7 @@ export async function renderHomePage(mount, navigate) {
           return;
         }
         goEventNext();
-      }, 2800);
+      }, 1650);
     }
   };
 

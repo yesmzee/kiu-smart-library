@@ -4,13 +4,13 @@ import { getDownloadFormat, getResourceDownloadUrl, isPhysicalBook } from "../ut
 import { formatDisplayDate } from "../../demo-data.js";
 
 const NOTIF_FALLBACK_IMAGES = {
-  "New Arrival": "/assets/resources/books.jpg",
-  "Library Hours": "/images/library/Campus-2.jpeg",
-  "Digital Access": "/assets/resources/ebooks.jpg",
-  "Academic Notice": "/assets/resources/notes.jpg",
-  "Exam Alert": "/assets/resources/papers.jpg",
-  "Campus Update": "/images/library/Campus-1.jpeg",
-  Notice: "/images/library/Campus-4.jpeg",
+  "New Arrival": "/assets/notices/ntf-new-arrivals.jpg",
+  "Library Hours": "/assets/notices/ntf-library-hours.jpg",
+  "Digital Access": "/assets/notices/ntf-digital-access.jpg",
+  "Academic Notice": "/assets/notices/ntf-academic-notice.jpg",
+  "Exam Alert": "/assets/notices/ntf-exam-alert.jpg",
+  "Campus Update": "/assets/notices/ntf-campus-update.jpg",
+  Notice: "/assets/notices/ntf-library-hours.jpg",
 };
 
 export function getNotificationTag(item) {
