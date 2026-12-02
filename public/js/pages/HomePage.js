@@ -470,6 +470,7 @@ let activeEventsTimer = null;
 let activeNotifsTimer = null;
 let activeNotifsCleanup = null;
 let activeStatsCleanup = null;
+let activeSpacesCleanup = null;
 let activeOutsideClickHandler = null;
 
 function formatDate(iso) {
@@ -885,6 +886,10 @@ export async function renderHomePage(mount, navigate) {
     activeStatsCleanup();
     activeStatsCleanup = null;
   }
+  if (activeSpacesCleanup) {
+    activeSpacesCleanup();
+    activeSpacesCleanup = null;
+  }
   if (activeOutsideClickHandler) {
     document.removeEventListener("click", activeOutsideClickHandler);
     activeOutsideClickHandler = null;
@@ -1120,35 +1125,6 @@ export async function renderHomePage(mount, navigate) {
       </div>
     </section>
 
-    <!-- 6. Upcoming Events (Continuous Directional Carousel on Soft Mist Band) -->
-    <section class="band-soft-mist section" id="upcoming-events-section">
-      <div class="container">
-        <div class="section-header">
-          <div>
-            <span class="section-kicker">Campus & Library Calendar</span>
-            <h2 class="section-title">Upcoming Events</h2>
-            <p class="section-desc">Workshops, exhibitions, bootcamps, and research seminars hosted at KIU Central Library.</p>
-          </div>
-          <div class="section-carousel-controls">
-            <button type="button" class="carousel-circle-btn carousel-circle-btn--light" id="events-prev" aria-label="Previous event">‹</button>
-            <button type="button" class="carousel-circle-btn carousel-circle-btn--light" id="events-next" aria-label="Next event">›</button>
-          </div>
-        </div>
-
-        <div class="events-carousel" id="events-carousel">
-          <div class="events-carousel-viewport">
-            <div class="events-carousel-track" id="events-carousel-track">
-              ${eventsHtml}
-            </div>
-          </div>
-          <div class="section-carousel-dots" id="events-dots">
-            ${eventDotsHtml}
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 7. Announcements & Notifications (Deep KIU Navy Band + 2-Card Carousel) -->
     <section class="band-navy-notices section" id="announcements-section">
       <div class="container">
         <div class="section-header">
@@ -1180,33 +1156,44 @@ export async function renderHomePage(mount, navigate) {
     </section>
 
     <section class="band-white section home-spaces-section" id="home-campus-spaces">
-      <div class="container">
+      <div class="home-spaces-ambient" aria-hidden="true"></div>
+      <div class="container home-spaces-container">
         <div class="section-header home-spaces-header">
           <div>
-            <span class="section-kicker">Campus Spaces</span>
+            <span class="home-spaces-kicker-badge">
+              <span class="home-spaces-pulse-dot" aria-hidden="true"></span>
+              <span>Campus Spaces</span>
+            </span>
             <h2 class="section-title">Inside KIU Central Library</h2>
             <p class="section-desc">Explore our open-shelf collections, quiet study halls, circulation desk, and research spaces at Karakoram International University.</p>
           </div>
-          <a href="/about" class="btn btn-outline btn-pill home-spaces-all-link" data-home-nav="/about">
-            <span>Full Gallery & Hours</span>
-            <span class="arrow-shift">→</span>
-          </a>
+          <div class="home-spaces-actions">
+            <span class="home-spaces-count-pill">5 Library Wings</span>
+            <a href="/about" class="btn btn-outline btn-pill home-spaces-all-link" data-home-nav="/about">
+              <span>Full Gallery & Hours</span>
+              <span class="arrow-shift">→</span>
+            </a>
+          </div>
         </div>
 
         <div class="home-spaces-grid">
           ${HOME_CAMPUS_SPACES.map(
-            (space) => `
+            (space, idx) => `
               <button
                 type="button"
                 class="home-space-card ${space.featured ? "is-featured" : ""}"
+                style="--space-delay:${idx * 85}ms;"
+                data-home-space-idx="${idx}"
                 data-home-space-src="${escapeHtml(space.src)}"
                 data-home-space-zone="${escapeHtml(space.zone)}"
                 data-home-space-caption="${escapeHtml(space.caption)}"
                 aria-label="Inspect ${escapeHtml(space.caption)}"
               >
+                <div class="home-space-glow" aria-hidden="true"></div>
                 <div class="home-space-media">
                   <img src="${escapeHtml(space.src)}" alt="${escapeHtml(space.caption)}" loading="lazy" />
                   <div class="home-space-scrim" aria-hidden="true"></div>
+                  <div class="home-space-sheen" aria-hidden="true"></div>
                   <div class="home-space-badges">
                     <span class="home-space-zone-pill">
                       <span class="home-space-code">${escapeHtml(space.code)}</span>
@@ -1216,6 +1203,10 @@ export async function renderHomePage(mount, navigate) {
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
                     </span>
                   </div>
+                  <span class="home-space-inspect-chip" aria-hidden="true">
+                    <span>Full View</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                  </span>
                 </div>
                 <div class="home-space-body">
                   <div class="home-space-kicker">${escapeHtml(space.zone)}</div>
@@ -1233,7 +1224,34 @@ export async function renderHomePage(mount, navigate) {
       </div>
     </section>
 
-    <section class="band-mist section" id="home-about-section">
+    <section class="band-soft-mist section" id="upcoming-events-section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-kicker">Campus & Library Calendar</span>
+            <h2 class="section-title">Upcoming Events</h2>
+            <p class="section-desc">Workshops, exhibitions, bootcamps, and research seminars hosted at KIU Central Library.</p>
+          </div>
+          <div class="section-carousel-controls">
+            <button type="button" class="carousel-circle-btn carousel-circle-btn--light" id="events-prev" aria-label="Previous event">‹</button>
+            <button type="button" class="carousel-circle-btn carousel-circle-btn--light" id="events-next" aria-label="Next event">›</button>
+          </div>
+        </div>
+
+        <div class="events-carousel" id="events-carousel">
+          <div class="events-carousel-viewport">
+            <div class="events-carousel-track" id="events-carousel-track">
+              ${eventsHtml}
+            </div>
+          </div>
+          <div class="section-carousel-dots" id="events-dots">
+            ${eventDotsHtml}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band-white section" id="home-about-section">
       <div class="container">
         <div class="about-2col">
           <div class="about-photo-frame">
@@ -2050,45 +2068,125 @@ export async function renderHomePage(mount, navigate) {
     });
   }
 
-  mount.querySelectorAll("[data-home-space-src]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const src = btn.getAttribute("data-home-space-src");
-      const zone = btn.getAttribute("data-home-space-zone") || "Campus Space";
-      const caption = btn.getAttribute("data-home-space-caption") || "";
-      const modalMount = document.getElementById("modal-mount");
-      if (!modalMount || !src) return;
+  const spacesSection = mount.querySelector("#home-campus-spaces");
+  const spaceCards = Array.from(mount.querySelectorAll("[data-home-space-src]"));
+  const reducedMotion = Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  const finePointer = Boolean(
+    window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches
+  );
 
-      const onKeyDown = (e) => {
-        if (e.key === "Escape") {
-          closeLightbox();
-        }
-      };
+  let spacesObserver = null;
+  if (spacesSection) {
+    if (!reducedMotion && "IntersectionObserver" in window) {
+      const rect = spacesSection.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.95) {
+        spacesSection.classList.add("is-spaces-revealed");
+      } else {
+        spacesSection.classList.add("is-spaces-pending");
+        spacesObserver = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+              spacesSection.classList.remove("is-spaces-pending");
+              spacesSection.classList.add("is-spaces-revealed");
+              spacesObserver?.disconnect();
+              spacesObserver = null;
+            }
+          },
+          { threshold: 0.08, rootMargin: "0px 0px -40px 0px" }
+        );
+        spacesObserver.observe(spacesSection);
+      }
+    } else {
+      spacesSection.classList.add("is-spaces-revealed");
+    }
+  }
 
-      const closeLightbox = () => {
-        modalMount.innerHTML = "";
-        document.removeEventListener("keydown", onKeyDown);
-      };
+  const openSpaceLightbox = (startIndex) => {
+    const modalMount = document.getElementById("modal-mount");
+    if (!modalMount || !HOME_CAMPUS_SPACES.length) return;
+    let activeIdx = ((startIndex % HOME_CAMPUS_SPACES.length) + HOME_CAMPUS_SPACES.length) % HOME_CAMPUS_SPACES.length;
 
+    const closeLightbox = () => {
+      modalMount.innerHTML = "";
+      document.removeEventListener("keydown", onKeyDown);
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        closeLightbox();
+      } else if (e.key === "ArrowRight") {
+        renderSlide(activeIdx + 1);
+      } else if (e.key === "ArrowLeft") {
+        renderSlide(activeIdx - 1);
+      }
+    };
+
+    const renderSlide = (nextIndex) => {
+      activeIdx = ((nextIndex % HOME_CAMPUS_SPACES.length) + HOME_CAMPUS_SPACES.length) % HOME_CAMPUS_SPACES.length;
+      const item = HOME_CAMPUS_SPACES[activeIdx];
       modalMount.innerHTML = `
-        <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="home-space-lightbox-title">
-          <div class="modal-dialog about-lightbox-dialog">
+        <div class="modal-backdrop home-lightbox-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="home-space-lightbox-title">
+          <div class="modal-dialog about-lightbox-dialog home-lightbox-dialog">
             <div class="about-lightbox-head">
               <div>
-                <span class="about-lightbox-kicker">${escapeHtml(zone)}</span>
-                <strong id="home-space-lightbox-title">${escapeHtml(caption)}</strong>
+                <span class="about-lightbox-kicker">${escapeHtml(item.code)} · ${escapeHtml(item.zone)}</span>
+                <strong id="home-space-lightbox-title">${escapeHtml(item.caption)}</strong>
               </div>
-              <button type="button" class="modal-close" id="home-lightbox-close" aria-label="Close">×</button>
+              <div class="home-lightbox-controls">
+                <span class="home-lightbox-counter">${String(activeIdx + 1).padStart(2, "0")} / ${String(HOME_CAMPUS_SPACES.length).padStart(2, "0")}</span>
+                <button type="button" class="home-lightbox-nav-btn" id="home-lightbox-prev" aria-label="Previous library space">‹</button>
+                <button type="button" class="home-lightbox-nav-btn" id="home-lightbox-next" aria-label="Next library space">›</button>
+                <button type="button" class="modal-close" id="home-lightbox-close" aria-label="Close">×</button>
+              </div>
             </div>
-            <img src="${escapeHtml(src)}" alt="${escapeHtml(caption)}" class="about-lightbox-img" />
+            <img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.caption)}" class="about-lightbox-img home-lightbox-img" />
+            <p class="home-lightbox-desc">${escapeHtml(item.desc)}</p>
           </div>
         </div>
       `;
 
       document.getElementById("home-lightbox-close")?.addEventListener("click", closeLightbox);
+      document.getElementById("home-lightbox-prev")?.addEventListener("click", () => renderSlide(activeIdx - 1));
+      document.getElementById("home-lightbox-next")?.addEventListener("click", () => renderSlide(activeIdx + 1));
       document.getElementById("modal-backdrop")?.addEventListener("click", (e) => {
         if (e.target.id === "modal-backdrop") closeLightbox();
       });
-      document.addEventListener("keydown", onKeyDown);
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    renderSlide(activeIdx);
+  };
+
+  spaceCards.forEach((btn) => {
+    if (finePointer && !reducedMotion) {
+      btn.addEventListener("mousemove", (e) => {
+        const rect = btn.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        btn.style.setProperty("--space-rx", `${((0.5 - py) * 5).toFixed(2)}deg`);
+        btn.style.setProperty("--space-ry", `${((px - 0.5) * 6).toFixed(2)}deg`);
+        btn.style.setProperty("--space-gx", `${(px * 100).toFixed(1)}%`);
+        btn.style.setProperty("--space-gy", `${(py * 100).toFixed(1)}%`);
+        btn.classList.add("is-tilting");
+      });
+      btn.addEventListener("mouseleave", () => {
+        btn.classList.remove("is-tilting");
+        btn.style.removeProperty("--space-rx");
+        btn.style.removeProperty("--space-ry");
+      });
+    }
+
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-home-space-idx") || 0);
+      openSpaceLightbox(Number.isFinite(idx) ? idx : 0);
     });
   });
+
+  activeSpacesCleanup = () => {
+    spacesObserver?.disconnect();
+    spacesObserver = null;
+  };
 }
