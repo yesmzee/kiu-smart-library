@@ -40,31 +40,32 @@ export const RESOURCE_TYPES = [
 
 class LibraryStore {
   constructor() {
-    this.token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
-    const savedPref = localStorage.getItem(THEME_KEY);
-    this.themePreference = savedPref === "light" || savedPref === "dark" || savedPref === "system" ? savedPref : "system";
-    this.theme = this.resolveTheme(this.themePreference);
-    document.documentElement.setAttribute("data-theme", this.theme);
-
-    if (typeof window !== "undefined" && window.matchMedia) {
-      const mql = window.matchMedia("(prefers-color-scheme: dark)");
-      const onSystemThemeChange = () => {
-        if (this.themePreference === "system") {
-          this.theme = mql.matches ? "dark" : "light";
-          document.documentElement.setAttribute("data-theme", this.theme);
-          this.notify();
-        }
-      };
-      if (mql.addEventListener) {
-        mql.addEventListener("change", onSystemThemeChange);
-      } else if (mql.addListener) {
-        mql.addListener(onSystemThemeChange);
-      }
+    const isLocalHost =
+      typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+    this.isOnlineHost = !isLocalHost;
+    if (this.isOnlineHost) {
+      try {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+      } catch {}
+      this.token = sessionStorage.getItem(TOKEN_KEY) || "";
+    } else {
+      this.token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || "";
     }
 
     try {
-      const rawUser = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY) || "null";
-      this.user = JSON.parse(rawUser);
+      localStorage.removeItem(THEME_KEY);
+    } catch {}
+    this.themePreference = "light";
+    this.theme = "light";
+    document.documentElement.setAttribute("data-theme", "light");
+
+    try {
+      const rawUser = this.isOnlineHost
+        ? sessionStorage.getItem(USER_KEY) || "null"
+        : localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY) || "null";
+      this.user = this.token ? JSON.parse(rawUser) : null;
     } catch {
       this.user = null;
     }
@@ -75,20 +76,14 @@ class LibraryStore {
   }
 
   resolveTheme(pref = this.themePreference) {
-    if (pref === "light" || pref === "dark") return pref;
-    const prefersDark =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches;
-    return prefersDark ? "dark" : "light";
+    return pref === "dark" ? "dark" : "light";
   }
 
   setTheme(mode) {
-    const valid = mode === "light" || mode === "dark" || mode === "system" ? mode : "system";
+    const valid = mode === "dark" ? "dark" : "light";
     this.themePreference = valid;
-    this.theme = this.resolveTheme(valid);
-    localStorage.setItem(THEME_KEY, valid);
-    document.documentElement.setAttribute("data-theme", this.theme);
+    this.theme = valid;
+    document.documentElement.setAttribute("data-theme", valid);
     this.notify();
     return this.theme;
   }
@@ -112,7 +107,8 @@ class LibraryStore {
     this.user = user || null;
     if (this.token) {
       const persist =
-        rememberMe === null ? Boolean(localStorage.getItem(TOKEN_KEY) || !sessionStorage.getItem(TOKEN_KEY)) : Boolean(rememberMe);
+        !this.isOnlineHost &&
+        (rememberMe === null ? Boolean(localStorage.getItem(TOKEN_KEY) || !sessionStorage.getItem(TOKEN_KEY)) : Boolean(rememberMe));
       if (persist) {
         sessionStorage.removeItem(TOKEN_KEY);
         sessionStorage.removeItem(USER_KEY);

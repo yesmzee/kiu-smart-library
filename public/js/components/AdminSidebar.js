@@ -303,23 +303,28 @@ export function renderAdminSidebarShell(
       <div class="portal-mobile-backdrop" id="admin-mobile-backdrop"></div>
 
       <aside class="portal-sidebar portal-sidebar--admin" aria-label="Admin & Staff Navigation">
-        <div class="portal-sidebar-top">
-          <div class="portal-identity-box">
-            <div class="portal-avatar portal-avatar--gold">${escapeHtml(initials)}</div>
+        <div class="portal-sidebar-top portal-sidebar-top--executive">
+          <div class="portal-identity-box portal-identity-box--executive">
+            <div class="portal-exec-top">
+              <div class="portal-exec-avatar-wrap">
+                <div class="portal-avatar portal-avatar--gold">${escapeHtml(initials)}</div>
+                <span class="portal-exec-status-ring" aria-hidden="true"></span>
+              </div>
+              <div class="portal-exec-controls">
+                <span class="portal-role-gold-pill">${escapeHtml(roleLabel)}</span>
+                <button type="button" class="portal-collapse-btn" id="admin-collapse-btn" title="${isCollapsed ? "Expand sidebar" : "Collapse sidebar"}" aria-label="Toggle admin sidebar">
+                  ${ADMIN_ICONS.collapse}
+                </button>
+              </div>
+            </div>
             <div class="portal-identity-copy">
               <div class="portal-identity-name">${escapeHtml(user.fullName || "Library Staff")}</div>
-              <div class="portal-id-row">
-                <span class="portal-role-gold-pill">${escapeHtml(roleLabel)}</span>
-              </div>
-              <div class="portal-program-line">
-                <span class="portal-active-dot" aria-hidden="true"></span>
+              <div class="portal-exec-scope">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                 <span>${escapeHtml(dutyLabel)}</span>
               </div>
             </div>
           </div>
-          <button type="button" class="portal-collapse-btn" id="admin-collapse-btn" title="${isCollapsed ? "Expand sidebar" : "Collapse sidebar"}" aria-label="Toggle admin sidebar">
-            ${ADMIN_ICONS.collapse}
-          </button>
         </div>
 
         <nav class="portal-nav-list">

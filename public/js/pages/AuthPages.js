@@ -399,7 +399,7 @@ export function renderStudentLoginPage(mount, navigate) {
 
         <div class="auth-options-row">
           <label class="auth-check-label">
-            <input type="checkbox" id="sl-remember" name="rememberMe" checked />
+            <input type="checkbox" id="sl-remember" name="rememberMe" />
             <span>Remember me</span>
           </label>
           <button type="button" class="auth-inline-action" id="forgot-pw-btn">Forgot Password?</button>
@@ -1020,7 +1020,7 @@ export function renderAdminLoginPage(mount, navigate) {
 
         <div class="auth-options-row">
           <label class="auth-check-label">
-            <input type="checkbox" id="al-remember" name="rememberMe" checked />
+            <input type="checkbox" id="al-remember" name="rememberMe" />
             <span>Remember me</span>
           </label>
           <button type="button" class="auth-inline-action" id="admin-forgot-btn">Forgot Password?</button>

@@ -42,7 +42,7 @@ const HERO_SLIDES = [
   {
     image: "/images/library/Hero-4.jpeg",
     headline: "Never miss a due date",
-    subtext: "Track loans and fines in your student portal. 14-day loans, Rs. 50 per day late fee.",
+    subtext: "Track borrowed books and fines in your student portal. 14-day period, Rs. 50 per day late fee.",
     buttonLabel: "Open My Portal",
     buttonLink: "/student-profile",
   },
@@ -68,7 +68,7 @@ const HOME_CAMPUS_SPACES = [
     featured: true,
   },
   {
-    src: "/images/library/Campus-4.jpeg",
+    src: "/images/library/Campus-4.jpeg?v=2",
     zone: "Service & OPAC",
     code: "02",
     caption: "Circulation Desk & OPAC Assistance Area",
@@ -275,46 +275,64 @@ const RESOURCE_CARDS = [
 
 const CATEGORY_VISUALS = {
   "Computer Science": {
-    accent: "#0284c7",
-    tint: "rgba(2, 132, 199, 0.12)",
-    ring: "rgba(2, 132, 199, 0.22)",
-    subtitle: "Algorithms, AI, networks & distributed systems",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
+    num: "01",
+    outline: "#8BC27B",
+    accent: "#3E752E",
+    grad: "linear-gradient(135deg, #8BC27B 0%, #4E8A3D 100%)",
+    glow: "rgba(139, 194, 123, 0.28)",
+    glowStrong: "rgba(139, 194, 123, 0.58)",
+    subtitle: "Algorithms, artificial intelligence, software systems & distributed networks.",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>`,
   },
   Engineering: {
-    accent: "#b45309",
-    tint: "rgba(180, 83, 9, 0.12)",
-    ring: "rgba(180, 83, 9, 0.22)",
-    subtitle: "Circuits, civil structures & hydro-power engineering",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+    num: "02",
+    outline: "#002F95",
+    accent: "#002F95",
+    grad: "linear-gradient(135deg, #002F95 0%, #001B5C 100%)",
+    glow: "rgba(0, 47, 149, 0.24)",
+    glowStrong: "rgba(0, 47, 149, 0.52)",
+    subtitle: "Power systems, civil infrastructure, circuits & Karakoram hydro-engineering.",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
   },
   Science: {
-    accent: "#0d9488",
-    tint: "rgba(13, 148, 136, 0.12)",
-    ring: "rgba(13, 148, 136, 0.22)",
-    subtitle: "Physics, chemistry & Karakoram glacier research",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M6.5 15h11"/></svg>`,
+    num: "03",
+    outline: "#50A3BE",
+    accent: "#286F87",
+    grad: "linear-gradient(135deg, #50A3BE 0%, #2C738B 100%)",
+    glow: "rgba(80, 163, 190, 0.28)",
+    glowStrong: "rgba(80, 163, 190, 0.58)",
+    subtitle: "Applied physics, organic chemistry & Karakoram glacier research archives.",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M6.5 15h11"/></svg>`,
   },
   Literature: {
-    accent: "#7c3aed",
-    tint: "rgba(124, 58, 237, 0.12)",
-    ring: "rgba(124, 58, 237, 0.22)",
-    subtitle: "Urdu, English criticism & regional folklore",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+    num: "04",
+    outline: "#C20000",
+    accent: "#C20000",
+    grad: "linear-gradient(135deg, #C20000 0%, #850000 100%)",
+    glow: "rgba(194, 0, 0, 0.24)",
+    glowStrong: "rgba(194, 0, 0, 0.52)",
+    subtitle: "Classical Urdu prose, English literary criticism & northern regional folklore.",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
   },
   Mathematics: {
-    accent: "#1d4ed8",
-    tint: "rgba(29, 78, 216, 0.12)",
-    ring: "rgba(29, 78, 216, 0.22)",
-    subtitle: "Calculus, linear algebra & discrete analysis",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
+    num: "05",
+    outline: "#FFB62A",
+    accent: "#B07200",
+    grad: "linear-gradient(135deg, #FFB62A 0%, #D48806 100%)",
+    glow: "rgba(255, 182, 42, 0.30)",
+    glowStrong: "rgba(255, 182, 42, 0.60)",
+    subtitle: "Multivariable calculus, linear algebra, probability & discrete analysis.",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
   },
   "Social Sciences": {
-    accent: "#059669",
-    tint: "rgba(5, 150, 105, 0.12)",
-    ring: "rgba(5, 150, 105, 0.22)",
-    subtitle: "Sociology, economics & regional development",
-    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+    num: "06",
+    outline: "#002F95",
+    accent: "#002F95",
+    grad: "linear-gradient(135deg, #002F95 0%, #001B5C 100%)",
+    glow: "rgba(0, 47, 149, 0.24)",
+    glowStrong: "rgba(0, 47, 149, 0.52)",
+    subtitle: "Sociology, development economics & regional mountain governance studies.",
+    icon: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
   },
 };
 
@@ -427,7 +445,7 @@ const UPCOMING_EVENTS = [
     location: "Main Reading Hall",
     organizer: "Faculty of Life Sciences & KIU Press",
     summary: "Karakoram glacier hydrology, alpine biodiversity, and field research Q&A.",
-    image: "/images/library/Campus-4.jpeg",
+    image: "/images/library/Campus-4.jpeg?v=2",
     description:
       "KIU environmental science faculty share insights from recent Karakoram glacier expeditions and sign newly archived research monographs.",
   },
@@ -469,7 +487,7 @@ function openGlanceDetailModal(cardKey, model, triggerEl) {
     totalBooks: { title: "Total Books & Resources", kicker: "Catalog Format & Category Breakdown" },
     registeredStudents: { title: "Registered Students", kicker: "KIU Student Accounts & Departments" },
     activeBorrowings: { title: "Active Borrowings", kicker: "Most Circulated Demo Titles" },
-    overdueBooks: { title: "Overdue Books & Fines", kicker: "14-Day Loan Compliance · Rs. 50 / Day" },
+    overdueBooks: { title: "Overdue Books & Fines", kicker: "14-Day Borrowing Compliance · Rs. 50 / Day" },
   };
   const head = titles[cardKey] || titles.totalBooks;
 
@@ -585,7 +603,7 @@ function openGlanceDetailModal(cardKey, model, triggerEl) {
     const ov = model.overdueInfo;
     bodyHtml = `
       <div class="glance-modal-stat-banner">
-        <span>Current Overdue Loans</span>
+        <span>Current Overdue Books</span>
         <strong>${ov.count.toLocaleString("en-US")}</strong>
       </div>
       <p class="glance-policy-line">
@@ -1085,16 +1103,15 @@ export async function renderHomePage(mount, navigate) {
       </div>
     </section>
 
-    <!-- 4. Browse by Academic Category (6 Visual Photo Cards) -->
-    <section class="band-white section">
+    <section class="band-white section" id="home-categories-section">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header cat-section-header">
           <div>
             <span class="section-kicker">KIU Departments</span>
             <h2 class="section-title">Browse by Academic Category</h2>
-            <p class="section-desc">Live resource counts across all six Karakoram International University disciplines.</p>
+            <p class="section-desc">Explore live catalog volumes, reference texts, and academic archives across all six university faculties.</p>
           </div>
-          <a href="/books" class="btn btn-outline btn-sm" data-home-nav="/books">
+          <a href="/books" class="btn btn-outline btn-pill cat-catalog-btn" data-home-nav="/books">
             <span>View Full Catalog</span>
             <span class="arrow-shift">→</span>
           </a>
@@ -1162,41 +1179,7 @@ export async function renderHomePage(mount, navigate) {
       </div>
     </section>
 
-    <!-- 8. About KIU Smart Library Preview -->
-    <section class="band-white section">
-      <div class="container">
-        <div class="about-2col">
-          <div class="about-photo-frame">
-            <img
-              src="/images/library/Campus-3.jpeg"
-              alt="Karakoram International University Academic Library"
-              onerror="this.style.display='none'"
-            />
-          </div>
-          <div>
-            <span class="section-kicker">Karakoram International University</span>
-            <h2 class="section-title">About KIU Smart Library</h2>
-            <p class="section-desc" style="font-size:0.98rem; line-height:1.7;">
-              Built for students, researchers, and faculty in Gilgit-Baltistan, the KIU Smart Library unifies
-              catalog search, real-time shelf availability, student circulation tracking, and departmental study
-              archives in one fast academic portal.
-            </p>
-            <div class="about-highlights">
-              <div class="about-highlight-item">Real-Time Shelf Status</div>
-              <div class="about-highlight-item">6 Academic Faculties</div>
-              <div class="about-highlight-item">Print & Digital Resources</div>
-              <div class="about-highlight-item">Role-Protected Operations</div>
-            </div>
-            <a href="/about" class="btn btn-primary" data-home-nav="/about">
-              <span>Learn More</span>
-              <span class="arrow-shift">→</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="band-mist section home-spaces-section" id="home-campus-spaces">
+    <section class="band-white section home-spaces-section" id="home-campus-spaces">
       <div class="container">
         <div class="section-header home-spaces-header">
           <div>
@@ -1246,6 +1229,39 @@ export async function renderHomePage(mount, navigate) {
               </button>
             `
           ).join("")}
+        </div>
+      </div>
+    </section>
+
+    <section class="band-mist section" id="home-about-section">
+      <div class="container">
+        <div class="about-2col">
+          <div class="about-photo-frame">
+            <img
+              src="/images/library/Campus-3.jpeg"
+              alt="Karakoram International University Academic Library"
+              onerror="this.style.display='none'"
+            />
+          </div>
+          <div>
+            <span class="section-kicker">Karakoram International University</span>
+            <h2 class="section-title">About KIU Smart Library</h2>
+            <p class="section-desc" style="font-size:0.98rem; line-height:1.7;">
+              Built for students, researchers, and faculty in Gilgit-Baltistan, the KIU Smart Library unifies
+              catalog search, real-time shelf availability, student circulation tracking, and departmental study
+              archives in one fast academic portal.
+            </p>
+            <div class="about-highlights">
+              <div class="about-highlight-item">Real-Time Shelf Status</div>
+              <div class="about-highlight-item">6 Academic Faculties</div>
+              <div class="about-highlight-item">Print & Digital Resources</div>
+              <div class="about-highlight-item">Role-Protected Operations</div>
+            </div>
+            <a href="/about" class="btn btn-primary" data-home-nav="/about">
+              <span>Learn More</span>
+              <span class="arrow-shift">→</span>
+            </a>
+          </div>
         </div>
       </div>
     </section>
@@ -1837,50 +1853,42 @@ export async function renderHomePage(mount, navigate) {
 
   const categoriesGrid = mount.querySelector("#home-categories-grid");
   if (categoriesGrid) {
-    const fallbackCounts = Object.fromEntries(
-      DEMO_BASELINE.catalogSummary.categoryBreakdown.map((row) => [row.category, row.total])
-    );
-    const liveCategoryCounts = (stats && stats.categoryCounts) || fallbackCounts;
     categoriesGrid.innerHTML = CATEGORIES.map((cat) => {
       const visual = CATEGORY_VISUALS[cat] || {};
-      const itemCount = Number(liveCategoryCounts[cat] ?? fallbackCounts[cat] ?? 0);
+      const catUrl = `/books?category=${encodeURIComponent(cat)}`;
       return `
-        <article
-          class="cat-visual-card"
-          role="button"
-          tabindex="0"
-          data-category="${escapeHtml(cat)}"
-          style="--cat-accent:${visual.accent || "#0284c7"}; --cat-tint:${visual.tint || "rgba(2, 132, 199, 0.12)"}; --cat-ring:${visual.ring || "rgba(2, 132, 199, 0.22)"};"
+        <a
+          href="${catUrl}"
+          class="cat-folio-card"
+          data-cat-nav="${escapeHtml(catUrl)}"
+          style="--cat-outline:${visual.outline || "#002F95"}; --cat-accent:${visual.accent || "#002F95"}; --cat-grad:${visual.grad || "linear-gradient(135deg, #002F95 0%, #001B5C 100%)"}; --cat-glow:${visual.glow || "rgba(0, 47, 149, 0.24)"}; --cat-glow-strong:${visual.glowStrong || "rgba(0, 47, 149, 0.52)"};"
         >
-          <div class="cat-visual-accent" aria-hidden="true"></div>
-          <div class="cat-visual-content">
-            <div class="cat-visual-top">
-              <div class="cat-visual-icon" aria-hidden="true">${visual.icon || ""}</div>
-              <span class="cat-visual-count">${itemCount.toLocaleString("en-US")} items</span>
+          <div class="cat-folio-sheen" aria-hidden="true"></div>
+          <div class="cat-folio-body">
+            <div class="cat-folio-top">
+              <span class="cat-folio-badge" aria-hidden="true">${visual.icon || ""}</span>
+              <span class="cat-folio-num" aria-hidden="true">${escapeHtml(visual.num || "01")}</span>
             </div>
-            <div class="cat-visual-middle">
-              <h3 class="cat-visual-title">${escapeHtml(cat)}</h3>
-              <p class="cat-visual-sub">${escapeHtml(visual.subtitle || "")}</p>
-            </div>
-            <div class="cat-visual-footer">
-              <span class="cat-visual-explore">Explore department <span class="arrow-shift" aria-hidden="true">→</span></span>
-            </div>
+            <h3 class="cat-folio-title">${escapeHtml(cat)}</h3>
+            <p class="cat-folio-sub">${escapeHtml(visual.subtitle || "")}</p>
           </div>
-        </article>
+          <div class="cat-folio-foot">
+            <span class="cat-folio-cta">
+              <span class="cat-folio-cta-label">Explore</span>
+              <span class="cat-folio-arrow-pill" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+              </span>
+            </span>
+          </div>
+        </a>
       `;
     }).join("");
 
-    categoriesGrid.querySelectorAll("[data-category]").forEach((card) => {
-      const go = () => {
-        const cat = card.getAttribute("data-category");
-        gateOrNavigate(`/books?category=${encodeURIComponent(cat)}`);
-      };
-      card.addEventListener("click", go);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          go();
-        }
+    categoriesGrid.querySelectorAll("[data-cat-nav]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        const url = el.getAttribute("data-cat-nav");
+        if (url) gateOrNavigate(url);
       });
     });
   }

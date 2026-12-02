@@ -1,6 +1,6 @@
 import { store, showToast } from "../store.js";
 import { escapeHtml } from "../components/Navbar.js";
-import { TRASH_ICON, openBulkMessageModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
+import { openBulkMessageModal, openSendMessageModal, renderAdminSidebarShell } from "../components/AdminSidebar.js";
 import { renderEmptyState, renderSkeletonList, renderSkeletonTableRows, renderTableEmptyState } from "../components/PortalUI.js";
 import { formatDisplayDate } from "../../demo-data.js";
 import { animateKpiCountUp, applyStaggeredCardEntrances } from "../utils/motion.js";
@@ -140,7 +140,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
       <div class="br-kpi-card br-kpi--navy" id="stu-card-borrowing">
         <div class="br-kpi-top"><span class="br-kpi-label">Currently Borrowing</span></div>
         <div class="br-kpi-value" id="stu-stat-borrowing">—</div>
-        <div class="br-kpi-sub">Students with active loans</div>
+        <div class="br-kpi-sub">Students with borrowed books</div>
       </div>
       <div class="br-kpi-card br-kpi--slate" id="stu-card-overdue">
         <div class="br-kpi-top"><span class="br-kpi-label">Overdue</span></div>
@@ -185,22 +185,21 @@ export async function renderStudentsAdminPage(mount, navigate) {
 
         <div id="stu-bulk-bar" class="kiu-bulk-bar" hidden></div>
 
-        <div class="lms-table-wrap br-table-shell">
-          <table class="lms-table admin-data-table">
+        <div class="lms-table-wrap br-table-shell stu-directory-shell">
+          <table class="lms-table admin-data-table stu-directory-table">
             <thead>
               <tr>
                 <th class="kiu-check-col"><input type="checkbox" class="kiu-table-check" id="stu-select-all" aria-label="Select all students" /></th>
                 <th>Student ID</th>
-                <th>Full Name</th>
-                <th>Program</th>
-                <th>Department</th>
-                <th>Books Borrowed</th>
+                <th>Student</th>
+                <th>Program &amp; Department</th>
+                <th>Borrowed</th>
                 <th>Status</th>
-                <th style="text-align:right; width:112px;">Actions</th>
+                <th style="text-align:right; width:196px;">Actions</th>
               </tr>
             </thead>
             <tbody id="stu-table-body">
-              ${renderSkeletonTableRows(8, 6)}
+              ${renderSkeletonTableRows(7, 6)}
             </tbody>
           </table>
         </div>
@@ -460,7 +459,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
             <div class="modal-header" style="margin-bottom:14px;">
               <div>
                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
-                  <span class="category-tag">${escapeHtml(u.studentId || u.id)}</span>
+                  <span class="stu-id-badge">${escapeHtml(u.studentId || u.id)}</span>
                   ${renderStudentStatusBadge(student.displayStatus || u.status)}
                 </div>
                 <h2 id="view-stu-title" style="font-size:1.34rem;">${escapeHtml(u.fullName)}</h2>
@@ -522,44 +521,6 @@ export async function renderStudentsAdminPage(mount, navigate) {
       close();
       showToast(err.message || "Could not load student record.");
     }
-  }
-
-  function openDeleteConfirmModal(student) {
-    const modalMount = document.getElementById("modal-mount");
-    if (!modalMount) return;
-    modalMount.innerHTML = `
-      <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true">
-        <div class="modal-dialog gate-modal-dialog" style="max-width:460px;">
-          <div class="modal-header" style="margin-bottom:10px;">
-            <h2 style="font-size:1.25rem;">Delete Student Account?</h2>
-            <button type="button" class="modal-close" id="modal-close-btn">×</button>
-          </div>
-          <p style="color:var(--text-muted); font-size:0.92rem; line-height:1.6; margin:0 0 20px;">
-            Are you sure you want to delete <strong>${escapeHtml(student.fullName)}</strong> (<code>${escapeHtml(student.studentId || student.id)}</code>)? This action removes their student record and bookmarks.
-          </p>
-          <div style="display:flex; justify-content:flex-end; gap:10px;">
-            <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
-            <button type="button" class="btn admin-btn-danger" id="confirm-del-stu-btn">${TRASH_ICON}<span>Delete Student</span></button>
-          </div>
-        </div>
-      </div>
-    `;
-    const close = bindModalClose(modalMount);
-    const delBtn = modalMount.querySelector("#confirm-del-stu-btn");
-    delBtn?.addEventListener("click", async () => {
-      delBtn.disabled = true;
-      delBtn.textContent = "Deleting...";
-      try {
-        await store.deleteUser(student.id);
-        close();
-        showToast(`Deleted student record for ${student.fullName}.`);
-        await loadStudents();
-      } catch (err) {
-        delBtn.disabled = false;
-        delBtn.textContent = "Delete Student";
-        showToast(err.message || "Could not delete student.");
-      }
-    });
   }
 
   function syncBulkBar(students = []) {
@@ -626,7 +587,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
     document.querySelectorAll(".admin-more-menu--floating[data-stu-floating-owner]").forEach((m) => m.remove());
     state.selectedIds.clear();
     syncBulkBar([]);
-    tbody.innerHTML = renderSkeletonTableRows(8, 6);
+    tbody.innerHTML = renderSkeletonTableRows(7, 6);
     try {
       const data = await store.listStudentsAdmin({
         q: state.q,
@@ -689,7 +650,7 @@ export async function renderStudentsAdminPage(mount, navigate) {
       );
 
       if (!students.length) {
-        tbody.innerHTML = renderTableEmptyState(8, {
+        tbody.innerHTML = renderTableEmptyState(7, {
           icon: "users",
           title: hasActiveFilters ? "No students matched your filters" : "No student records yet",
           message: hasActiveFilters
@@ -704,30 +665,52 @@ export async function renderStudentsAdminPage(mount, navigate) {
       }
 
       tbody.innerHTML = students
-        .map(
-          (s) => `
-          <tr>
+        .map((s) => {
+          const stuInitials = String(s.fullName || "ST")
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0] || "")
+            .join("")
+            .toUpperCase() || "ST";
+          const borrowNum = Number(s.booksBorrowed || 0);
+          const semLabel = s.semester
+            ? String(s.semester).toLowerCase().includes("semester")
+              ? s.semester
+              : `${s.semester} Semester`
+            : "Undergraduate";
+          return `
+          <tr class="stu-directory-row ${s.suspension_status === "Suspended" ? "is-suspended-row" : ""}">
             <td class="kiu-check-col"><input type="checkbox" class="kiu-table-check" data-stu-select="${escapeHtml(s.id)}" aria-label="Select ${escapeHtml(s.fullName)}" /></td>
-            <td><code class="stu-id-badge">${escapeHtml(s.studentId || s.id)}</code></td>
+            <td><span class="stu-id-badge">${escapeHtml(s.studentId || s.id)}</span></td>
             <td>
-              <div class="lms-book-cell">
-                <strong>${escapeHtml(s.fullName)}</strong>
-                <span>${escapeHtml(s.email)}</span>
+              <div class="stu-person-cell">
+                <span class="stu-row-avatar" aria-hidden="true">${escapeHtml(stuInitials)}</span>
+                <div class="lms-book-cell">
+                  <strong>${escapeHtml(s.fullName)}</strong>
+                  <span>${escapeHtml(s.email)}</span>
+                </div>
               </div>
             </td>
-            <td>${escapeHtml(s.program || "—")}</td>
-            <td>${escapeHtml(s.department || "—")}</td>
             <td>
-              <span class="admin-borrow-count ${s.booksBorrowed > 0 ? "has-active" : ""}">${s.booksBorrowed || 0}</span>
+              <div class="stu-track-cell">
+                <strong>${escapeHtml(s.program || "—")}</strong>
+                <span>${escapeHtml(s.department || "KIU")} · ${escapeHtml(semLabel)}</span>
+              </div>
             </td>
             <td>
-              ${renderStudentStatusBadge(s.displayStatus)}
-              ${
-                s.suspension_status === "Suspended"
-                  ? `<span class="status-badge status-overdue" style="margin-left:4px;">${escapeHtml(s.suspension_type === "overdue" ? "Suspended · Overdue" : "Suspended · Violation")}</span>`
-                  : ""
-              }
-              ${Number(s.maxOverdueDays || 0) > 5 && s.suspension_status !== "Suspended" ? `<div style="font-size:0.74rem; color:#b91c1c; font-weight:700; margin-top:3px;">Overdue &gt;5d (${Number(s.maxOverdueDays)}d)</div>` : ""}
+              <span class="stu-loan-pill ${borrowNum > 0 ? "has-active" : ""}">${borrowNum} ${borrowNum === 1 ? "Book" : "Books"}</span>
+            </td>
+            <td>
+              <div class="stu-status-stack">
+                ${renderStudentStatusBadge(s.displayStatus)}
+                ${
+                  s.suspension_status === "Suspended"
+                    ? `<span class="status-badge status-overdue">${escapeHtml(s.suspension_type === "overdue" ? "Suspended · Overdue" : "Suspended · Violation")}</span>`
+                    : ""
+                }
+                ${Number(s.maxOverdueDays || 0) > 5 && s.suspension_status !== "Suspended" ? `<div class="stu-overdue-note">Overdue &gt;5d (${Number(s.maxOverdueDays)}d)</div>` : ""}
+              </div>
             </td>
             <td style="text-align:right; white-space:nowrap;">
               <div class="admin-action-cluster">
@@ -757,17 +740,13 @@ export async function renderStudentsAdminPage(mount, navigate) {
                         ? `<button type="button" class="admin-more-item is-danger" role="menuitem" data-stu-suspend="${escapeHtml(s.id)}" data-susp-type="violation">Suspend Portal</button>`
                         : ""
                     }
-                    <div class="admin-more-divider"></div>
-                    <button type="button" class="admin-more-item is-danger" role="menuitem" data-stu-delete="${escapeHtml(s.id)}">
-                      Delete Student
-                    </button>
                   </div>
                 </div>
               </div>
             </td>
           </tr>
-        `
-        )
+        `;
+        })
         .join("");
 
       const stuMap = new Map(students.map((s) => [s.id, s]));
@@ -938,20 +917,12 @@ export async function renderStudentsAdminPage(mount, navigate) {
         });
       });
 
-      collectMenuButtons("[data-stu-delete]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          closeAllMenus();
-          const s = stuMap.get(btn.getAttribute("data-stu-delete"));
-          if (s) openDeleteConfirmModal(s);
-        });
-      });
-
       const openSuspendStudentModal = (student, defaultType = "violation") => {
         const modalMount = document.getElementById("modal-mount");
         if (!modalMount || !student) return;
         const defaultReason =
           defaultType === "overdue"
-            ? `Overdue loan and fees exceeding 5 days (${Number(student.maxOverdueDays || 0)} days overdue).`
+            ? `Overdue book and fees exceeding 5 days (${Number(student.maxOverdueDays || 0)} days overdue).`
             : "";
         modalMount.innerHTML = `
           <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-susp-title">

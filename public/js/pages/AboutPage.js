@@ -35,7 +35,7 @@ export function renderAboutPage(mount, navigate) {
     {
       step: "03",
       title: "Personal Student LMS Portal",
-      desc: "Track active loans, due-date countdowns, saved bookmarks, missing book requests, overdue fine notices, and official librarian messages in a single sidebar portal.",
+      desc: "Track active borrowings, due-date countdowns, saved bookmarks, missing book requests, overdue fine notices, and official librarian messages in a single sidebar portal.",
       tone: "gold",
       ctaLabel: "Open Student Portal →",
       href: user?.role === "student" ? "/student-profile" : "/login",
@@ -198,7 +198,7 @@ export function renderAboutPage(mount, navigate) {
                 caption: "Quiet Reading Hall & Collaborative Study Tables",
               },
               {
-                src: "/images/library/Campus-4.jpeg",
+                src: "/images/library/Campus-4.jpeg?v=2",
                 caption: "Circulation Desk & OPAC Assistance Area",
               },
               {
@@ -305,7 +305,7 @@ export function renderAboutPage(mount, navigate) {
                   </thead>
                   <tbody>
                     <tr>
-                      <td><strong>Standard Loan Period</strong></td>
+                      <td><strong>Standard Borrowing Period</strong></td>
                       <td><code>14 Days</code> (renewable +7 days via library staff)</td>
                     </tr>
                     <tr>

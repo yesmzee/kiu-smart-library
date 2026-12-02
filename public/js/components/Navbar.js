@@ -30,12 +30,6 @@ const SIGNUP_ITEMS = [
   { href: "/admin-signup", label: "Staff Registration" },
 ];
 
-const THEME_OPTIONS = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "system", label: "System" },
-];
-
 function getInitials(fullName) {
   const parts = String(fullName || "KIU").trim().split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
@@ -48,7 +42,6 @@ let activeDropdownFocusHandler = null;
 let activeScrollListener = null;
 let activeHoverOpenTimer = null;
 let activeHoverCloseTimer = null;
-let reopenDropdownKey = "";
 let keepMobileDrawerOpen = false;
 let mobileExpandedKey = "";
 
@@ -72,7 +65,6 @@ export function renderNavbar(currentPath, navigate) {
 
   const user = store.user;
   const isDark = store.theme === "dark";
-  const themePref = store.themePreference || "system";
   const roleLabel = user ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : "";
   const isStudent = Boolean(user && user.role === "student");
   const isStaff = Boolean(user && user.role === "staff");
@@ -184,6 +176,10 @@ export function renderNavbar(currentPath, navigate) {
           </a>
 
           <div class="kiu-right-actions">
+            <div class="kiu-desktop-auth">
+              ${studentMinimalProfileHtml}
+            </div>
+
             <button
               type="button"
               class="kiu-theme-btn"
@@ -193,10 +189,6 @@ export function renderNavbar(currentPath, navigate) {
             >
               ${isDark ? SUN_ICON : MOON_ICON}
             </button>
-
-            <div class="kiu-desktop-auth">
-              ${studentMinimalProfileHtml}
-            </div>
           </div>
         </div>
       </header>
@@ -241,38 +233,22 @@ export function renderNavbar(currentPath, navigate) {
           </div>
 
           <a href="https://www.kiu.edu.pk" target="_blank" rel="noopener" class="kiu-nav-link kiu-nav-link--ext">KIU Official ↗</a>
-
-          <div class="nav-dropdown-wrap" data-nav-dropdown="more">
-            <button type="button" class="kiu-nav-link nav-dropdown-trigger" aria-haspopup="true" aria-expanded="false">
-              <span>More</span>
-              <span class="nav-chevron" aria-hidden="true">▾</span>
-            </button>
-            <div class="nav-glass-menu nav-glass-menu--center nav-glass-menu--more" role="menu" aria-label="More Options">
-              <div class="nav-theme-label">Theme</div>
-              <div class="nav-theme-list" role="radiogroup" aria-label="Theme Mode">
-                ${THEME_OPTIONS.map(
-                  (opt) => `
-                  <button
-                    type="button"
-                    class="nav-dropdown-item nav-theme-option ${themePref === opt.value ? "is-active" : ""}"
-                    data-theme-choice="${opt.value}"
-                    role="menuitemradio"
-                    aria-checked="${themePref === opt.value ? "true" : "false"}"
-                  >
-                    <span>${escapeHtml(opt.label)}</span>
-                    <span class="nav-theme-check" aria-hidden="true">${themePref === opt.value ? "✓" : ""}</span>
-                  </button>
-                `
-                ).join("")}
-              </div>
-            </div>
-          </div>
         </nav>
 
         <div class="kiu-right-actions">
           <div class="kiu-desktop-auth">
             ${desktopAuthHtml}
           </div>
+
+          <button
+            type="button"
+            class="kiu-theme-btn"
+            id="theme-toggle-btn"
+            title="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
+            aria-label="${isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}"
+          >
+            ${isDark ? SUN_ICON : MOON_ICON}
+          </button>
 
           <button type="button" class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="mobile-drawer">
             ☰ Menu
@@ -309,31 +285,6 @@ export function renderNavbar(currentPath, navigate) {
           </div>
 
           <a href="https://www.kiu.edu.pk" target="_blank" rel="noopener" class="mobile-nav-link">KIU Official ↗</a>
-
-          <div class="mobile-acc-group" data-mobile-acc="more">
-            <button type="button" class="mobile-acc-trigger" aria-expanded="${mobileExpandedKey === "more" ? "true" : "false"}">
-              <span>More</span>
-              <span class="mobile-acc-chevron" aria-hidden="true">▾</span>
-            </button>
-            <div class="mobile-acc-panel" ${mobileExpandedKey === "more" ? "" : "hidden"}>
-              <div class="mobile-theme-label">Theme</div>
-              <div class="mobile-theme-options">
-                ${THEME_OPTIONS.map(
-                  (opt) => `
-                  <button
-                    type="button"
-                    class="mobile-theme-option ${themePref === opt.value ? "is-active" : ""}"
-                    data-theme-choice="${opt.value}"
-                    aria-pressed="${themePref === opt.value ? "true" : "false"}"
-                  >
-                    <span>${escapeHtml(opt.label)}</span>
-                    <span aria-hidden="true">${themePref === opt.value ? "✓" : ""}</span>
-                  </button>
-                `
-                ).join("")}
-              </div>
-            </div>
-          </div>
         </div>
         <div class="mobile-drawer-actions">
           ${mobileAuthHtml}
@@ -450,13 +401,6 @@ export function renderNavbar(currentPath, navigate) {
     }
   });
 
-  if (reopenDropdownKey) {
-    const targetKey = reopenDropdownKey;
-    reopenDropdownKey = "";
-    const targetDd = dropdowns.find((dd) => dd.getAttribute("data-nav-dropdown") === targetKey);
-    if (targetDd) openSingleDropdown(targetDd);
-  }
-
   if (dropdowns.length) {
     activeDropdownOutsideHandler = (e) => {
       if (!document.body.contains(mount)) {
@@ -499,23 +443,6 @@ export function renderNavbar(currentPath, navigate) {
     document.addEventListener("keydown", activeDropdownEscapeHandler);
     document.addEventListener("focusin", activeDropdownFocusHandler);
   }
-
-  mount.querySelectorAll("[data-theme-choice]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const choice = btn.getAttribute("data-theme-choice") || "system";
-      const inMobile = Boolean(btn.closest("#mobile-drawer"));
-      if (inMobile) {
-        keepMobileDrawerOpen = true;
-        mobileExpandedKey = "more";
-      } else {
-        reopenDropdownKey = "more";
-      }
-      store.setTheme(choice);
-      const label = choice === "system" ? "System theme active" : choice === "dark" ? "Dark Mode enabled" : "Light Mode enabled";
-      showToast(label);
-    });
-  });
 
   const toggle = mount.querySelector("#mobile-menu-toggle");
   const drawer = mount.querySelector("#mobile-drawer");

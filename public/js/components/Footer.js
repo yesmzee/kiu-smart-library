@@ -3,17 +3,17 @@ export function renderFooter(navigate) {
   if (!mount) return;
 
   mount.innerHTML = `
-    <footer class="footer">
+    <footer class="footer footer--navbar-style">
       <div class="container">
         <div class="footer-grid">
           <div>
-            <a href="/" class="brand-lockup" data-footer-nav="/">
-              <span class="footer-logo-wrap">
-                <img src="/assets/kiu%20logo.png" alt="Karakoram International University Logo" class="footer-logo-img" />
+            <a href="/" class="kiu-brand-lockup" data-footer-nav="/">
+              <span class="kiu-brand-logo-wrap">
+                <img src="/assets/kiu%20logo.png" alt="Karakoram International University Logo" class="kiu-brand-logo" />
               </span>
-              <span class="brand-text">
-                <span class="brand-title footer-brand-title">KIU Smart Library</span>
-                <span class="brand-subtitle footer-brand-subtitle">EXCELLENCE · RESEARCH · INNOVATION</span>
+              <span class="kiu-brand-text">
+                <span class="kiu-brand-title footer-brand-title">KIU Smart Library</span>
+                <span class="kiu-brand-sub footer-brand-subtitle">CENTRAL LIBRARY · GILGIT</span>
               </span>
             </a>
             <p class="footer-desc">

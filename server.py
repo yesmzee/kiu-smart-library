@@ -873,6 +873,9 @@ def api_delete_user(user_id: str) -> Response:
     _, auth_err = _require_admin()
     if auth_err:
         return auth_err
+    target = db.get_user(user_id)
+    if target and target.get("role") == "student":
+        return _json_response({"error": "Student records cannot be deleted; use Deactivate or Suspend Portal instead."}, 403)
     if not db.delete_user(user_id):
         return _json_response({"error": "Record not found"}, 404)
     return _json_response({"ok": True})
