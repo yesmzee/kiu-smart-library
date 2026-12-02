@@ -7,19 +7,14 @@
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("kiu_library_theme");
-        var resolved =
-          saved === "dark" || saved === "light"
-            ? saved
-            : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light";
-        document.documentElement.setAttribute("data-theme", resolved);
+        localStorage.removeItem("kiu_library_theme");
+        document.documentElement.setAttribute("data-theme", "light");
       } catch (e) {}
     })();
   </script>
   <link rel="icon" type="image/png" href="/assets/kiu%20logo.png" />
   <link rel="preload" as="image" href="/assets/kiu%20logo.png" fetchpriority="high" />
+  <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
