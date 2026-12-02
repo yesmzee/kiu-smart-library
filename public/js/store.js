@@ -823,6 +823,28 @@ class LibraryStore {
     return this.request("/api/student/suspension");
   }
 
+  async downloadOverdueReceiptPdf(studentId = "") {
+    const headers = {};
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
+    const res = await fetch("/api/student/suspension/receipt.pdf", { headers });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `Could not download receipt (${res.status})`);
+    }
+    const blob = await res.blob();
+    const safeId = String(studentId || "student").replace(/[^A-Za-z0-9_-]/g, "") || "student";
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = `KIU-Overdue-Receipt-${safeId}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+  }
+
   async submitStudentAppeal(payload) {
     return this.request("/api/student/suspension/appeal", {
       method: "POST",

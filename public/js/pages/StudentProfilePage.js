@@ -246,7 +246,10 @@ export async function renderStudentProfilePage(mount, navigate) {
         `
         : `
           <div class="susp-action-box">
-            <h3>Required Action: Book Return &amp; Fee Clearance</h3>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+              <h3 style="margin:0;">Required Action: Book Return &amp; Fee Clearance</h3>
+              <button type="button" class="btn btn-gold-gloss btn-sm" id="susp-download-receipt-btn">⬇ Download Overdue Receipt (PDF)</button>
+            </div>
             <div class="susp-tracker">
               <span class="req-step-pill ${appeal?.staff_approved ? "is-done" : "is-current"}">Step 1: Return book &amp; pay fees to Staff → Staff Clearance</span>
               <span class="req-step-arrow" aria-hidden="true">→</span>
@@ -327,7 +330,7 @@ export async function renderStudentProfilePage(mount, navigate) {
                 <div>
                   <span class="status-badge status-overdue">${isViolation ? "Policy Violation Suspension" : "Overdue Account Hold"}</span>
                   <h1 style="margin:10px 0 4px; font-size:1.5rem;">Student Portal Suspended</h1>
-                  <p class="susp-meta-line">${escapeHtml(u.fullName || "KIU Student")} · <code>${escapeHtml(u.studentId || "—")}</code> · Suspended ${escapeHtml(formatDisplayDate(u.suspended_at))}</p>
+                  <p class="susp-meta-line">${escapeHtml(u.fullName || "KIU Student")} · <code>${escapeHtml(u.studentId || "—")}</code> · ${escapeHtml(u.department || "KIU")} · ${escapeHtml(u.program || "Degree Program")} · ${escapeHtml(u.semester || "Current Semester")} · Suspended ${escapeHtml(formatDisplayDate(u.suspended_at))}</p>
                 </div>
                 <button type="button" class="btn btn-outline btn-sm" id="susp-logout-btn">Logout</button>
               </div>
@@ -344,6 +347,22 @@ export async function renderStudentProfilePage(mount, navigate) {
       mount.querySelector("#susp-logout-btn")?.addEventListener("click", async () => {
         await store.logout();
         navigate("/");
+      });
+
+      mount.querySelector("#susp-download-receipt-btn")?.addEventListener("click", async (e) => {
+        const dlBtn = e.currentTarget;
+        const origText = dlBtn.textContent;
+        dlBtn.disabled = true;
+        dlBtn.textContent = "Preparing PDF Receipt...";
+        try {
+          await store.downloadOverdueReceiptPdf(u.studentId || u.id || "");
+          showToast("Official KIU Smart Library Overdue Receipt downloaded.");
+        } catch (err) {
+          showToast(err.message || "Could not download PDF receipt.", "error");
+        } finally {
+          dlBtn.disabled = false;
+          dlBtn.textContent = origText;
+        }
       });
 
       const errEl = mount.querySelector("#susp-appeal-err");

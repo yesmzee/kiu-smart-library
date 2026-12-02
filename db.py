@@ -1003,7 +1003,7 @@ SEED_NOTIFICATIONS = [
         "update",
         "New Arrival",
         "2026-11-28",
-        "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-programming-ai.jpg",
     ),
     (
         "NTF-104",
@@ -1012,7 +1012,7 @@ SEED_NOTIFICATIONS = [
         "update",
         "New Arrival",
         "2026-11-27",
-        "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-new-arrivals.jpg",
     ),
     (
         "NTF-101",
@@ -1021,7 +1021,7 @@ SEED_NOTIFICATIONS = [
         "info",
         "Library Hours",
         "2026-11-26",
-        "https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-library-hours.jpg",
     ),
     (
         "NTF-105",
@@ -1030,7 +1030,7 @@ SEED_NOTIFICATIONS = [
         "update",
         "Digital Access",
         "2026-11-25",
-        "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-digital-access.jpg",
     ),
     (
         "NTF-102",
@@ -1039,7 +1039,7 @@ SEED_NOTIFICATIONS = [
         "warning",
         "Exam Alert",
         "2026-11-24",
-        "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-exam-alert.jpg",
     ),
     (
         "NTF-110",
@@ -1048,7 +1048,7 @@ SEED_NOTIFICATIONS = [
         "info",
         "Academic Notice",
         "2026-11-23",
-        "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-academic-notice.jpg",
     ),
     (
         "NTF-106",
@@ -1057,7 +1057,7 @@ SEED_NOTIFICATIONS = [
         "info",
         "Campus Update",
         "2026-11-22",
-        "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-fellowship.jpg",
     ),
     (
         "NTF-111",
@@ -1066,7 +1066,7 @@ SEED_NOTIFICATIONS = [
         "info",
         "Library Hours",
         "2026-11-21",
-        "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-programming-ai.jpg",
     ),
     (
         "NTF-103",
@@ -1075,7 +1075,7 @@ SEED_NOTIFICATIONS = [
         "update",
         "New Arrival",
         "2026-11-20",
-        "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-new-arrivals.jpg",
     ),
     (
         "NTF-112",
@@ -1084,7 +1084,7 @@ SEED_NOTIFICATIONS = [
         "info",
         "Academic Notice",
         "2026-11-19",
-        "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-fellowship.jpg",
     ),
     (
         "NTF-107",
@@ -1093,7 +1093,7 @@ SEED_NOTIFICATIONS = [
         "info",
         "Campus Update",
         "2026-11-18",
-        "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-campus-update.jpg",
     ),
     (
         "NTF-108",
@@ -1102,7 +1102,7 @@ SEED_NOTIFICATIONS = [
         "warning",
         "Digital Access",
         "2026-11-15",
-        "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=900&q=80",
+        "/assets/notices/ntf-digital-access.jpg",
     ),
 ]
 
@@ -2478,7 +2478,8 @@ def init_db() -> None:
                 existing_notif_titles.add(title.strip().lower())
             elif ntf_id in existing_notifs:
                 updates = {}
-                if not existing_notifs[ntf_id].get("image"):
+                existing_img = (existing_notifs[ntf_id].get("image") or "").strip()
+                if not existing_img or existing_img.startswith("http") or existing_img.startswith("/images/library/"):
                     updates["image"] = image
                 if ntf_id in ("NTF-102", "NTF-106", "NTF-107", "NTF-108") and existing_notifs[ntf_id].get("tag") != tag:
                     updates["tag"] = tag
@@ -5525,6 +5526,8 @@ def suspend_student_portal(
     reason: str,
     admin_user: dict[str, Any],
     report_id: str | None = None,
+    overdue_fine: int = 0,
+    extra_fee: int = 0,
 ) -> dict[str, Any] | None:
     stype = str(suspension_type or "").strip().lower()
     if stype not in ("overdue", "violation"):
@@ -5532,6 +5535,9 @@ def suspend_student_portal(
     clean_reason = str(reason or "").strip()
     if not clean_reason:
         raise ValueError("A valid suspension reason is required.")
+    fine_val = max(0, int(overdue_fine or 0))
+    extra_val = max(0, int(extra_fee or 0))
+    total_fee_val = fine_val + extra_val
     admin_name = str((admin_user or {}).get("fullName") or "KIU Library Administration").strip()
     now_str = _utc_today()
 
@@ -5561,6 +5567,11 @@ def suspend_student_portal(
 
         msg_cat = "Overdue Fine" if stype == "overdue" else "General"
         type_label = "Overdue Account Hold" if stype == "overdue" else "Policy Violation Suspension"
+        fee_line = (
+            f"\nOverdue Fine: Rs. {fine_val} | Extra Fee: Rs. {extra_val} | Total Due: Rs. {total_fee_val}"
+            if stype == "overdue" and total_fee_val > 0
+            else ""
+        )
         _insert_student_message(
             conn,
             stu["id"],
@@ -5570,9 +5581,9 @@ def suspend_student_portal(
             msg_cat,
             f"Student Portal Suspended ({type_label})",
             f"Your KIU Smart Library Student Portal was suspended on {_fmt_dd_mmm_yyyy(now_str)}.\n\n"
-            f"Reason: {clean_reason}\n\n"
+            f"Reason: {clean_reason}{fee_line}\n\n"
             f"Sign in to your Student Portal to view the reactivation requirements.",
-            0.0,
+            float(total_fee_val),
         )
         updated = conn.execute("SELECT * FROM users WHERE id = ?", (stu["id"],)).fetchone()
         return sanitize_user(updated)
@@ -5594,7 +5605,14 @@ def get_student_suspension_context(user_id: str) -> dict[str, Any] | None:
                 FROM borrowings b
                 LEFT JOIN books bk ON b.bookId = bk.id
                 WHERE LOWER(TRIM(b.studentId)) = LOWER(TRIM(?))
-                  AND b.status IN ('Active', 'Due Soon', 'Overdue')
+                  AND (
+                    b.status IN ('Active', 'Due Soon', 'Overdue')
+                    OR (
+                      b.status = 'Returned'
+                      AND COALESCE(b.staff_return_verified, 0) = 0
+                      AND (COALESCE(b.fine_amount, 0) > 0 OR COALESCE(b.extra_fee, 0) > 0)
+                    )
+                  )
                 ORDER BY b.dueDate ASC
                 """,
                 (student_code,),
@@ -5604,14 +5622,63 @@ def get_student_suspension_context(user_id: str) -> dict[str, Any] | None:
                 days_rem, days_over, fine_val, is_over = _compute_borrowing_metrics(
                     item.get("dueDate"), item.get("status"), item.get("returnDate")
                 )
+                computed_fine = max(int(fine_val or 0), int(item.get("fine_amount") or 0))
                 extra_fee = int(item.get("extra_fee") or 0)
-                if is_over or str(item.get("status")) == "Overdue" or extra_fee > 0:
+                if is_over or str(item.get("status")) == "Overdue" or extra_fee > 0 or computed_fine > 0:
                     item["daysRemaining"] = days_rem
                     item["daysOverdue"] = days_over
-                    item["overdueFine"] = int(fine_val or 0)
+                    item["overdueFine"] = computed_fine
                     item["extraFee"] = extra_fee
-                    item["totalDue"] = int(fine_val or 0) + extra_fee
+                    item["totalDue"] = computed_fine + extra_fee
                     overdue_loans.append(item)
+
+        if not overdue_loans and str((user or {}).get("suspension_type") or "").strip().lower() == "overdue":
+            msg_rows = conn.execute(
+                """
+                SELECT id, subject, body, fine_amount, created_at
+                FROM messages
+                WHERE (student_user_id = ? OR LOWER(TRIM(student_id_code)) = LOWER(TRIM(?)))
+                  AND COALESCE(fine_amount, 0) > 0
+                ORDER BY created_at DESC
+                LIMIT 5
+                """,
+                (user_id, student_code),
+            ).fetchall()
+            for mr in msg_rows:
+                mbody = str(mr["body"] or "")
+                m_fine = re.search(r"Overdue Fine:\s*Rs\.?\s*([\d,]+)", mbody, flags=re.IGNORECASE)
+                m_extra = re.search(r"Extra Fee:\s*Rs\.?\s*([\d,]+)", mbody, flags=re.IGNORECASE)
+                parsed_fine = int(m_fine.group(1).replace(",", "")) if m_fine else int(float(mr["fine_amount"] or 0))
+                parsed_extra = int(m_extra.group(1).replace(",", "")) if m_extra else 0
+                overdue_loans.append(
+                    {
+                        "id": str(mr["id"]),
+                        "bookTitle": str(mr["subject"] or "Overdue Account Assessment"),
+                        "dueDate": str((user or {}).get("suspended_at") or _utc_today()),
+                        "daysOverdue": 0,
+                        "overdueFine": parsed_fine,
+                        "extraFee": parsed_extra,
+                        "totalDue": parsed_fine + parsed_extra,
+                    }
+                )
+            if not overdue_loans:
+                reason_text = str((user or {}).get("suspension_reason") or "")
+                m_days = re.search(r"(\d+)\s*days?\s*overdue", reason_text, flags=re.IGNORECASE)
+                m_rs = re.search(r"Rs\.?\s*([\d,]+)", reason_text, flags=re.IGNORECASE)
+                if m_days or m_rs:
+                    days_val = int(m_days.group(1)) if m_days else 0
+                    rs_val = int(m_rs.group(1).replace(",", "")) if m_rs else (days_val * DAILY_OVERDUE_FINE_PKR)
+                    overdue_loans.append(
+                        {
+                            "id": "HOLD-DUE",
+                            "bookTitle": "Overdue Circulation Hold",
+                            "dueDate": str((user or {}).get("suspended_at") or _utc_today()),
+                            "daysOverdue": days_val,
+                            "overdueFine": rs_val,
+                            "extraFee": 0,
+                            "totalDue": rs_val,
+                        }
+                    )
 
         appeal_row = conn.execute(
             """

@@ -1107,6 +1107,8 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
                       ? r.studentSuspensionStatus === "Suspended"
                         ? `<span class="status-badge status-overdue">Suspended</span>`
                         : `<button type="button" class="admin-row-btn is-danger" data-br-suspend="${escapeHtml(r.id)}">Suspend Portal</button>`
+                      : store.user?.role === "staff" && overDays > 5
+                      ? `<button type="button" class="admin-row-btn is-danger" data-br-report-admin="${escapeHtml(r.id)}">⚠ Report to Admin</button>`
                       : ""
                   }
                   <button type="button" class="admin-row-btn is-danger" data-br-fine-msg="${escapeHtml(r.id)}">⚠ Fine Notice</button>
@@ -1326,6 +1328,86 @@ export async function renderBorrowingWorkbench(mount, workspaceBodyEl, shell, fo
             } catch (err) {
               if (errEl) { errEl.textContent = err.message || "Could not suspend student."; errEl.hidden = false; }
               if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Confirm Overdue Suspension"; }
+            }
+          });
+        });
+      });
+
+      tbody.querySelectorAll("[data-br-report-admin]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const rec = recMap.get(btn.getAttribute("data-br-report-admin"));
+          if (!rec) return;
+          const modalMount = document.getElementById("modal-mount");
+          if (!modalMount) return;
+          const calc = store.calculateFine(rec.dueDate, rec.status, rec.returnDate);
+          const overDays = Math.max(1, Number(rec.overdueDays ?? calc.overdueDays ?? 1));
+          const fineVal = Number(rec.calculatedFine ?? calc.fine ?? overDays * 50);
+          const extraFee = Number(rec.extra_fee || 0);
+          const totalFee = fineVal + extraFee;
+          const defaultDetails = `Borrowing ${rec.id} for "${rec.bookTitle || rec.bookId}" is ${overDays} days overdue (Due: ${formatDisplayDate(rec.dueDate)}). Overdue fine: Rs. ${fineVal.toLocaleString("en-US")}${extraFee > 0 ? `, Extra fee: Rs. ${extraFee.toLocaleString("en-US")}, Total due: Rs. ${totalFee.toLocaleString("en-US")}` : ""}. Recommended for Admin account suspension (exceeds 5-day hold limit).`;
+          modalMount.innerHTML = `
+            <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="br-rep-title">
+              <div class="modal-dialog br-modal-dialog" style="max-width:520px;">
+                <div class="br-modal-gold-strip" aria-hidden="true"></div>
+                <div class="br-modal-navy-head">
+                  <div>
+                    <span class="br-modal-kicker">Overdue Account Escalation</span>
+                    <h2 id="br-rep-title">Report Overdue Account to Admin</h2>
+                  </div>
+                  <button type="button" class="modal-close modal-close--light" id="modal-close-btn">×</button>
+                </div>
+                <form id="br-rep-form" style="padding:20px 24px;" novalidate>
+                  <div id="br-rep-err" class="alert alert-error auth-compact-alert" hidden></div>
+                  <p style="margin:0 0 12px; font-size:0.88rem; color:var(--text-muted);">
+                    Escalate <strong>${escapeHtml(rec.studentName || rec.studentId)}</strong> (<code>${escapeHtml(rec.studentId)}</code>) to Library Administration for portal suspension due to <strong>${overDays} days overdue</strong>.
+                  </p>
+                  <div class="form-group">
+                    <label class="form-label" for="br-rep-reason">Report Category *</label>
+                    <input id="br-rep-reason" name="reason" type="text" class="form-input" value="Overdue Borrowing Beyond 5 Days — Suspension Request" required />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="br-rep-details">Overdue &amp; Fee Summary for Admin *</label>
+                    <textarea id="br-rep-details" name="details" class="form-input" rows="4" required>${escapeHtml(defaultDetails)}</textarea>
+                  </div>
+                  <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px;">
+                    <button type="button" class="btn btn-outline" id="modal-dismiss-btn">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="br-rep-submit">Send Report to Admin</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          `;
+          const close = () => { modalMount.innerHTML = ""; };
+          modalMount.querySelector("#modal-close-btn")?.addEventListener("click", close);
+          modalMount.querySelector("#modal-dismiss-btn")?.addEventListener("click", close);
+          modalMount.querySelector("#modal-backdrop")?.addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") close(); });
+          modalMount.querySelector("#br-rep-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const errEl = modalMount.querySelector("#br-rep-err");
+            const submitBtn = modalMount.querySelector("#br-rep-submit");
+            const reason = e.target.reason.value.trim();
+            const details = e.target.details.value.trim();
+            if (!reason || !details) {
+              if (errEl) { errEl.textContent = "Category and details are required."; errEl.hidden = false; }
+              return;
+            }
+            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Sending..."; }
+            try {
+              await store.createViolationReport({
+                studentId: rec.studentId,
+                category: reason,
+                reason,
+                details,
+              });
+              close();
+              btn.textContent = "✓ Reported";
+              btn.classList.remove("is-danger");
+              btn.classList.add("is-gold");
+              showToast(`Suspension report for ${rec.studentName || rec.studentId} sent to Admin.`);
+              await shell?.refreshCounts?.();
+            } catch (err) {
+              if (errEl) { errEl.textContent = err.message || "Could not send report to Admin."; errEl.hidden = false; }
+              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Send Report to Admin"; }
             }
           });
         });

@@ -25,10 +25,10 @@ const ANNOUNCEMENT_TAG_OPTIONS = [
 ];
 
 const ANNOUNCEMENT_IMAGE_PRESETS = [
-  { label: "Central Library Shelves", url: "/images/library/Campus-2.jpeg" },
-  { label: "New Textbook Arrivals", url: "/assets/resources/books.jpg" },
-  { label: "Digital Research Access", url: "/assets/resources/ebooks.jpg" },
-  { label: "Academic Notice & Exam Prep", url: "/assets/resources/papers.jpg" },
+  { label: "Reading Hall & Study Desks", url: "/assets/notices/ntf-library-hours.jpg" },
+  { label: "New Textbook Arrivals", url: "/assets/notices/ntf-new-arrivals.jpg" },
+  { label: "Digital Research Access", url: "/assets/notices/ntf-digital-access.jpg" },
+  { label: "Academic Notice & Exam Prep", url: "/assets/notices/ntf-exam-alert.jpg" },
 ];
 
 function bindModalClose(modalMount) {
@@ -2332,6 +2332,16 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
                   </select>
                 </div>
               </div>
+              <div class="auth-grid-2" id="adm-ds-fee-row" hidden>
+                <div class="form-group">
+                  <label class="form-label" for="ads-fine">Overdue Fine (Rs.)</label>
+                  <input id="ads-fine" name="overdueFine" type="number" min="0" step="50" class="form-input" placeholder="0" value="0" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="ads-extra">Extra Fee (Rs.)</label>
+                  <input id="ads-extra" name="extraFee" type="number" min="0" step="50" class="form-input" placeholder="0" value="0" />
+                </div>
+              </div>
               <div class="form-group">
                 <label class="form-label" for="ads-reason">Mandatory Official Reason *</label>
                 <textarea id="ads-reason" name="reason" class="form-input" rows="2" required placeholder="Enter official suspension reason displayed to student..."></textarea>
@@ -2638,6 +2648,14 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
 
       const dsSelect = bodyEl.querySelector("#ads-student");
       const dsSearch = bodyEl.querySelector("#ads-search");
+      const dsType = bodyEl.querySelector("#ads-type");
+      const dsFeeRow = bodyEl.querySelector("#adm-ds-fee-row");
+      const syncDirectFeeVisibility = () => {
+        if (!dsFeeRow || !dsType) return;
+        dsFeeRow.hidden = dsType.value !== "overdue";
+      };
+      dsType?.addEventListener("change", syncDirectFeeVisibility);
+      syncDirectFeeVisibility();
       dsSearch?.addEventListener("input", () => {
         if (dsSelect) dsSelect.innerHTML = renderDirectOptions(dsSearch.value);
       });
@@ -2816,6 +2834,8 @@ export async function renderAdminSuspensionsView(bodyEl, shell, navigate, initia
           await store.suspendStudentAdmin(sid, {
             suspensionType: form.suspensionType.value,
             reason,
+            overdueFine: Number(form.overdueFine?.value || 0),
+            extraFee: Number(form.extraFee?.value || 0),
           });
           showToast("Student portal suspended.");
           await Promise.all([loadAndRender(), shell?.refreshCounts?.()]);

@@ -7,7 +7,10 @@ import mimetypes
 import os
 import re
 import sqlite3
+import struct
 import zipfile
+import zlib
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
@@ -71,6 +74,286 @@ def _build_sample_pdf_bytes() -> bytes:
         offsets.append(len(buf))
         buf.extend(obj)
 
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    buf.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(
+        (
+            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_pos}\n%%EOF\n"
+        ).encode("ascii")
+    )
+    return bytes(buf)
+
+
+_PDF_LOGO_CACHE: tuple[int, int, bytes] | None = None
+
+
+def _pdf_safe_text(value: Any) -> str:
+    text = (
+        str(value or "")
+        .replace("\u2014", "-")
+        .replace("\u2013", "-")
+        .replace("\u00b7", "|")
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+    )
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+
+def _wrap_pdf_text(text: str, max_chars: int) -> list[str]:
+    clean = " ".join(_pdf_safe_text(text).split())
+    if not clean:
+        return ["-"]
+    words = clean.split(" ")
+    lines: list[str] = []
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip() if cur else w
+        if len(cand) <= max_chars:
+            cur = cand
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w[:max_chars]
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _load_kiu_logo_rgb_xobject(stride: int = 8) -> tuple[int, int, bytes] | None:
+    global _PDF_LOGO_CACHE
+    if _PDF_LOGO_CACHE is not None:
+        return _PDF_LOGO_CACHE
+    logo_path = PUBLIC_DIR / "assets" / "kiu logo.png"
+    if not logo_path.exists():
+        return None
+    data = logo_path.read_bytes()
+    if len(data) < 29 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    width = height = bit_depth = color_type = 0
+    idat_parts: list[bytes] = []
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        ctype = data[pos + 4 : pos + 8]
+        payload = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type = struct.unpack(">IIBB", payload[:10])
+        elif ctype == b"IDAT":
+            idat_parts.append(payload)
+        elif ctype == b"IEND":
+            break
+    if not width or not height or bit_depth != 8 or color_type not in (2, 6):
+        return None
+    bpp = 4 if color_type == 6 else 3
+    raw = zlib.decompress(b"".join(idat_parts))
+    row_bytes = width * bpp
+    recon = bytearray(height * row_bytes)
+
+    def _paeth(a: int, b: int, c: int) -> int:
+        p = a + b - c
+        pa = abs(p - a)
+        pb = abs(p - b)
+        pc = abs(p - c)
+        if pa <= pb and pa <= pc:
+            return a
+        return b if pb <= pc else c
+
+    idx = 0
+    for y in range(height):
+        flt = raw[idx]
+        idx += 1
+        row_start = y * row_bytes
+        prev_start = (y - 1) * row_bytes
+        for x in range(row_bytes):
+            val = raw[idx + x]
+            a = recon[row_start + x - bpp] if x >= bpp else 0
+            b = recon[prev_start + x] if y > 0 else 0
+            c = recon[prev_start + x - bpp] if (y > 0 and x >= bpp) else 0
+            if flt == 1:
+                val = (val + a) & 0xFF
+            elif flt == 2:
+                val = (val + b) & 0xFF
+            elif flt == 3:
+                val = (val + ((a + b) >> 1)) & 0xFF
+            elif flt == 4:
+                val = (val + _paeth(a, b, c)) & 0xFF
+            recon[row_start + x] = val
+        idx += row_bytes
+
+    out_rgb = bytearray()
+    out_w = (width + stride - 1) // stride
+    out_h = (height + stride - 1) // stride
+    for y in range(0, height, stride):
+        base = y * row_bytes
+        for x in range(0, width, stride):
+            px = base + x * bpp
+            r, g, b = recon[px], recon[px + 1], recon[px + 2]
+            if bpp == 4:
+                a = recon[px + 3] / 255.0
+                r = int(r * a + 255 * (1.0 - a))
+                g = int(g * a + 255 * (1.0 - a))
+                b = int(b * a + 255 * (1.0 - a))
+            out_rgb.extend((r, g, b))
+    compressed = zlib.compress(bytes(out_rgb), level=6)
+    _PDF_LOGO_CACHE = (out_w, out_h, compressed)
+    return _PDF_LOGO_CACHE
+
+
+def _build_overdue_receipt_pdf_bytes(ctx: dict[str, Any]) -> bytes:
+    u = ctx.get("user") or {}
+    overdue_items = list(ctx.get("overdueLoans") or [])
+    logo_xobj = _load_kiu_logo_rgb_xobject()
+    now_str = datetime.now(timezone.utc).strftime("%d %b %Y")
+    stu_code = str(u.get("studentId") or u.get("id") or "KIU-STUDENT")
+    receipt_no = f"RCPT-{re.sub(r'[^A-Za-z0-9]', '', stu_code)[-8:]}"
+    page_w = 340
+    page_h = 500
+    margin = 22
+    right_x = page_w - margin
+
+    cmds: list[str] = []
+
+    def text_at(font: str, size: float, x: float, y: float, txt: str, rgb: tuple[float, float, float]) -> None:
+        safe = _pdf_escape(_pdf_safe_text(txt))
+        cmds.append(f"{rgb[0]:.3f} {rgb[1]:.3f} {rgb[2]:.3f} rg BT /{font} {size} Tf 1 0 0 1 {x:.2f} {y:.2f} Tm ({safe}) Tj ET")
+
+    def hline(y: float, lw: float = 0.6, rgb: tuple[float, float, float] = (0.78, 0.82, 0.87)) -> None:
+        cmds.append(f"{lw:.2f} w {rgb[0]:.3f} {rgb[1]:.3f} {rgb[2]:.3f} RG {margin} {y:.2f} m {right_x} {y:.2f} l S")
+
+    ink = (0.09, 0.13, 0.19)
+    muted = (0.40, 0.46, 0.54)
+    line_col = (0.78, 0.82, 0.87)
+
+    if logo_xobj:
+        cmds.append("q 26 0 0 26 22 454 cm /Im1 Do Q")
+        brand_x = 54
+    else:
+        brand_x = 22
+
+    text_at("F2", 13, brand_x, 466, "KIU Smart Library", ink)
+    text_at("F1", 7.5, brand_x, 455, "Karakoram International University | Central Library", muted)
+    hline(445, 0.8, (0.55, 0.61, 0.69))
+
+    text_at("F2", 10, margin, 428, "OVERDUE RECEIPT", ink)
+    text_at("F1", 7.5, 224, 430, f"Ref: {receipt_no}", muted)
+    text_at("F1", 7.5, 224, 420, f"Date: {now_str}", muted)
+    hline(412, 0.5, line_col)
+
+    info_rows = [
+        ("Name:", str(u.get("fullName") or "-")),
+        ("Student ID:", stu_code),
+        ("Department:", str(u.get("department") or "-")),
+        ("Program:", str(u.get("program") or "-")),
+        ("Semester:", str(u.get("semester") or "-")),
+        ("Status:", "Suspended (Overdue Hold)"),
+        ("Suspended:", str(u.get("suspended_at") or "-")),
+    ]
+    y = 396
+    for lbl, val in info_rows:
+        text_at("F2", 8, margin, y, lbl, muted)
+        text_at("F1", 8.2, 84, y, val[:36], ink)
+        y -= 14
+
+    reason_lines = _wrap_pdf_text(f"Reason: {u.get('suspension_reason') or 'Overdue books exceeding 5-day hold.'}", 48)
+    for rline in reason_lines[:2]:
+        text_at("F1", 7.6, margin, y, rline, muted)
+        y -= 11
+
+    y -= 4
+    hline(y, 0.7, (0.55, 0.61, 0.69))
+    y -= 14
+    text_at("F2", 8.5, margin, y, "Itemized Overdue & Fee Details", ink)
+    text_at("F2", 8.5, 266, y, "Amount", ink)
+    y -= 6
+    hline(y, 0.5, line_col)
+    y -= 14
+
+    total_fine = 0
+    total_extra = 0
+    total_due = 0
+
+    for item in overdue_items[:4]:
+        b_title = _pdf_safe_text(item.get("bookTitle") or item.get("bookId") or "Overdue Book")[:33]
+        b_id = str(item.get("id") or "-")[:10]
+        due_dt = str(item.get("dueDate") or "-")[:12]
+        days_over = int(item.get("daysOverdue") or 0)
+        fine_amt = int(item.get("overdueFine") or 0)
+        extra_amt = int(item.get("extraFee") or item.get("extra_fee") or 0)
+        line_total = int(item.get("totalDue") or (fine_amt + extra_amt))
+        total_fine += fine_amt
+        total_extra += extra_amt
+        total_due += line_total
+
+        text_at("F2", 8, margin, y, b_title, ink)
+        text_at("F2", 8, 266, y, f"Rs. {line_total:,}", ink)
+        y -= 11
+        sub_txt = f"{b_id} | Due {due_dt} | {days_over}d | Fine Rs.{fine_amt:,} | Extra Rs.{extra_amt:,}"
+        text_at("F1", 7.2, margin, y, sub_txt[:68], muted)
+        y -= 15
+
+    if not overdue_items:
+        text_at("F1", 8, margin, y, "Manual overdue hold — fee verified at Circulation Desk", muted)
+        text_at("F2", 8, 266, y, "Rs. 0", muted)
+        y -= 16
+
+    hline(y + 4, 0.6, line_col)
+    y -= 12
+    text_at("F1", 8.2, margin, y, "Overdue Fine:", muted)
+    text_at("F1", 8.5, 266, y, f"Rs. {total_fine:,}" if (overdue_items or total_fine > 0) else "Desk Check", ink)
+    y -= 14
+    text_at("F1", 8.2, margin, y, "Extra Fee:", muted)
+    text_at("F1", 8.5, 266, y, f"Rs. {total_extra:,}" if (overdue_items or total_extra > 0) else "Desk Check", ink)
+    y -= 8
+    hline(y, 0.8, (0.55, 0.61, 0.69))
+    y -= 14
+    text_at("F2", 9.5, margin, y, "Total Payable:", ink)
+    text_at("F2", 9.5, 266, y, f"Rs. {total_due:,}" if (overdue_items or total_due > 0) else "At Desk", ink)
+
+    hline(48, 0.5, line_col)
+    text_at("F1", 7.2, margin, 35, "Pay at KIU Circulation Desk (Mon - Sat, 8:00 AM - 6:00 PM)", muted)
+    text_at("F1", 7.2, margin, 24, "library@kiu.edu.pk  |  Digital clearance receipt", muted)
+
+    content_bytes = "\n".join(cmds).encode("latin-1")
+
+    objects: list[bytes] = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    ]
+    xobj_ref = " /XObject << /Im1 7 0 R >>" if logo_xobj else ""
+    objects.append(
+        f"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_w} {page_h}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>{xobj_ref} >> /Contents 6 0 R >>\nendobj\n".encode(
+            "ascii"
+        )
+    )
+    objects.append(b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
+    objects.append(b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n")
+    objects.append(
+        f"6 0 obj\n<< /Length {len(content_bytes)} >>\nstream\n".encode("ascii")
+        + content_bytes
+        + b"\nendstream\nendobj\n"
+    )
+    if logo_xobj:
+        lw, lh, img_bytes = logo_xobj
+        objects.append(
+            f"7 0 obj\n<< /Type /XObject /Subtype /Image /Width {lw} /Height {lh} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(img_bytes)} >>\nstream\n".encode(
+                "ascii"
+            )
+            + img_bytes
+            + b"\nendstream\nendobj\n"
+        )
+
+    buf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(buf))
+        buf.extend(obj)
     xref_pos = len(buf)
     buf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
     buf.extend(b"0000000000 65535 f \n")
@@ -1396,6 +1679,24 @@ def api_get_student_suspension() -> Response:
     return _json_response(ctx)
 
 
+@app.get("/api/student/suspension/receipt.pdf")
+def api_download_student_overdue_receipt() -> Response:
+    user = _current_user()
+    if not user:
+        return _json_response({"error": "Authentication required"}, 401)
+    if user.get("role") != "student":
+        return _json_response({"error": "Student account required"}, 403)
+    ctx = db.get_student_suspension_context(user["id"])
+    if not ctx:
+        return _json_response({"error": "Student not found"}, 404)
+    pdf_bytes = _build_overdue_receipt_pdf_bytes(ctx)
+    stu_id = re.sub(r"[^A-Za-z0-9_-]", "", str((ctx.get("user") or {}).get("studentId") or "student"))
+    resp = Response(pdf_bytes, status=200, mimetype="application/pdf")
+    resp.headers["Content-Disposition"] = f'attachment; filename="KIU-Overdue-Receipt-{stu_id}.pdf"'
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.post("/api/student/suspension/appeal")
 def api_submit_student_appeal() -> Response:
     user = _current_user()
@@ -1504,6 +1805,8 @@ def api_suspend_student_portal(student_id: str) -> Response:
             str((body or {}).get("reason") or ""),
             admin_user,
             report_id=(body or {}).get("reportId"),
+            overdue_fine=int((body or {}).get("overdueFine") or (body or {}).get("overdue_fine") or 0),
+            extra_fee=int((body or {}).get("extraFee") or (body or {}).get("extra_fee") or 0),
         )
         if not updated:
             return _json_response({"error": "Student not found"}, 404)
